@@ -5626,3 +5626,29 @@ biggest consumer (190k calls, ~37 h since January).
   queries `properties p`) and engine verify-pipeline §131 (services, scripts).
   Engine twins changed in step: `agentRanking`, `agentStatusCheck`,
   `availabilityCheck`, `listingAutoPause`, `agentDigest`, `geocoding`.
+
+## Crawlers on the agent directory's filters (2026-11-24)
+
+Each commune chip on `/agents` links to one more combination (up to five
+communes × rent/sale × verified), so the filtered URLs never run out. Measured
+that day on production: `/agents` was rendered about twice a second (two
+directory queries each) while people opened it 24 times in 24 hours; 84 % of
+the requests reaching the web app were crawlers walking those combinations
+(GPTBot, Reflectionbot, a crawler from Meta's network, and a scraper rotating
+Chrome user agents from 30 addresses). It was most of Supabase's egress (~3 GB
+a day of query results).
+
+- `app/robots.js` disallows `/agents?` and `/en/agents?` and allows
+  `/agents?page=` / `/en/agents?page=`: the plain pages are the only path to
+  the agent profiles (the sitemap does not list them). GPTBot and the other AI
+  assistants stay welcome everywhere else (owner, 2026-11-05).
+- `middleware.js` + `lib/directoryCrawlGuard.js`: a FILTERED directory request
+  whose user agent says Chrome but which sent no `Sec-Fetch-Mode` gets a small
+  403 page (link to the plain directory, `x-lukka-crawl-guard:
+  directory-filters`) before anything renders. Chrome has sent that header on
+  every navigation since 2019; iOS Chrome ("CriOS") is not matched. The matcher
+  has one literal entry per filter key (Next reads it at build time), so the
+  plain directory and the rest of the storefront never reach the proxy.
+- The commune, rent/sale and verified links are `rel="nofollow"`; filtered
+  pages were already `noindex`.
+- `tests/unit/directory-crawl-guard.test.js`.

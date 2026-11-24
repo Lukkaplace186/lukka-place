@@ -46,11 +46,28 @@ const BLOCKED_CRAWLERS = [
   'magpie-crawler',
 ];
 
+/**
+ * The agent directory's FILTERED pages (`/agents?communes=…&offre=…`) are an
+ * endless set of URLs: every commune chip links to one more combination.
+ * Crawlers walking them rendered /agents about twice a second on 2026-11-24
+ * against 24 human visits a day (lib/directoryCrawlGuard.js). The directory
+ * itself and its plain pages (`?page=N`, the only path to every agent
+ * profile, which the sitemap does not list) stay open: the longer Allow wins
+ * over the shorter Disallow, and a filtered page-2 URL starts with its filter
+ * (lib/agentDirectoryRules.js directoryHref), so it stays disallowed.
+ */
+const DIRECTORY_FILTERED = ['/agents?', '/en/agents?'];
+const DIRECTORY_PAGES = ['/agents?page=', '/en/agents?page='];
+
 export default function robots() {
   const base = SITE_URL.replace(/\/+$/, '');
   return {
     rules: [
-      { userAgent: '*', allow: '/', disallow: ['/admin', '/compte', '/api/', '/r/', '/messages'] },
+      {
+        userAgent: '*',
+        allow: ['/', ...DIRECTORY_PAGES],
+        disallow: ['/admin', '/compte', '/api/', '/r/', '/messages', ...DIRECTORY_FILTERED],
+      },
       { userAgent: BLOCKED_CRAWLERS, disallow: '/' },
     ],
     sitemap: `${base}/sitemap.xml`,

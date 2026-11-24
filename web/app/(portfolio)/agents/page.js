@@ -208,6 +208,7 @@ export default async function AgentsDirectoryPage({ searchParams }) {
             <Link
               key={chip.label}
               href={directoryHref(params, { offre: chip.value })}
+              rel="nofollow"
               aria-current={params.offre === chip.value ? 'true' : undefined}
               className={cn(
                 'inline-flex h-9 items-center rounded-full border px-3.5 text-[0.8125rem] font-semibold',
@@ -219,6 +220,7 @@ export default async function AgentsDirectoryPage({ searchParams }) {
           ))}
           <Link
             href={directoryHref(params, { verifies: !params.verifies })}
+            rel="nofollow"
             aria-current={params.verifies ? 'true' : undefined}
             className={cn(
               'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-semibold',
@@ -286,7 +288,9 @@ export default async function AgentsDirectoryPage({ searchParams }) {
 
 /**
  * One commune: a link that adds it to the search or, once chosen, removes it.
- * Past the five-commune cap an unchosen chip is shown inert.
+ * Past the five-commune cap an unchosen chip is shown inert. Every filter link
+ * is rel="nofollow": the combinations are endless and crawlers are told not
+ * to walk them (app/robots.js, lib/directoryCrawlGuard.js).
  */
 function CommuneChip({ chip, label, params, t }) {
   const selected = params.communes.includes(chip.key);
@@ -312,6 +316,7 @@ function CommuneChip({ chip, label, params, t }) {
   return (
     <Link
       href={href}
+      rel="nofollow"
       aria-pressed={selected}
       aria-label={
         selected

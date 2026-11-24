@@ -14,6 +14,7 @@ import { refParamApplies, searchWithoutRef } from '@/lib/partnerRules';
 import { isEnglishPath, toFrenchPath } from '@/lib/localePaths';
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from '@/lib/i18n/config';
 import { URL_LOCALE_HEADER } from '@/lib/i18n/urlLocale';
+import { CRAWL_REFUSAL, isFilteredDirectoryRequest, looksLikeImpersonatedChrome } from '@/lib/directoryCrawlGuard';
 
 /**
  * Gates /admin/* (team password), /compte/agent/* (agent self-service
@@ -55,6 +56,22 @@ export const config = {
       source: '/((?!_next/static|_next/image|favicon\\.ico|api/|go/|r/).*)',
       has: [{ type: 'query', key: 'ref' }],
     },
+    // A FILTERED /agents search (lib/directoryCrawlGuard.js): a script wearing
+    // Chrome's name is turned away before the directory queries run. One entry
+    // per filter key (a matcher's `has` is AND); the plain directory and its
+    // `?page=N` never reach the proxy. /en/agents comes through '/en/:path*'.
+    // Literal on purpose: Next reads the matcher at build time and accepts
+    // only static values. Keep in step with DIRECTORY_FILTER_KEYS (a test
+    // compares them).
+    { source: '/agents', has: [{ type: 'query', key: 'q' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'nom' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'ville' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'communes' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'commune' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'pres' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'offre' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'verifies' }] },
+    { source: '/agents', has: [{ type: 'query', key: 'tri' }] },
   ],
   runtime: 'nodejs',
 };
@@ -127,6 +144,16 @@ function withStaffMarker(request, response) {
 
 export function middleware(request) {
   const { pathname, search } = request.nextUrl;
+
+  // Crawlers on the directory's endless filter combinations
+  // (lib/directoryCrawlGuard.js): refused before any rendering or query.
+  if (
+    request.method === 'GET' &&
+    isFilteredDirectoryRequest(pathname, request.nextUrl.searchParams) &&
+    looksLikeImpersonatedChrome(request.headers)
+  ) {
+    return new NextResponse(CRAWL_REFUSAL.body, { status: CRAWL_REFUSAL.status, headers: CRAWL_REFUSAL.headers });
+  }
 
   const impersonation = impersonationDecision({
     method: request.method,

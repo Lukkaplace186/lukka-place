@@ -97,6 +97,9 @@ process.env.GROUP_IDLE_MS = '120';
 process.env.GROUP_MAX_WAIT_MS = '1200';
 // A listing's text waits for its photos (20 s in production, §127).
 process.env.GROUP_TEXT_WAIT_MS = '120';
+// A relay's text waits for its video (60 s / 90 s in production, §133).
+process.env.RELAY_TEXT_WAIT_MS = '120';
+process.env.RELAY_MAX_WAIT_MS = '1200';
 // Off by default since 2026-11-21 (§127); the older sections check their wording.
 process.env.INTAKE_ACK = 'on';
 process.env.PUBLISH_RECEIPT = 'on';
@@ -20214,6 +20217,192 @@ console.log('\n2. services/openai.js');
       });
     } finally {
       console.error = savedError;
+    }
+  }
+
+  // §133 A relay's video sent after its text finds its listing (2026-11-24)
+  // ---------------------------------------------------------------------------
+  // The owner forwarded a post and its 2 min 13 s video; the video's webhook
+  // came after the text was saved as draft n° 1573, and the video sent again on
+  // its own was dropped ("video-only") with no reply. Now: the relay's text
+  // waits longer, the burst is ordered by send time, a lone video goes to the
+  // quoted draft or the only open one, several drafts get a button question,
+  // and a video that cannot be downloaded is named in the receipt.
+  console.log('\n§133 a relay\'s video sent after its text goes to its draft — the quoted one, the only one, or the one picked');
+  {
+    const relay133 = require('../services/groupRelay');
+    const FAKE_MP4_133 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
+    const RELAY133 = '447900133133';
+    const LONELY133 = '447900133134';
+    const JID133 = '120363000000000133@g.us';
+    const keys133 = ['RELAY_NUMBERS', 'RELAY_SOURCES', 'GROUP_CAPTURE_PUBLISH', 'GROUP_CAPTURE_PUBLISH_GROUPS'];
+    const saved133 = Object.fromEntries(keys133.map((k) => [k, process.env[k]]));
+    const savedBinary133 = mediaBinaryResponse;
+    const savedType133 = mediaContentType;
+    process.env.RELAY_NUMBERS = `${RELAY133},${LONELY133}`;
+    process.env.RELAY_SOURCES = `${RELAY133}|${JID133}|0824133133|GROUPE TEST 133; ${LONELY133}|${JID133}|0824133133|GROUPE TEST 133`;
+    delete process.env.GROUP_CAPTURE_PUBLISH;
+    process.env.GROUP_CAPTURE_PUBLISH_GROUPS = JID133;
+    const relayPayload = (from, messages) => ({
+      object: 'whatsapp_business_account',
+      entry: [{ id: '1', changes: [{ field: 'messages', value: {
+        metadata: { phone_number_id: '987654321' },
+        contacts: [{ wa_id: from, profile: { name: 'Relais' } }],
+        messages,
+      } }] }],
+    });
+    const textMsg = (from, id, body, ts = '1') => ({ from, id, timestamp: ts, type: 'text', text: { body } });
+    const videoMsg = (from, id, mediaId, ts = '1', context = null) => ({
+      from, id, timestamp: ts, type: 'video', video: { id: mediaId, mime_type: 'video/mp4' }, ...(context ? { context: { from, id: context } } : {}),
+    });
+    const tapMsg = (from, id, buttonId) => ({
+      from, id, timestamp: '1', type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: buttonId, title: 'n°' } },
+    });
+    const listingOf = (wamid) => dbService.getListing(dbService.findByWamid(wamid).id);
+    const sendsTo133 = (to) => httpCalls.filter((c) => c.method === 'post' && c.data?.to === to);
+    const lastText133 = (to) => sendsTo133(to).map((c) => c.data?.text?.body || c.data?.interactive?.body?.text || '').pop() || '';
+    const post133 = async (from, messages, wait = 900) => {
+      for (const m of messages) {
+        // eslint-disable-next-line no-await-in-loop
+        await post('/webhook', relayPayload(from, [m]));
+      }
+      await settle(wait);
+    };
+    const draftText133 = (n) => `Appartement à louer à Kasa-Vubu, ${n} chambres, salon, cuisine équipée, parking, loyer ${n}00$ par mois, garantie 3+1.`;
+    const queueListing133 = (n) => completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Kasa-Vubu', price: n * 100, bedrooms: n }, '…'));
+    mediaBinaryResponse = FAKE_MP4_133;
+    mediaContentType = 'video/mp4';
+    try {
+      check('the burst is put back in send order; ties and missing times keep arrival order', () => {
+        const order = (list) => relay133.orderBySendTime(list).map((m) => m.id).join('');
+        assert.strictEqual(order([{ id: 'a', timestamp: 100 }, { id: 'c', timestamp: 102 }, { id: 'b', timestamp: 101 }]), 'abc');
+        assert.strictEqual(order([{ id: 'a', timestamp: 5 }, { id: 'b', timestamp: 5 }]), 'ab');
+        assert.strictEqual(order([{ id: 'b', timestamp: 9 }, { id: 'a', timestamp: null }]), 'ba');
+      });
+      check('a burst waits for media while its last post has none', () => {
+        const video = [{ id: 'v', mimeType: 'video/mp4' }];
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'Villa à louer' }]), true);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'Villa à louer' }, { media: video }]), false);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'A' }, { media: video }, { text: 'B' }]), true);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'Agent : 0812 345 678' }]), false);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'A', media: [{ mimeType: 'audio/ogg' }] }]), true, 'a voice note is not the listing\'s media');
+      });
+      check('the webhook keeps the send time and the quoted message', () => {
+        const [m] = webhookRouter.extractInboundMessages(relayPayload(RELAY133, [videoMsg(RELAY133, 'wamid.N133', 'v', '1732431060', 'wamid.Q133')]));
+        assert.strictEqual(m.timestamp, 1732431060);
+        assert.strictEqual(m.contextWamid, 'wamid.Q133');
+      });
+
+      // One draft, then the video alone: attached and sent to moderation.
+      httpCalls.length = 0;
+      queueListing133(2);
+      await post133(RELAY133, [textMsg(RELAY133, 'wamid.R133A', draftText133(2))]);
+      const a133 = listingOf('wamid.R133A');
+      check('a forwarded text with no media is a draft, and the receipt says to send its video', () => {
+        assert.strictEqual(a133.status, 'pending_confirmation');
+        assert.match(lastText133(RELAY133), new RegExp(`brouillon : n° ${a133.id} — envoyez ses photos ou sa vidéo\\.`));
+      });
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133AV', 'vid_133a')]);
+      check('the video sent alone goes to the only open draft, which goes to moderation', () => {
+        const row = dbService.getListing(a133.id);
+        assert.strictEqual(row.videos.length, 1);
+        assert.strictEqual(row.status, 'published');
+        assert.ok(row.group_wamids.includes('wamid.R133AV'));
+        assert.match(lastText133(RELAY133), new RegExp(`Vidéo ajoutée à .*\\(n° ${a133.id}\\) — envoyée en modération · GROUPE TEST 133`));
+      });
+
+      // Two drafts: the video is held and the relay picks one.
+      queueListing133(3);
+      queueListing133(4);
+      await post133(RELAY133, [textMsg(RELAY133, 'wamid.R133B', draftText133(3), '200'), textMsg(RELAY133, 'wamid.R133C', draftText133(4), '201')]);
+      const b133 = listingOf('wamid.R133B');
+      const c133 = listingOf('wamid.R133C');
+      httpCalls.length = 0;
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133BV', 'vid_133b')]);
+      const ask133 = sendsTo133(RELAY133).find((c) => c.data?.type === 'interactive');
+      const buttons133 = ask133?.data?.interactive?.action?.buttons?.map((b) => b.reply.id) || [];
+      check('with two open drafts nothing is guessed: the relay is asked, newest first', () => {
+        assert.ok(ask133, 'an interactive question was sent');
+        assert.match(ask133.data.interactive.body.text, /Vidéo reçue — pour quelle annonce \?/);
+        assert.strictEqual(buttons133.length, 2);
+        assert.match(buttons133[0], new RegExp(`^relay_att:\\d+:${c133.id}$`));
+        assert.strictEqual(dbService.getListing(b133.id).videos.length, 0);
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 0);
+      });
+      const pickB133 = buttons133.find((id) => id.endsWith(`:${b133.id}`));
+      await post133(RELAY133, [tapMsg(RELAY133, 'wamid.R133T1', pickB133)], 400);
+      check('the tap attaches the video to the draft picked, and only to it', () => {
+        assert.strictEqual(dbService.getListing(b133.id).videos.length, 1);
+        assert.strictEqual(dbService.getListing(b133.id).status, 'published');
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 0);
+      });
+      await post133(RELAY133, [tapMsg(RELAY133, 'wamid.R133T2', pickB133)], 400);
+      check('a second tap adds nothing', () => {
+        assert.match(lastText133(RELAY133), new RegExp(`Déjà ajoutée à n° ${b133.id}`));
+        assert.strictEqual(dbService.getListing(b133.id).videos.length, 1);
+      });
+      await post133('243899133133', [tapMsg('243899133133', 'wamid.R133T3', buttons133[0])], 400);
+      check('another number cannot use the relay\'s button', () => {
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 0);
+      });
+
+      // Two drafts again, but the video quotes one: no question.
+      queueListing133(5);
+      await post133(RELAY133, [textMsg(RELAY133, 'wamid.R133D', draftText133(5), '300')]);
+      const d133 = listingOf('wamid.R133D');
+      httpCalls.length = 0;
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133DV', 'vid_133d', '301', 'wamid.R133C')]);
+      check('a video that quotes a listing\'s text goes to that listing, even with other drafts open', () => {
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 1);
+        assert.strictEqual(dbService.getListing(d133.id).videos.length, 0);
+        assert.ok(!sendsTo133(RELAY133).some((c) => c.data?.type === 'interactive'));
+      });
+      check('the quoted receipt is read too: "n° …" in our reply names the draft', () => {
+        dbService.recordWhatsAppMessage({ direction: 'out', waId: RELAY133, kind: 'text', body: `📷 Sans photo ni vidéo, gardée en brouillon : n° ${d133.id}`, wamid: 'wamid.OUT133' });
+        assert.deepStrictEqual(relay133.openRelayDrafts(RELAY133, { ids: [d133.id] }).map((r) => r.id), [d133.id]);
+      });
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133DV2', 'vid_133d2', '302', 'wamid.OUT133')]);
+      check('a video quoting our "brouillon n° …" reply goes to that draft', () => {
+        assert.strictEqual(dbService.getListing(d133.id).videos.length, 1);
+        assert.strictEqual(dbService.getListing(d133.id).status, 'published');
+      });
+
+      // A late video webhook inside one burst: ordered by send time.
+      queueListing133(6);
+      queueListing133(7);
+      await post133(RELAY133, [
+        textMsg(RELAY133, 'wamid.R133F', draftText133(6), '400'),
+        textMsg(RELAY133, 'wamid.R133G', draftText133(7), '402'),
+        videoMsg(RELAY133, 'wamid.R133FV', 'vid_133f', '401'),
+      ], 1200);
+      check('a video that arrives after the next post\'s text still goes with its own post', () => {
+        assert.strictEqual(listingOf('wamid.R133F').videos.length, 1);
+        assert.strictEqual(listingOf('wamid.R133G').videos.length, 0);
+      });
+
+      // No open draft: told, not silently dropped.
+      httpCalls.length = 0;
+      await post133(LONELY133, [videoMsg(LONELY133, 'wamid.R133L', 'vid_133l')]);
+      check('a video alone with no draft waiting gets a reply', () => {
+        assert.match(lastText133(LONELY133), /Vidéo reçue sans texte, et aucune annonce n'attend de photo ni de vidéo/);
+      });
+
+      // A video the engine cannot download is named, not called "sans vidéo".
+      mediaBinaryResponse = Buffer.from('<html>trop lourd</html>');
+      queueListing133(8);
+      httpCalls.length = 0;
+      await post133(LONELY133, [textMsg(LONELY133, 'wamid.R133H', draftText133(8)), videoMsg(LONELY133, 'wamid.R133HV', 'vid_133h')]);
+      check('a video that could not be downloaded is named in the receipt', () => {
+        const h = listingOf('wamid.R133H');
+        assert.match(lastText133(LONELY133), new RegExp(`Vidéo non téléchargée .*n° ${h.id}`));
+      });
+    } finally {
+      mediaBinaryResponse = savedBinary133;
+      mediaContentType = savedType133;
+      for (const k of keys133) {
+        if (saved133[k] === undefined) delete process.env[k];
+        else process.env[k] = saved133[k];
+      }
     }
   }
 

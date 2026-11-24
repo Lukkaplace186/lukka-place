@@ -201,6 +201,27 @@ brings them in. `services/groupRelay.js` is the one path for both ways in:
   is a relay, everything it sends to the intake number is read as forwarded
   group posts, never as agent #115's own listings or a customer's message.
   Remove it from both variables once the new SIM's reader is linked. §121.
+- **A relay's video that comes after its text (2026-11-24)**. The owner
+  forwarded a post with a 2 min 13 s video; the video's webhook came after the
+  text had been saved as draft n° 1573, and the same video sent again alone was
+  dropped as "video-only" with no reply. Now:
+  - the relay's text waits `RELAY_TEXT_WAIT_MS` (60 s) for media while its
+    last post has none, under `RELAY_MAX_WAIT_MS` (90 s);
+  - a burst is split in **send order** (WhatsApp `timestamp`, kept by
+    `normaliseMessage` with the quoted `contextWamid`), so a late video stays
+    with its own post, not the next one;
+  - photos/video with no text (`handleLoneMedia`) go to the draft the message
+    quotes ("Répondre" on the listing's text, or on our "brouillon n° …" reply,
+    read back from `whatsapp_message_log`), else to the relay's **only** open
+    draft from the last `RELAY_ATTACH_WINDOW_MIN` (30) minutes; with several the
+    media is held (`relay_held_media`) and the relay picks with
+    `relay_att:<hold>:<listing>` buttons (3 newest) — never a guess; with none,
+    the relay is told. An attached draft goes to moderation when its group
+    publishes. "Open draft" = relayed capture, `pending_confirmation`, not
+    price-only, no photo and no video.
+  - a video that could not be downloaded (64 MB cap, bad bytes) is named in the
+    receipt ("Vidéo non téléchargée … n° X") instead of "sans photo ni vidéo".
+  §133.
 - **Reader** (`group-reader/`, a Baileys linked device of the same SIM,
   unofficial: the SIM can be banned): `POST /internal/group-posts`
   (requireApiKey; `{groupJid, groupName, posterPhone, posterName, text,

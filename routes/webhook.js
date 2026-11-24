@@ -239,6 +239,13 @@ function normaliseMessage(message, contacts = [], fallbackWamid = null) {
     message.profile_name ??
     message.name;
 
+  // When the sender pressed Send (seconds), and the message they quoted with
+  // "Répondre" (2026-11-24): a forwarded video's webhook can arrive after the
+  // next post's text, and a video sent on its own names its listing by quoting
+  // it (services/groupRelay.js).
+  const sentAt = Number.parseInt(message.timestamp, 10);
+  const contextWamid = message.context?.id || message.context?.message_id || null;
+
   return {
     wamid: wamid ? String(wamid) : null,
     from: String(from).replace(/^\+/, ''),
@@ -247,6 +254,8 @@ function normaliseMessage(message, contacts = [], fallbackWamid = null) {
     media,
     profileName: profile,
     replyId: buttonReply?.id ? String(buttonReply.id) : null,
+    timestamp: Number.isFinite(sentAt) ? sentAt : null,
+    contextWamid: contextWamid ? String(contextWamid) : null,
   };
 }
 
@@ -424,6 +433,7 @@ async function downloadImages(refs, label) {
 async function downloadAndStoreVideos(refs, label) {
   const stored = [];
   const blocks = [];
+  let failed = 0;
   for (const ref of refs || []) {
     try {
       const video = await chakra.downloadVideo(ref);
@@ -432,10 +442,14 @@ async function downloadAndStoreVideos(refs, label) {
       blocks.push(ref.block ?? 0);
       console.log(`[chakra] ${label}: video stored (${video.mimeType}, ${Math.round(video.sizeBytes / 1024)} KB)`);
     } catch (err) {
+      failed += 1;
       console.warn(`[chakra] ${label}: video could not be downloaded: ${err.message}`);
     }
   }
   stored.blocks = blocks;
+  // How many were sent and not kept: the relay's receipt says so (2026-11-24)
+  // instead of "sans photo ni vidéo".
+  stored.failed = failed;
   return stored;
 }
 
@@ -823,7 +837,10 @@ function enqueueMessage(message) {
   if (!group) {
     group = { messages: [], idleTimer: null, maxTimer: null };
     pendingGroups.set(key, group);
-    group.maxTimer = setTimeout(() => flushSender(key, 'max wait'), groupMaxWaitMs());
+    // A relay's forwards (staff, no card to wait for) may wait longer for a
+    // video still on its way (services/groupRelay.js relayMaxWaitMs).
+    const ceiling = groupRelay.isRelaySender(key) ? Math.max(groupMaxWaitMs(), groupRelay.relayMaxWaitMs()) : groupMaxWaitMs();
+    group.maxTimer = setTimeout(() => flushSender(key, 'max wait'), ceiling);
 
     // Burst-aware ack: fires once, when a brand-new group opens for this
     // sender — not per message in the burst. Two conditions, both required:
@@ -903,6 +920,12 @@ function enqueueMessage(message) {
   if (!group.messages.some((m) => m.media?.length) && buffered && listingBoundary.standsAloneAsListing(buffered)
     && !findLatestPendingListing(key)) {
     wait = Math.max(wait, Math.min(groupTextWaitMs(), groupMaxWaitMs()));
+  }
+  // A relay's last forwarded post has no photo or video yet: a long video's
+  // webhook comes well after its text (2026-11-24, a 2 min 13 s video missed
+  // its listing and the text became draft n° 1573).
+  if (groupRelay.isRelaySender(key) && groupRelay.burstAwaitsMedia(group.messages)) {
+    wait = Math.max(wait, Math.min(groupRelay.relayTextWaitMs(), groupRelay.relayMaxWaitMs()));
   }
   if (wait !== idle) {
     console.log(`[group] ${key}: listing looks unfinished — waiting ${wait}ms instead of ${idle}ms`);
@@ -994,6 +1017,10 @@ async function processGroup(messages) {
   const buttonReplyId = messages.map((m) => m.replyId).find(Boolean);
   if (buttonReplyId) {
     try {
+      // A relay picking which draft its video or photos go with
+      // (services/groupRelay.js, `relay_att:*` ids only).
+      const relayTap = await groupRelay.handleRelayButton({ from, replyId: buttonReplyId, replyToMessageId: primaryWamid || undefined });
+      if (relayTap.handled) return;
       // The intake card's Publier / Corriger / Ajouter des photos / commune
       // buttons (services/listingCard.js). Only `draft_*` ids; the rest fall through.
       const draftTap = await handleDraftButtonReply({ from, replyId: buttonReplyId, primaryWamid });

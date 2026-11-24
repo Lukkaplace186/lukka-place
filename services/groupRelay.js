@@ -77,6 +77,40 @@ db.db.exec(`
   );
 `);
 
+// A video or photos a relay sends on their own, held while it picks which of
+// several drafts they belong to (2026-11-24). Paths are already on disk.
+db.db.exec(`
+  CREATE TABLE IF NOT EXISTS relay_held_media (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    relay       TEXT NOT NULL,
+    photos      TEXT NOT NULL DEFAULT '[]',
+    videos      TEXT NOT NULL DEFAULT '[]',
+    wamids      TEXT NOT NULL DEFAULT '[]',
+    listing_id  INTEGER,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+`);
+
+function envMs(name, fallback) {
+  const value = Number.parseInt(process.env[name], 10);
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+/** How long a relay's forwarded text waits for its photos/video (RELAY_TEXT_WAIT_MS, call time). */
+function relayTextWaitMs() {
+  return envMs('RELAY_TEXT_WAIT_MS', 60000);
+}
+
+/** A relay burst's ceiling from its first message (RELAY_MAX_WAIT_MS, call time). */
+function relayMaxWaitMs() {
+  return envMs('RELAY_MAX_WAIT_MS', 90000);
+}
+
+/** How far back a lone video/photo looks for a draft it belongs to (RELAY_ATTACH_WINDOW_MIN). */
+function relayAttachWindowMs() {
+  return envMs('RELAY_ATTACH_WINDOW_MIN', 30) * 60 * 1000;
+}
+
 function relayNumbers() {
   return String(process.env.RELAY_NUMBERS || '')
     .split(/[,;\s]+/)
@@ -245,6 +279,40 @@ function splitBurst(messages) {
     posts.push({ text: '', refs: leading.refs, wamids: leading.wamids, posterPhone });
   }
   return { posts };
+}
+
+/**
+ * The burst in the order the relay SENT it (WhatsApp's `timestamp`, seconds),
+ * not the order the webhooks arrived: a forwarded video can reach us after the
+ * next post's text, and splitBurst would give it to that post. Ties (same
+ * second) and messages without a time keep their arrival order.
+ */
+function orderBySendTime(messages) {
+  const list = [...(messages || [])];
+  if (!list.length || !list.every((m) => Number.isFinite(m?.timestamp))) return list;
+  return list.sort((a, b) => a.timestamp - b.timestamp);
+}
+
+/**
+ * Does the burst's last post still wait for its media? True when the last
+ * message with listing text (not an "Agent : …" line) has no photo or video,
+ * and nothing after it brought one.
+ */
+function burstAwaitsMedia(messages) {
+  const ordered = orderBySendTime(messages);
+  let lastText = -1;
+  ordered.forEach((m, i) => {
+    const text = m?.text ? String(m.text).trim() : '';
+    if (!text) return;
+    if (text.split('\n').length === 1 && AGENT_LINE.test(text)) return;
+    lastText = i;
+  });
+  if (lastText < 0) return false;
+  return !ordered.slice(lastText).some((m) => (m.media || []).some(isVisualRef));
+}
+
+function isVisualRef(ref) {
+  return !/pdf|audio|ogg|opus/i.test(ref?.mimeType || '');
 }
 
 function loadPhotos(photoPaths) {
@@ -477,39 +545,279 @@ function priceOnlyListing(advert, {
 async function handleRelayBurst({ from, messages, download, downloadVideos, replyToMessageId, send }) {
   // eslint-disable-next-line global-require
   const { isVideoMime } = require('./listingMedia');
-  const { posts } = splitBurst(messages);
+  const ordered = orderBySendTime(messages);
+  const { posts } = splitBurst(ordered);
   const label = `relay ${from}`;
+
+  // Photos or a video with no text at all: they belong to a draft sent earlier
+  // (2026-11-24 — they used to be dropped as "video-only" with no reply).
+  if (posts.length === 1 && !posts[0].text && posts[0].refs.some(isVisualRef)) {
+    return handleLoneMedia({
+      from,
+      post: posts[0],
+      quoted: ordered.map((m) => m.contextWamid).filter(Boolean),
+      download,
+      downloadVideos,
+      replyToMessageId,
+      send,
+      label,
+    });
+  }
+
   const results = [];
   for (const post of posts) {
-    const imageRefs = post.refs.filter((ref) => !/pdf|audio|ogg|opus/i.test(ref.mimeType || '') && !isVideoMime(ref.mimeType));
+    const imageRefs = post.refs.filter((ref) => isVisualRef(ref) && !isVideoMime(ref.mimeType));
     const videoRefs = post.refs.filter((ref) => isVideoMime(ref.mimeType));
     // eslint-disable-next-line no-await-in-loop
     const images = imageRefs.length ? await download(imageRefs) : [];
     // eslint-disable-next-line no-await-in-loop
     const videos = videoRefs.length && downloadVideos ? await downloadVideos(videoRefs) : [];
+    const videoFailed = downloadVideos ? Math.max(0, videoRefs.length - videos.length) : 0;
     const source = relaySource(from, post.posterPhone, post.text);
     // eslint-disable-next-line no-await-in-loop
-    results.push(await ingestPost({ ...post, images, videos }, {
+    const result = await ingestPost({ ...post, images, videos }, {
       via: 'relay',
       relayFrom: from,
       label: `${label}${source?.groupName ? ` (${source.groupName})` : ''}`,
       groupJid: source?.groupJid || null,
       groupName: source?.groupName || null,
       agentNumber: source?.agentNumber || null,
-    }));
+    });
+    results.push(videoFailed ? { ...result, videoFailed } : result);
   }
 
-  const reply = relayReceipt(results);
-  if (reply) {
-    // eslint-disable-next-line global-require
-    const sender = send || require('./chakra').sendWhatsAppMessage;
+  await sendRelayReply(from, relayReceipt(results), { replyToMessageId, send });
+  return { handled: true, results };
+}
+
+async function sendRelayReply(to, text, { replyToMessageId, send, buttons } = {}) {
+  if (!text) return;
+  // eslint-disable-next-line global-require
+  const chakra = require('./chakra');
+  try {
+    if (buttons?.length) await chakra.sendInteractiveButtons(to, text, buttons);
+    else await (send || chakra.sendWhatsAppMessage)(to, text, { replyToMessageId });
+  } catch (err) {
+    console.error(`[group-capture] reply to relay ${to} failed: ${err.message}`);
+  }
+}
+
+function jsonList(value) {
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * This relay's drafts still waiting for a photo or video: relayed group
+ * captures (not price-only), never sent, with neither. `ids` narrows to those
+ * listings (a quoted message) with no age limit; otherwise only the last
+ * RELAY_ATTACH_WINDOW_MIN minutes count. Newest first.
+ */
+function openRelayDrafts(relay, { ids = null, now = Date.now() } = {}) {
+  const n = normaliseOpsNumber(relay);
+  if (!n) return [];
+  const params = [n];
+  let scope;
+  if (ids) {
+    const wanted = [...new Set(ids.map(Number).filter(Number.isInteger))];
+    if (!wanted.length) return [];
+    scope = `AND id IN (${wanted.map(() => '?').join(',')})`;
+    params.push(...wanted);
+  } else {
+    scope = 'AND created_at >= ?';
+    params.push(new Date(now - relayAttachWindowMs()).toISOString().replace('T', ' ').slice(0, 19));
+  }
+  return db.db.prepare(
+    `SELECT id FROM listings
+     WHERE status = 'pending_confirmation'
+       AND json_valid(parsed_json)
+       AND json_extract(parsed_json, '$.source') = '${SOURCE}'
+       AND json_extract(parsed_json, '$.source_via') = 'relay'
+       AND json_extract(parsed_json, '$.relay_from') = ?
+       AND COALESCE(json_extract(parsed_json, '$.price_only'), 0) = 0
+       AND json_array_length(COALESCE(NULLIF(photos, ''), '[]')) = 0
+       AND json_array_length(COALESCE(NULLIF(videos, ''), '[]')) = 0
+       ${scope}
+     ORDER BY id DESC`,
+  ).all(...params).map((row) => db.getListing(row.id)).filter(Boolean);
+}
+
+/**
+ * Which listings a quoted message names: a listing's own text (its wamid), or
+ * one of our replies to this relay (the "n° 1573" it carries).
+ * Null when nothing was quoted or the quote is not ours to read.
+ */
+function quotedListingIds(relay, quoted) {
+  const ids = new Set();
+  for (const wamid of quoted || []) {
+    const listing = db.findByWamid(wamid);
+    if (listing) ids.add(listing.id);
+    let sent = null;
     try {
-      await sender(from, reply, { replyToMessageId });
-    } catch (err) {
-      console.error(`[group-capture] receipt to relay ${from} failed: ${err.message}`);
+      sent = db.db.prepare(
+        "SELECT body FROM whatsapp_message_log WHERE wamid = ? AND direction = 'out' AND wa_id = ? ORDER BY id DESC LIMIT 1",
+      ).get(String(wamid), normaliseOpsNumber(relay));
+    } catch {
+      sent = null;
+    }
+    for (const match of String(sent?.body || '').matchAll(/n° (\d+)/g)) ids.add(Number(match[1]));
+  }
+  return ids.size ? [...ids] : null;
+}
+
+function mediaWords(photos, videos) {
+  const parts = [];
+  if (videos.length) parts.push(videos.length > 1 ? `${videos.length} vidéos` : 'vidéo');
+  if (photos.length) parts.push(photos.length > 1 ? `${photos.length} photos` : 'photo');
+  return parts.join(' et ');
+}
+
+/**
+ * Put held photos/videos on a draft and, when its group publishes, send it to
+ * moderation. Re-checks the draft is still open (a tap can come late).
+ * @returns {{attached: boolean, reply: string}}
+ */
+function attachToDraft(relay, listingId, { photos, videos, wamids }) {
+  // eslint-disable-next-line global-require
+  const listingCard = require('./listingCard');
+  const [draft] = openRelayDrafts(relay, { ids: [listingId] });
+  if (!draft) {
+    return { attached: false, reply: `n° ${listingId} n'attend plus de photo ni de vidéo (déjà envoyée ou retirée) : rien n'a été ajouté.` };
+  }
+  db.applyListingCorrection(draft.id, null, null, wamids, photos, videos);
+  const what = mediaWords(photos, videos);
+  const line = `${listingCard.listingSummaryLine(draft)} (n° ${draft.id})`;
+  if (!capturesPublish(draft.parsed_json?.group_jid)) {
+    console.log(`[group-capture] relay ${relay}: ${what} added to listing #${draft.id} (group not published)`);
+    return { attached: true, reply: `📎 ${capitalise(what)} ajoutée${photos.length + videos.length > 1 ? 's' : ''} à ${line}.` };
+  }
+  const { ids } = db.expandAndPublishListing(draft.id);
+  console.log(`[group-capture] relay ${relay}: ${what} added to listing #${draft.id} — sent to moderation (${ids.map((id) => `#${id}`).join(', ')})`);
+  return {
+    attached: true,
+    reply: `✅ ${capitalise(what)} ajoutée${photos.length + videos.length > 1 ? 's' : ''} à ${line} — envoyée en modération${draft.parsed_json?.group_name ? ` · ${draft.parsed_json.group_name}` : ''}.`,
+  };
+}
+
+function capitalise(text) {
+  return text ? `${text[0].toUpperCase()}${text.slice(1)}` : text;
+}
+
+const RELAY_BUTTON = /^relay_att:(\d+):(\d+)$/;
+
+function buttonTitle(row) {
+  const price = Number(row.price) > 0 ? ` · ${Math.round(Number(row.price))}${row.currency === 'CDF' ? ' FC' : '$'}` : '';
+  const title = `n° ${row.id}${price}`;
+  return [...title].length <= 20 ? title : `n° ${row.id}`;
+}
+
+/**
+ * A relay's photos or video with no text (2026-11-24). Where they go:
+ *  - the message they quote ("Répondre" on the listing's text or on our
+ *    "brouillon n° …" reply), when that names an open draft;
+ *  - else this relay's only draft from the last RELAY_ATTACH_WINDOW_MIN minutes;
+ *  - several drafts: held, and the relay picks one with a button (never a guess);
+ *  - none: the relay is told to send them with the text.
+ */
+async function handleLoneMedia({ from, post, quoted, download, downloadVideos, replyToMessageId, send, label }) {
+  // eslint-disable-next-line global-require
+  const listingCard = require('./listingCard');
+  // eslint-disable-next-line global-require
+  const { isVideoMime } = require('./listingMedia');
+  // eslint-disable-next-line global-require
+  const { persistImages } = require('./mediaStorage');
+  const relay = normaliseOpsNumber(from);
+  const wamids = post.wamids || [];
+
+  for (const wamid of wamids) {
+    if (db.findByWamid(wamid)) {
+      console.log(`[group-capture] ${label}: ${wamid} already on a listing — skipped`);
+      return { handled: true, results: [{ outcome: 'duplicate' }] };
     }
   }
-  return { handled: true, results };
+
+  const quotedIds = quotedListingIds(relay, quoted);
+  const candidates = quotedIds ? openRelayDrafts(relay, { ids: quotedIds }) : openRelayDrafts(relay);
+  const videoRefs = post.refs.filter((ref) => isVideoMime(ref.mimeType));
+  const imageRefs = post.refs.filter((ref) => isVisualRef(ref) && !isVideoMime(ref.mimeType));
+  const noun = videoRefs.length ? (videoRefs.length > 1 ? 'Vidéos reçues' : 'Vidéo reçue')
+    : (imageRefs.length > 1 ? 'Photos reçues' : 'Photo reçue');
+
+  if (!candidates.length) {
+    const why = quotedIds
+      ? `${noun}, mais ${quotedIds.map((id) => `n° ${id}`).join(', ')} n'attend plus de photo ni de vidéo`
+      : `${noun} sans texte, et aucune annonce n'attend de photo ni de vidéo`;
+    console.log(`[group-capture] ${label}: lone media, no open draft${quotedIds ? ` among quoted ${quotedIds.join(',')}` : ''} — not stored`);
+    await sendRelayReply(from, `${why} : transférez le texte de l'annonce avec.`, { replyToMessageId, send });
+    return { handled: true, results: [{ outcome: 'not-a-listing', reason: 'no-open-draft' }] };
+  }
+
+  const images = imageRefs.length ? await download(imageRefs) : [];
+  const videos = videoRefs.length && downloadVideos ? await downloadVideos(videoRefs) : [];
+  const primary = wamids[0] || `relay_${crypto.randomUUID()}`;
+  let photos = images.filter((image) => image.path).map((image) => image.path);
+  const fresh = images.filter((image) => !image.path);
+  if (fresh.length) photos = photos.concat(persistImages(fresh, primary));
+  const videoPaths = [...videos];
+
+  if (!photos.length && !videoPaths.length) {
+    console.log(`[group-capture] ${label}: lone media could not be downloaded`);
+    await sendRelayReply(from, videoRefs.length
+      ? '⚠️ Vidéo non téléchargée (trop lourde ? 64 Mo maximum) : renvoyez-la plus courte, en réponse au texte de son annonce.'
+      : '⚠️ Photo non téléchargée : renvoyez-la en réponse au texte de son annonce.', { replyToMessageId, send });
+    return { handled: true, results: [{ outcome: 'failed', reason: 'download' }] };
+  }
+  const media = { photos, videos: videoPaths, wamids };
+
+  if (candidates.length === 1) {
+    const { reply } = attachToDraft(relay, candidates[0].id, media);
+    await sendRelayReply(from, reply, { replyToMessageId, send });
+    return { handled: true, results: [{ outcome: 'attached', listingId: candidates[0].id }] };
+  }
+
+  const { lastInsertRowid: holdId } = db.db.prepare(
+    'INSERT INTO relay_held_media (relay, photos, videos, wamids) VALUES (?, ?, ?, ?)',
+  ).run(relay, JSON.stringify(photos), JSON.stringify(videoPaths), JSON.stringify(wamids));
+  const shown = candidates.slice(0, 3);
+  const body = [
+    `${noun} — pour quelle annonce ?`,
+    ...shown.map((row) => `• n° ${row.id} — ${listingCard.listingSummaryLine(row)}`),
+    candidates.length > shown.length
+      ? 'Une autre annonce ? Renvoyez le média en réponse à son texte.'
+      : null,
+  ].filter(Boolean).join('\n');
+  console.log(`[group-capture] ${label}: lone media held (#${holdId}) — ${candidates.length} open drafts, relay asked`);
+  await sendRelayReply(from, body, {
+    buttons: shown.map((row) => ({ id: `relay_att:${holdId}:${row.id}`, title: buttonTitle(row) })),
+  });
+  return { handled: true, results: [{ outcome: 'held', holdId: Number(holdId) }] };
+}
+
+/** The relay's pick among its drafts (`relay_att:<hold>:<listing>`). Other ids: not handled. */
+async function handleRelayButton({ from, replyId, replyToMessageId, send }) {
+  const match = RELAY_BUTTON.exec(String(replyId || ''));
+  if (!match) return { handled: false };
+  const relay = normaliseOpsNumber(from);
+  const hold = db.db.prepare('SELECT * FROM relay_held_media WHERE id = ?').get(Number(match[1]));
+  if (!hold || hold.relay !== relay) {
+    console.warn(`[group-capture] ${from} tapped ${replyId}: not their held media — ignored`);
+    return { handled: true };
+  }
+  if (hold.listing_id) {
+    await sendRelayReply(from, `Déjà ajoutée à n° ${hold.listing_id}.`, { replyToMessageId, send });
+    return { handled: true };
+  }
+  const listingId = Number(match[2]);
+  const { attached, reply } = attachToDraft(relay, listingId, {
+    photos: jsonList(hold.photos), videos: jsonList(hold.videos), wamids: jsonList(hold.wamids),
+  });
+  if (attached) db.db.prepare('UPDATE relay_held_media SET listing_id = ? WHERE id = ?').run(listingId, hold.id);
+  await sendRelayReply(from, reply, { replyToMessageId, send });
+  return { handled: true };
 }
 
 /** The reader path: one post read in a group by group-reader/. Sends nothing. */
@@ -531,7 +839,9 @@ function relayReceipt(results) {
   const kept = [];
   const duplicates = [];
   let failed = 0;
+  const videoLost = [];
   for (const r of results) {
+    if (r.videoFailed && r.listingId) videoLost.push(r.listingId);
     if (r.outcome === 'stored') {
       const rows = (r.ids || [r.listingId]).map((id) => db.getListing(id)).filter(Boolean);
       (r.pricesOnly ? kept : r.published ? sent : drafts).push(...rows);
@@ -541,7 +851,7 @@ function relayReceipt(results) {
       failed += 1;
     }
   }
-  if (!sent.length && !drafts.length && !kept.length && !duplicates.length && !failed) return null;
+  if (!sent.length && !drafts.length && !kept.length && !duplicates.length && !failed && !videoLost.length) return null;
   const lines = [];
   if (kept.length) {
     const s = kept.length > 1 ? 's' : '';
@@ -553,7 +863,10 @@ function relayReceipt(results) {
     sent.forEach((row, i) => lines.push(`${i + 1}. ${listingCard.listingSummaryLine(row)} (n° ${row.id})${row.parsed_json?.group_name ? ` · ${row.parsed_json.group_name}` : ''}`));
   }
   if (drafts.length) {
-    lines.push(`📷 Sans photo ni vidéo, gardée${drafts.length > 1 ? 's' : ''} en brouillon : ${drafts.map((row) => `n° ${row.id}`).join(', ')} — transférez ses photos ou sa vidéo avec le texte.`);
+    lines.push(`📷 Sans photo ni vidéo, gardée${drafts.length > 1 ? 's' : ''} en brouillon : ${drafts.map((row) => `n° ${row.id}`).join(', ')} — envoyez ses photos ou sa vidéo${drafts.length > 1 ? ' en réponse au texte de son annonce' : ''}.`);
+  }
+  if (videoLost.length) {
+    lines.push(`⚠️ Vidéo non téléchargée (trop lourde ? 64 Mo maximum) : ${[...new Set(videoLost)].map((id) => `n° ${id}`).join(', ')} — renvoyez-la plus courte.`);
   }
   if (duplicates.length) {
     lines.push(`↩️ Déjà reçue${duplicates.length > 1 ? 's' : ''} : ${[...new Set(duplicates)].map((id) => `n° ${id}`).join(', ')}`);
@@ -604,6 +917,12 @@ function isGroupCapture(row) {
 
 module.exports = {
   SOURCE,
+  relayTextWaitMs,
+  relayMaxWaitMs,
+  orderBySendTime,
+  burstAwaitsMedia,
+  openRelayDrafts,
+  handleRelayButton,
   capturesPublish,
   isRelaySender,
   relayNumbers,

@@ -419,7 +419,9 @@
     "seoTitle": "Maisons et appartements à louer et à vendre à Kinshasa | Lukka Place",
     "seoDescription": "Maisons, appartements, parcelles et terrains à louer ou à vendre à Kinshasa et partout en RDC. Annonces relues, prix affichés, contact sur WhatsApp.",
     "popularSearches": {
-      "title": "Recherches populaires"
+      "title": "Recherches populaires",
+      "showAll": "Voir les {count} recherches",
+      "showLess": "Voir moins"
     }
   },
   "about": {

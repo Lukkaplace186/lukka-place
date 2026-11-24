@@ -419,7 +419,9 @@
     "seoTitle": "Houses and Apartments for Rent and Sale in Kinshasa | Lukka Place",
     "seoDescription": "Houses, apartments, plots and land for rent or sale in Kinshasa and across the DRC. Reviewed listings, prices shown, contact on WhatsApp.",
     "popularSearches": {
-      "title": "Popular Searches"
+      "title": "Popular Searches",
+      "showAll": "Show all {count} searches",
+      "showLess": "Show fewer"
     }
   },
   "about": {

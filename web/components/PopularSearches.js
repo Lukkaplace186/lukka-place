@@ -1,4 +1,5 @@
 import Link from '@/components/IntentLink';
+import CollapsibleChipList from '@/components/CollapsibleChipList';
 import { getT } from '@/lib/i18n/server';
 import { cachedSeoFacets } from '@/lib/listingsCached';
 import { SEO_PROPERTY_TYPES, SEO_TRANSACTIONS, popularSearchLinks, typeSlugFor } from '@/lib/seoPages';
@@ -11,8 +12,14 @@ import { SEO_PROPERTY_TYPES, SEO_TRANSACTIONS, popularSearchLinks, typeSlugFor }
  * landing page's own heading (seo.heading). Only pages with listings right
  * now (lib/seoPages.js popularSearchLinks), each with its real count; Goma is
  * left out on the owner's request. Nothing renders when there are no listings.
+ *
+ * On a phone only the first POPULAR_SEARCHES_MOBILE_VISIBLE show, with a
+ * "Voir les N recherches" button (owner, 2026-11-24: one chip per row made
+ * the homepage three screens longer). The rest stay in the HTML, hidden by
+ * CSS, so crawlers still follow every link; from `sm` up all of them show.
  */
 export const POPULAR_SEARCHES_EXCLUDED_CITIES = ['Goma'];
+export const POPULAR_SEARCHES_MOBILE_VISIBLE = 8;
 
 export default async function PopularSearches() {
   const facets = await cachedSeoFacets().catch(() => []);
@@ -31,9 +38,14 @@ export default async function PopularSearches() {
       <h2 id="popular-searches-title" className="u-title-section mb-4">
         {t('home.popularSearches.title')}
       </h2>
-      <ul className="flex flex-wrap gap-2">
-        {links.map((link) => (
-          <li key={link.href}>
+      <CollapsibleChipList
+        className="flex flex-wrap gap-2"
+        hiddenCount={Math.max(0, links.length - POPULAR_SEARCHES_MOBILE_VISIBLE)}
+        showAllLabel={t('home.popularSearches.showAll', { count: links.length })}
+        showLessLabel={t('home.popularSearches.showLess')}
+      >
+        {links.map((link, i) => (
+          <li key={link.href} className={i >= POPULAR_SEARCHES_MOBILE_VISIBLE ? 'max-sm:group-data-[collapsed]:hidden' : undefined}>
             <Link
               href={link.href}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.8125rem] font-medium text-ink transition-colors hover:border-blue hover:text-blue-deep"
@@ -43,7 +55,7 @@ export default async function PopularSearches() {
             </Link>
           </li>
         ))}
-      </ul>
+      </CollapsibleChipList>
     </section>
   );
 }

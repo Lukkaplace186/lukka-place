@@ -52,3 +52,23 @@ test('the homepage renders the block, without Goma, and the hero keeps its searc
   }
   assert.doesNotMatch(read('app/manifest.js'), /Goma/);
 });
+
+test('on a phone the block folds after the first chips, every link still in the HTML', () => {
+  const src = read('components/PopularSearches.js');
+  assert.match(src, /POPULAR_SEARCHES_MOBILE_VISIBLE = 8/);
+  assert.match(src, /<CollapsibleChipList/);
+  // The extra chips are hidden by CSS below sm, never left out of the render.
+  assert.match(src, /i >= POPULAR_SEARCHES_MOBILE_VISIBLE \? 'max-sm:group-data-\[collapsed\]:hidden'/);
+  assert.doesNotMatch(src, /links\.slice\(/, 'no link is dropped from the HTML');
+  const list = read('components/CollapsibleChipList.js');
+  assert.match(list, /^'use client'/);
+  assert.match(list, /useState\(false\)/, 'folded on first paint');
+  assert.match(list, /data-collapsed=\{open \? undefined : ''\}/);
+  assert.match(list, /aria-expanded=\{open\}/);
+  assert.match(list, /sm:hidden/, 'no button from sm up, where every chip shows');
+  for (const lang of ['fr', 'en']) {
+    const dict = JSON.parse(read(`lib/i18n/${lang}.json`));
+    assert.match(dict.home.popularSearches.showAll, /\{count\}/);
+    assert.ok(dict.home.popularSearches.showLess);
+  }
+});

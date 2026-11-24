@@ -100,6 +100,21 @@ export async function hasAvailabilityChecks() {
 }
 export const FILTERABLE_FLAGS = Object.keys(FLAG_SQL);
 
+/** A reference folded for comparison: lowercase, letters and digits only. */
+const referenceKey = (column) => `lower(regexp_replace(COALESCE(${column}, ''), '[^[:alnum:]]+', '', 'g'))`;
+
+/**
+ * Two listings whose references clearly differ are two properties (owner,
+ * 2026-11-24: #1408 "mino congo" and #1376 "résidence d première ministre",
+ * same agent, both "2 chambres — Appartement à louer à Ngaliema" at 1 500 $,
+ * were shown as the same listing). Generated titles repeat across a whole
+ * commune, so "same title and price" needs the reference not to contradict
+ * it. Clearly differ = both set, and neither contains the other once folded,
+ * so "Saint-Luc" and "derrière Saint-Luc" may still be the same place.
+ */
+export const REFERENCES_DIFFER = (a, b) => `(${referenceKey(a)} <> '' AND ${referenceKey(b)} <> ''
+  AND position(${referenceKey(a)} in ${referenceKey(b)}) = 0 AND position(${referenceKey(b)} in ${referenceKey(a)}) = 0)`;
+
 /**
  * The content fingerprint in a stored photo's name: the engine names a
  * WhatsApp photo `whatsapp_<md5[0:13]>` of its bytes (services/supabaseStorage.js),
@@ -286,6 +301,7 @@ function buildBase({ status, q, commune, purpose, agentId, social, notIn, partne
           JOIN properties o ON o.id = oc.property_id
           WHERE LOWER(oc.title) = LOWER(b.title) AND oc.property_id <> b.id
             AND o.price = b.price AND o.approve_status <> 2
+            AND NOT ${REFERENCES_DIFFER('o.reference', 'b.reference')}
         )) AS f_duplicate_listing,
         (b.agent_id IS NOT NULL AND NOT b.agent_verified) AS f_agent_unverified,
         (b.agent_id IS NULL) AS f_no_agent,
@@ -467,12 +483,14 @@ export const DUPLICATE_IDS_SQL = `
     JOIN properties o ON o.id = oc.property_id
     WHERE LOWER(oc.title) = LOWER(f.title) AND oc.property_id <> f.id
       AND o.price = f.price AND o.approve_status <> 2
+      AND NOT ${REFERENCES_DIFFER('o.reference', 'f.reference')}
     ORDER BY o.id DESC LIMIT ${DUPLICATE_LINK_LIMIT}
   ) END AS dup_listing_ids,
   (f.f_duplicate_listing AND f.agent_id IS NOT NULL AND EXISTS (
     SELECT 1 FROM property_contents oc JOIN properties o ON o.id = oc.property_id
     WHERE LOWER(oc.title) = LOWER(f.title) AND oc.property_id <> f.id
       AND o.price = f.price AND o.approve_status <> 2 AND o.agent_id = f.agent_id
+      AND NOT ${REFERENCES_DIFFER('o.reference', 'f.reference')}
   )) AS dup_listing_same_agent`;
 
 /**

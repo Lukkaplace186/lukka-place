@@ -400,6 +400,12 @@ row. That is fine at 10 agents and a multi-megabyte page at 30,000.
     unless approved from the compare page (`confirmResend`).
   - `duplicate_photo` now means a photo also on ANOTHER agent's listing, and
     with `duplicate_listing` (title + price) is an `INFO_FLAGS` fact only.
+  - Title + price is no match when the references clearly differ (2026-11-24,
+    owner: generated titles repeat across a commune; #1408 "mino congo" and
+    #1376 "résidence d première ministre" were shown as one): both set and
+    neither contains the other once folded (`REFERENCES_DIFFER`). That removed
+    181 of 431 title+price pairs on production. Photo and text evidence are
+    unchanged. `tests/unit/duplicate-references.test.js`.
   - Every duplicate chip is a visible link ("Comparer ↗", "· même agent /
     autre agent") to `/admin/listings/compare`, which marks same/other agent
     against the first listing, shows a red banner for the same agent, and on

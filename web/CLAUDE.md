@@ -5638,17 +5638,24 @@ the requests reaching the web app were crawlers walking those combinations
 Chrome user agents from 30 addresses). It was most of Supabase's egress (~3 GB
 a day of query results).
 
-- `app/robots.js` disallows `/agents?` and `/en/agents?` and allows
-  `/agents?page=` / `/en/agents?page=`: the plain pages are the only path to
-  the agent profiles (the sitemap does not list them). GPTBot and the other AI
-  assistants stay welcome everywhere else (owner, 2026-11-05).
-- `middleware.js` + `lib/directoryCrawlGuard.js`: a FILTERED directory request
-  whose user agent says Chrome but which sent no `Sec-Fetch-Mode` gets a small
-  403 page (link to the plain directory, `x-lukka-crawl-guard:
-  directory-filters`) before anything renders. Chrome has sent that header on
-  every navigation since 2019; iOS Chrome ("CriOS") is not matched. The matcher
-  has one literal entry per filter key (Next reads it at build time), so the
-  plain directory and the rest of the storefront never reach the proxy.
-- The commune, rent/sale and verified links are `rel="nofollow"`; filtered
-  pages were already `noindex`.
-- `tests/unit/directory-crawl-guard.test.js`.
+- **Search engines and AI assistants are never closed out or turned away
+  (owner, same day): chatbots bring direct customers; "the goal is to bring us
+  as many people as possible."** For a few hours `app/robots.js` disallowed
+  `/agents?` and the filter links were `rel="nofollow"`; both were reverted.
+  When a crawler is expensive, make the page cheaper instead. Filtered pages
+  stay `noindex` (they were before), which keeps them out of results without
+  stopping anyone.
+- `middleware.js` + `lib/directoryCrawlGuard.js` refuse only an ANONYMOUS
+  script wearing Chrome's name on a FILTERED directory URL: the user agent
+  says Chrome, names no bot (`isNamedCrawler`: bot, crawl, Google, Bing,
+  GPT, Claude, Perplexity, Meta, WhatsApp, preview… — Googlebot and Bingbot
+  put "Chrome/" in their user agent and send no Sec-Fetch headers), sent no
+  `Sec-Fetch-Mode`, and does not come from Meta's network (`isMetaAddress`,
+  AS32934 — Meta AI and the Facebook / WhatsApp link previews). It gets a
+  small 403 page (link to the plain directory, `x-lukka-crawl-guard:
+  directory-filters`) before anything renders. Chrome has sent Sec-Fetch-Mode
+  on every navigation since 2019; iOS Chrome ("CriOS") is not matched. The
+  matcher has one literal entry per filter key (Next reads it at build time),
+  so the plain directory and the rest of the storefront never reach the proxy.
+- `tests/unit/directory-crawl-guard.test.js` pins all of it, the exemptions
+  and the open robots.txt included.

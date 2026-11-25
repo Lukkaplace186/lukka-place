@@ -239,7 +239,10 @@
       "seeShortStays": "See available stays",
       "shortHint": "Homes let by the night or by the week.",
       "moreCriteria": "More filters",
-      "fewerCriteria": "Fewer filters"
+      "fewerCriteria": "Fewer filters",
+      "bedrooms": "Bedrooms",
+      "studio": "Studio",
+      "bedsOrMore": "{count} or more bedrooms"
     },
     "value": {
       "verifiedTitle": "Reviewed Listings",

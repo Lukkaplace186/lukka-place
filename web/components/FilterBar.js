@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { MAP_BOUNDS_PARAMS } from '@/lib/mapViewport';
 import { LEASE_TERM_OPTIONS } from '@/lib/leaseTerm';
 import { frNumber } from '@/lib/format';
+import { bedsRangeLabel } from '@/lib/mapQuickFilters';
 
 const LEASE_ICONS = { long: CalendarRange, short: CalendarClock };
 
@@ -523,7 +524,15 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                 hint pointing here). */}
             <FilterPill
               label={t('listings.filters.bedrooms')}
-              value={bedsMin ? t('listings.filters.bedsValue', { count: bedsMin }) : null}
+              // A range handed over by the homepage ("2" = 2 to 2) or the map
+              // reads as one; a bare minimum stays "2+".
+              value={
+                bedsMin
+                  ? keptBedsMax
+                    ? bedsRangeLabel(bedsMin, keptBedsMax, t('listings.specs.beds'))
+                    : t('listings.filters.bedsValue', { count: bedsMin })
+                  : null
+              }
               active={Boolean(bedsMin)}
             >
               <PillFieldLabel>{t('listings.filters.bedroomsMin')}</PillFieldLabel>

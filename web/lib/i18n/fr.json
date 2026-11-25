@@ -239,7 +239,10 @@
       "seeShortStays": "Voir les logements disponibles",
       "shortHint": "Logements loués à la nuit ou à la semaine.",
       "moreCriteria": "Plus de critères",
-      "fewerCriteria": "Moins de critères"
+      "fewerCriteria": "Moins de critères",
+      "bedrooms": "Chambres",
+      "studio": "Studio",
+      "bedsOrMore": "{count} chambres ou plus"
     },
     "value": {
       "verifiedTitle": "Annonces relues",

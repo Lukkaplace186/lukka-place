@@ -61,9 +61,7 @@ don't guess. Examples already in this codebase:
 **`web/DESIGN.md` is the current description of the visual system** (tokens,
 type scale, components, do's and don'ts; written 2026-11-12 from
 `app/globals.css`, which stays the source of truth). Design tools read it.
-Update it when a token or shared component changes. Parts of this section
-predate the "WhiteBlue Royal" pass and the single-family change and are kept
-for their reasoning: the warm `#FBF9F6` canvas, bronze and DM Serif are gone.
+Update it when a token or shared component changes.
 
 Warm luxury palette over a Zillow/Rightmove-style portal information
 architecture: the references supply the skeleton (filter pills, card anatomy,
@@ -73,51 +71,36 @@ map/results split, desktop rail), the palette and type supply the skin.
 scannable like the references; `/` and `/listings/[id]` are airy and emotive.
 Scan fast to find, linger to decide.
 
-- **Tokens live in `app/globals.css`** (Tailwind v4 — there is no config file). Ground is `canvas` (`#FBF9F6`, warm, deliberately not `#fff`) with white `surface` cards on top; that figure/ground separation is what the previous all-`#ffffff` palette lacked and why cards needed shadows to be visible.
+- **Tokens live in `app/globals.css`** (Tailwind v4 — there is no config file). The page ground is `canvas` (`#ffffff`); see `web/DESIGN.md` for the full palette.
   - Naming: the ground is `canvas`, **not** `stone` — Tailwind ships a built-in `stone-*` scale and having both `bg-stone-deep` (ours) and `bg-stone-800` (theirs) reads as a typo.
   - The old `--color-lukka-blue*` tokens are **gone**. They held a dark slate identical to the body text, so nothing could read as a primary action. Don't reintroduce a token whose name doesn't match its value.
-- **Bronze contrast rule — computed, not assumed. Follow it exactly:**
-  - white on `--bronze` (`#A6642A`) = **4.69:1**, passes AA → bronze is a **fill** colour.
-  - `--bronze` as text on `--canvas` = **4.46:1**, **fails AA** → never use it for body-size text.
-  - `--bronze-deep` (`#7E4A1C`) on `--canvas` = **6.93:1**, passes → all bronze text, links and small icons.
-- **Type is sans-led**, and there is now exactly one scale for the whole application — see the **Typography** section below, which supersedes any per-surface heading convention. Plus Jakarta Sans carries all UI, filters, prices, card data and body copy; DM Serif Display is an *accent only*, at regular weight, for page and section titles on every surface including `/admin`. No mono family is loaded: reference codes use `.u-ref`. (This bullet previously named Inter and Fraunces — both were replaced by the "WhiteBlue Royal" pass and the note was stale.)
+- **One family, one scale:** Plus Jakarta Sans for every title, label and body text on all four surfaces (`app/layout.js`); titles use the `.u-title-*` scale in the **Typography** section below. No serif or mono family is loaded: reference codes use `.u-ref`.
 - **Utilities that carry the look**: `.u-eyebrow` (uppercase 11px/0.12em — the editorial workhorse), `.u-tabular` (**every price**, or grid columns go ragged), `.u-ref`, `.u-lift` / `.u-lift-lg` (the only real elevations; cards use hairline `border-line` instead of shadows).
 - **Colours that can't reach CSS**: `lib/mapIcons.js` (SVG data URIs) and `lib/mapStyle.js` (Google Maps `styles` array) hardcode their colours because neither can resolve CSS custom properties. The `/listings` pins (`.lkp-pin`) are real DOM and use the tokens.
-- **The map is the one surface that deliberately leaves the site palette** — don't "fix" it back. `lib/mapStyle.js` renders real geography (green parks, blue water, a warm paper canvas, a warm road hierarchy) rather than the monochrome WhiteBlue treatment it used to carry: with no green, no water and no road hierarchy, Kinshasa disappeared and the map became a blank sheet pins floated on. Pin colour is a **data encoding**, not decoration — `lib/mapMarkerKinds.js` maps each real property category to one colour + one lucide glyph (blue appartement/duplex/penthouse, green maison/villa, orange terrain, red bâtiment/boutique/entrepôt, neutral ink for an unrecognised category), resolved `parcelle_subtype` first then `category_name`, the same precedence `typeLabel()` uses. `PropertyMap`'s legend is what gives those colours meaning; a new kind without a legend entry is an unexplained dot. Cluster bubbles carry a ring split into one arc per type present, sized by the real mix underneath. All of it is pinned by `tests/unit/map-markers.test.js` against the pure helpers, since the icon builders themselves need the Maps JS API.
-  - **Stale above, kept for the reasoning:** the colour kinds, the legend and the ringed clusters were removed (dd425f9) in favour of royal-blue price tags — see the header of `lib/mapIcons.js`. Clustering briefly returned with the viewport map and was removed again: every listing renders as its own price tag at every zoom.
-  - **2026-09-23:** resting pins are white speech bubbles, only the active one is blue; on `/listings` they are HTML pills (`lib/mapPinLayer.js`) and every listing always shows its price (`$1.5k` format) — no clusters, no dots. The basemap is vibrant (`lib/mapStyle.js`: green parks, vivid blue water, local street names and land parcels off). Every pill has the same solid edge. Root CLAUDE.md, "Markers".
+- **The map deliberately leaves the site palette** — don't "fix" it back: `lib/mapStyle.js` shows real geography (green parks, vivid blue water, a road hierarchy) because without it Kinshasa disappears and the map becomes a blank sheet pins float on. Pins are white price pills (`lib/mapPinLayer.js`, `$1.5k` format), all with the same solid edge, only the active one blue; every listing shows its price at every zoom — no clusters, no dots. Detail: `docs/claude/map-and-geocoding.md`, "Markers".
 - **`/listings`' map is a viewport map, not a view of the page** (`components/ListingsMap.js`, `GET /api/listings/map`, `lib/mapViewport.js`). It shows every listing matching the URL filters inside the visible area and refetches when the map comes to rest; the 12-card list pane beside it stays paginated. On the map, commune/quartier/radius decide where it OPENS and then give way to the viewport, so panning out of Bandal still applies "2 chambres" to what comes into view. Root CLAUDE.md, "Interactive Property Map", has the full model; the detail page's single-listing map is still `PropertyMap`.
 
 ## Typography — one scale, four surfaces
 
-**Before this, the app ran four typographic dialects on one font stack**, which
-is why the storefront, the agent portal, the Espace Client and `/admin` read as
-different products: the public site set headings in DM Serif, the agent portal
-used the serif for its page title but ad-hoc `text-[1.125rem] font-bold` sans
-for every card heading, the client portal had a third set of arbitrary sizes,
-and `/admin` used the display face **zero times** — every heading sans-bold at
-`text-xl` / `text-[1.3125rem]` / `text-sm`.
+**One hierarchy, applied identically on the storefront, the agent portal, the
+Espace Client and `/admin`**, all Plus Jakarta Sans (utilities in
+`app/globals.css`, which holds the exact sizes):
 
-**Two families, one hierarchy, applied identically everywhere** (tokens and
-utilities in `app/globals.css`):
-
-| Utility | Face | Size | Use |
+| Utility | Weight | Size | Use |
 | --- | --- | --- | --- |
-| `.u-title-hero` | DM Serif | 32→40px | the h1 of an editorial full-page (Espace Client, /compte/alertes, /compte/demandes) |
-| `.u-title-page` | DM Serif | 28→30px | every dashboard page header — agent AND admin |
-| `.u-title-section` | DM Serif | 22px | a band within a page; auth-card titles; empty-state titles |
-| `.u-title-card` | Sans 700 | 17px | the heading inside one card or panel |
-| `.u-title-sub` | Sans 700 | 15px | a group label above a field cluster |
-| `.u-micro` / `.u-micro-strong` | Sans 400/600 | 13px | the dashboard workhorse: table cells, filter controls, form labels |
-| `.u-stat` | Sans 800 tabular | 28px | a headline metric on a stat tile |
+| `.u-title-hero` | 700 | 28→36px | the h1 of an editorial full-page (Espace Client, /compte/alertes, /compte/demandes) |
+| `.u-title-page` | 700 | 22→28px | every dashboard page header — agent AND admin |
+| `.u-title-storefront` | 700 | 22→26px | homepage section titles |
+| `.u-title-section` | 700 | 20px | a band within a dashboard page; auth-card titles; empty-state titles |
+| `.u-title-card` | 700 | 17px | the heading inside one card or panel |
+| `.u-title-sub` | 700 | 15px | a group label above a field cluster |
+| `.u-micro` / `.u-micro-strong` | 400/600 | 13px | the dashboard workhorse: table cells, filter controls, form labels |
+| `.u-stat` | 800 tabular | 22px | a headline metric on a stat tile |
 
-**Use these instead of writing a new arbitrary `text-[…]`.** A one-off size is
-exactly how the four dialects happened. `.u-price`, `.u-body`, `.u-meta`,
-`.u-eyebrow`, `.u-ref` and `.u-tabular` are unchanged and still apply.
-
-The serif is what makes an admin console read as part of the same product as
-the storefront — it is why it now appears there at all. It stays regular
-weight only (the face has no bold cut) and never carries UI or data.
+**Use these instead of writing a new arbitrary `text-[…]`**: one-off sizes are
+how the four surfaces drifted into reading as different products.
+`.u-price`, `.u-body`, `.u-meta`, `.u-eyebrow`, `.u-ref` and `.u-tabular`
+also apply.
 
 ## Listing lifecycle — three independent axes
 
@@ -133,16 +116,12 @@ Conflating any two of these is the bug that keeps recurring:
   filter already excludes. No new visibility mechanism was invented; the only
   new column is `archived_at`, which records *when*, so an agent archive is
   distinguishable from a listing that was simply never enabled.
-- **Closing a transaction requires a real date; the price is optional since
-  2026-11-09** ("Faites le point" below — a close the agent would not price
-  is kept with `sold_price` NULL rather than lost; only the old paragraph
-  below assumes a price).
-- **(History) Closing a transaction requires a real price AND a real date.**
-  `markListingSoldAction` writes `sold_price` + `sold_at` and sets
-  `status = 0`, so a concluded property leaves public search. `sold_at` exists
-  because days-on-market was previously derived from `updated_at`, which moves
-  every time anything on the row changes — a listing touched three months after
-  closing reported a three-month-longer DOM.
+- **Closing a transaction requires a real date; the price is optional**
+  ("Faites le point" below — a close the agent would not price is kept with
+  `sold_price` NULL rather than lost). `markListingSoldAction` writes
+  `sold_at` (and `sold_price` when given) and sets `status = 0`, so a
+  concluded property leaves public search. Days-on-market reads `sold_at`,
+  never `updated_at`, which moves every time anything on the row changes.
 - **`lib/dataExport.js` filters on `approve_status = 1` ONLY**, and is the one
   query in this codebase that deliberately does not apply the public
   `status = 1 AND approve_status = 1` gate. Filtering on `status` there would
@@ -2751,16 +2730,9 @@ replaces both `listing_shares` CHECKs: channel gains `wa_command`, format gains
 `watermarked_photo` and `fiche_neutre`. Until it runs, those records fail the
 CHECK and record nothing; the share itself is unaffected.
 
-- **"Photos avec mon logo"** (share kit row → `components/marketing/WatermarkedPhotos.js`,
-  layout `lib/marketing/watermark.js`, `renderWatermarked` in CanvasRenderer):
-  every photo in the pack's new `gallery` (≤ 10, same-origin /_next/image URLs)
-  drawn in the browser at its own aspect (longest edge ≤ 1080, never cropped or
-  upscaled) with a band over the bottom: the agent's logo or initials, name,
-  and phone only under `agentContactPhone`; "lukkaplace.com" on the right; no
-  brand → only "lukkaplace.com". "Partager les N photos" uses the share sheet
-  with every file, else sequential downloads 350 ms apart; a tap on one
-  downloads it. Recorded `kit_share` / `kit_download` × `watermarked_photo`.
-  Online only (the gallery is not stored with the offline pack).
+- **"Photos avec mon logo"** was removed with the share kit's graphics (see
+  "Documents et rapports" below); `watermarked_photo` survives only in the DB
+  CHECK.
 - **Fiche neutre** (`/compte/agent/biens/[id]/fiche?variant=neutre`,
   `sheetVariant`, toolbar toggle Complète | Neutre): the same one-page sheet
   without the Lukka Place logo, the reference, the agent's name and phone, the
@@ -2797,8 +2769,8 @@ text[]`, CHECK against the ten codes, GIN index). Every read goes through
   électrogène", "courant", "forage") were in `features` on 4–14 live listings
   and in no description, so the title/description-only match — the amenity
   boxes' rule until now — found nothing at all.
-- **Listing page**: `components/listings/UtilityBadges.js`, captioned
-  "Déclaré par l'agent", never "vérifié" (`verified_at` owns that word).
+- **Listing page**: the "Équipements" card (`components/listings/ListingEquipment.js`),
+  captioned "Déclaré par l'agent", never "vérifié" (`verified_at` owns that word).
   Nothing renders without codes.
 - **Agent editor**: one-tap chips grouped by chip (`#utilities`), sent only
   when touched (`utilities_touched`), saved by `setListingUtilities`
@@ -3376,9 +3348,9 @@ Tests: `tests/unit/listing-videos.test.js`.
   WhatsApp listings only. Read through `to_jsonb(p) -> 'videos'`
   (`lib/listingVideos.js` `VIDEOS_SQL` / `VIDEO_COUNT_SQL`), so nothing 42703s
   before the engine migration. `listingVideos()` keeps https URLs only.
-- **Listing page**: `components/listings/ListingVideos.js` (plain `<video>`,
-  `preload="none"` when there is a cover — visitors pay per MB) under the
-  facts, plus a "Vidéos" entry in the phone section strip. Not on cards. With
+- **Listing page**: the videos play in the photo gallery itself
+  (`components/PhotoGallery.js`, fed `listingVideos(listing)`; `preload="none"`
+  when there is a cover — visitors pay per MB). With
   no photo, the cover frame is `featured_image`, so cards and the gallery show
   it as the listing's picture.
 - **Moderation**: the panel plays the videos; the queue's `no_photos` flag
@@ -3548,7 +3520,7 @@ Owner requests from phone screenshots. Tests: `tests/unit/budget-steps.test.js`,
   `--font-display` / `--font-heading` resolve to the sans so old classes keep
   working; the 26 `font-display` class uses became `font-bold`; `.u-title-*`
   are sans 700 (hero 28→36px, page 22→28, section 20, storefront 22→26); the
-  print sheets' `.lp-serif` too. Supersedes the "accent serif" notes above.
+  print sheets' `.lp-serif` too.
 - **Agent sign-in attempts** (`agent_login_attempts`, engine
   `migrations/20261024_agent_login_attempts.sql`; `lib/agentLoginLog.js`
   reads/writes, `lib/agentLoginRules.js` pure). Recorded from the password
@@ -4380,12 +4352,7 @@ Tests: `tests/unit/conversion-features.test.js`.
   - A Meta/TikTok **Lead** event (`AD_EVENTS`, TikTok "SubmitForm") is sent
     from the action under `lead-g-<id>`; `form: 'request'` funnel steps go to
     `[signup-funnel]`.
-- **"N personnes ont consulté ce bien ces 7 derniers jours"**
-  (`lib/listingInterest.js`, `components/listings/ListingInterestLine.js`,
-  under the availability badge, in its own Suspense). Distinct `visitor_id`,
-  visitors only (no owner, agents, team, bots, prefetch). Shown as counted
-  from 1 ("1 personne a consulté…", plural object), nothing at 0 — the owner
-  chose real numbers over the first version's 5-person minimum. Never padded.
+- **No viewer count on the listing page** (owner, 2026-11-16).
 - **Meta home listings catalogue** at **/feeds/meta-home-listings.csv**
   (`lib/metaHomeListingsFeed.js`). Public listings, active, residential, a USD
   price (monthly for a rent; day / week / year rents left out), ≥1 usable
@@ -5372,15 +5339,9 @@ same heading. Tests: `tests/unit/commune-scatter.test.js`, verify-pipeline §113
   `locationTextChanged`, lib/agentListings.js), admin create, and admin edit
   (fill only: the admin's editor owns coordinates). Project units are never
   touched. 114 of the 307 came from these forms.
-- **(Replaced 2026-11-18 by a scatter, owner: the bubble broke the
-  immersion; see `lib/communeScatter.js` and docs/claude/map-and-geocoding.md,
-  "Commune-only listings scattered". Kept for history.)** **Listings that only know their commune are one bubble** (owner choice
-  over a filled-disc scatter): `lib/communeBubbles.js` groups 2+ approximate
-  markers per commune into one navy, stemless pill at the centre — "89 biens
-  · Limete", z-index under every located pin — that opens
-  `BuildingUnitsDrawer` (headed by the commune, "emplacement précis non
-  indiqué", quartier on each row). A single one keeps its price pin. This
-  is the one exception to "every listing shows its price on the map".
+- **Listings that only know their commune are scattered** around its centre
+  (owner: a single bubble broke the immersion): `lib/communeScatter.js`;
+  detail in `docs/claude/map-and-geocoding.md`, "Commune-only listings scattered".
 
 ## WhatsApp asks what the customer wants; "Mon projet" goes by itself (2026-11-16)
 

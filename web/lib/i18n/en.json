@@ -2224,7 +2224,8 @@
         "thin_photos": "Fewer than 3 photos",
         "missing_description": "Description missing",
         "missing_deposit": "Deposit not stated",
-        "no_map_pin": "Quartier missing (map)"
+        "no_map_pin": "Quartier missing (map)",
+        "no_min_rental_budget": "Minimum rent you accept"
       },
       "hints": {
         "no_communes": "Without a commune you receive no automatically matched customer requests.",
@@ -2237,7 +2238,8 @@
         "thin_photos": "At least 3 photos for good visibility.",
         "missing_description": "Describe the property in a few lines.",
         "missing_deposit": "State the deposit required (in months).",
-        "no_map_pin": "The quartier is used to place the property on the map."
+        "no_map_pin": "The quartier is used to place the property on the map.",
+        "no_min_rental_budget": "Tell us the rent you start from: requests below it will no longer be sent to you."
       },
       "bannerTitle": "Profile Incomplete:",
       "bannerCount": {
@@ -3092,11 +3094,12 @@
     },
     "minBudget": {
       "title": "Minimum Request Budget",
-      "hint": "You will not receive customer requests whose maximum budget is below this. Leave empty to receive every budget. Amounts in dollars.",
-      "rental": "Rental: from ($ per month)",
-      "sale": "Purchase: from ($)",
+      "hint": "We will not send you requests whose maximum budget is below this. If you take every budget, leave it empty and save. Amounts in dollars.",
+      "rental": "From what monthly rent do you take a rental request? ($)",
+      "sale": "And for a purchase, from what price? ($, optional)",
       "none": "Every budget",
-      "invalid": "Enter an amount in dollars (digits only), or leave it empty."
+      "invalid": "Enter an amount in dollars (digits only), or leave it empty.",
+      "unanswered": "Not answered yet"
     }
   },
   "status": {

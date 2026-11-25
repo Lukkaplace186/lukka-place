@@ -2224,7 +2224,8 @@
         "thin_photos": "Moins de 3 photos",
         "missing_description": "Description manquante",
         "missing_deposit": "Garantie non précisée",
-        "no_map_pin": "Quartier manquant (carte)"
+        "no_map_pin": "Quartier manquant (carte)",
+        "no_min_rental_budget": "Loyer minimum accepté"
       },
       "hints": {
         "no_communes": "Sans commune, vous ne recevez aucune demande client attribuée automatiquement.",
@@ -2237,7 +2238,8 @@
         "thin_photos": "Au moins 3 photos pour une bonne visibilité.",
         "missing_description": "Décrivez le bien en quelques lignes.",
         "missing_deposit": "Indiquez la garantie demandée (en mois).",
-        "no_map_pin": "Le quartier sert à placer le bien sur la carte."
+        "no_map_pin": "Le quartier sert à placer le bien sur la carte.",
+        "no_min_rental_budget": "Dites-nous à partir de quel loyer vous prenez une demande : celles en dessous ne vous seront plus envoyées."
       },
       "bannerTitle": "Profil incomplet :",
       "bannerCount": {
@@ -3092,11 +3094,12 @@
     },
     "minBudget": {
       "title": "Budget minimum des demandes",
-      "hint": "Vous ne recevrez pas les demandes clients dont le budget maximum est en dessous. Laissez vide pour recevoir tous les budgets. Montants en dollars.",
-      "rental": "Location : à partir de ($ par mois)",
-      "sale": "Achat : à partir de ($)",
+      "hint": "Nous ne vous enverrons pas les demandes dont le budget maximum est en dessous. Si vous prenez tous les budgets, laissez vide et enregistrez. Montants en dollars.",
+      "rental": "À partir de quel loyer par mois prenez-vous une demande de location ? ($)",
+      "sale": "Et pour un achat, à partir de quel prix ? ($, facultatif)",
       "none": "Tous les budgets",
-      "invalid": "Indiquez un montant en dollars (chiffres seulement), ou laissez vide."
+      "invalid": "Indiquez un montant en dollars (chiffres seulement), ou laissez vide.",
+      "unanswered": "Pas encore répondu"
     }
   },
   "status": {

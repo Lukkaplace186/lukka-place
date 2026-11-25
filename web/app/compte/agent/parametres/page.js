@@ -400,6 +400,12 @@ export default async function AgentSettingsPage({ searchParams }) {
             <div>
               <h2 id="requests" className="u-title-card scroll-mt-24 text-ink">{t('agent.minBudget.title')}</h2>
               <p className="mt-0.5 text-[0.8125rem] text-ink-45">{t('agent.minBudget.hint')}</p>
+              {/* A question until answered: saving it empty ("tous les budgets") counts. */}
+              {!minBudget.updatedAt ? (
+                <p className="mt-2 inline-flex rounded-full bg-warning-tint px-2.5 py-0.5 text-[0.75rem] font-semibold text-warning">
+                  {t('agent.minBudget.unanswered')}
+                </p>
+              ) : null}
             </div>
             <form action={updateMinBudgetAction} className="flex flex-col gap-3">
               <div className="grid gap-3 sm:grid-cols-2">

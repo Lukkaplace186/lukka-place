@@ -4409,6 +4409,7 @@
       "hintDelta": "{delta} vs période précédente",
       "hintExcluded": "{count} exclus (équipe, agents, robots)",
       "conversionPeople": "Personnes uniquement, sur les pages d’annonce",
+      "conversionPerPerson": "{clickers} personnes sur {visitors} ({rate}) ont touché WhatsApp",
       "clicks": {
         "sectionTitle": "Clics WhatsApp — détail",
         "note": "Chaque tableau compte les personnes uniquement. L’équipe, les agents sur leurs propres annonces et les robots n’apparaissent que dans « Audience ».",

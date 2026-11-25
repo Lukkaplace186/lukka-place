@@ -8,6 +8,7 @@ import {
   getWhatsAppClickBreakdown,
   getWhatsAppClickTotals,
   getWhatsAppConversionRate,
+  getWhatsAppPeopleConversion,
   parseClickPeriod,
   peopleSql,
 } from '@/lib/analytics';
@@ -111,6 +112,24 @@ test('the conversion rate divides people by people', async () => {
   reset();
   enqueue([{ views: 0, clicks: 3 }]);
   assert.equal(await getWhatsAppConversionRate(), null, 'no views → no rate, not 0 %');
+});
+
+// 2026-11-25 (owner): 3.5 % per listing page opened was 35 of 443 people.
+// A third of that day's tappers did it from the results (card, map preview)
+// without opening the listing page: they count as having looked at one.
+test('the per-person rate counts each browser once; tapping from the results counts as looking', async () => {
+  reset();
+  enqueue([{ visitors: 455, clickers: 35 }]);
+  assert.deepEqual(await getWhatsAppPeopleConversion({ sinceDays: 1 }), { visitors: 455, clickers: 35, rate: 35 / 455 });
+  const sql = normalizeSql(calls[0].sql);
+  assert.match(sql, /SELECT v\.visitor_id FROM page_views v WHERE v\.path LIKE '\/listings\/%' AND v\.visitor_id IS NOT NULL/);
+  assert.match(sql, /UNION SELECT visitor_id FROM tappers \)/, 'a tapper is always among the people counted');
+  assert.match(sql, /SELECT DISTINCT w\.visitor_id FROM whatsapp_clicks w WHERE w\.visitor_id IS NOT NULL/);
+  assert.ok(sql.includes(normalizeSql(peopleSql('v'))) && sql.includes(normalizeSql(peopleSql('w'))));
+  assert.deepEqual(calls[0].values, [1]);
+  reset();
+  enqueue([{ visitors: 0, clickers: 0 }]);
+  assert.equal(await getWhatsAppPeopleConversion(), null, 'nobody opened a listing → no rate');
 });
 
 test('a tap records which button it came from, and falls back before the migration', async () => {

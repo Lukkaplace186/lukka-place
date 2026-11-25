@@ -4409,6 +4409,7 @@
       "hintDelta": "{delta} vs previous period",
       "hintExcluded": "{count} excluded (team, agents, bots)",
       "conversionPeople": "People only, on listing pages",
+      "conversionPerPerson": "{clickers} of {visitors} people ({rate}) tapped WhatsApp",
       "clicks": {
         "sectionTitle": "WhatsApp Clicks — Breakdown",
         "note": "Every table counts people only. The team, agents on their own listings and bots appear only under “Audience”.",

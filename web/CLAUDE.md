@@ -303,6 +303,13 @@ row. That is fine at 10 agents and a multi-megabyte page at 30,000.
   visitor's last page view before it. ChatGPT tags its links
   `utm_source=chatgpt.com`; on launch it was the second channel by visitors
   and the first by WhatsApp clicks. `tests/unit/traffic-sources.test.js`.
+- **The conversion tile also counts people** (2026-11-25, owner): the big
+  figure is WhatsApp taps ÷ listing pages opened (`getWhatsAppConversionRate`);
+  the line under it is people who tapped ÷ people who looked at a listing
+  (`getWhatsAppPeopleConversion`, one browser = one person). Tapping from the
+  results (card, map preview, /location pages) counts as looking: a third of
+  that day's tappers never opened a listing page. 24 h: 3.7 % per page, 37 of
+  464 people (8.0 %). `tests/unit/dashboard-click-breakdown.test.js`.
 - **Taps have their own rate-limit budget** (2026-11-21, `lib/eventIngest.js`):
   WhatsApp taps fell from ~12 people a day to 3 while the ad sent ~3,300
   visitors a day; every tracking call shared one 60/min budget per IP, and

@@ -7195,7 +7195,7 @@ console.log('\n2. services/openai.js');
     const names = sched.JOBS.map((j) => j.name);
     assert.deepStrictEqual(names, [
       'search-alerts', 'viewing-contact-check', 'viewing-sla', 'viewing-proposal-followup', 'viewing-checkin', 'viewing-agent-done', 'chat-notify', 'ops-health-alerts', 'listing-stats-rollup', 'draft-auto-submit', 'trusted-auto-approve', 'agent-daily-digest',
-      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'sqlite-backup',
+      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'listing-sync-retry', 'sqlite-backup',
     ]);
   });
 
@@ -20543,6 +20543,156 @@ console.log('\n2. services/openai.js');
       chakra134.sendTemplate = saved134.template;
       if (saved134.ops === undefined) delete process.env.OPS_WHATSAPP_NUMBER;
       else process.env.OPS_WHATSAPP_NUMBER = saved134.ops;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // §135 Interrupted publish syncs; pasted properties keep their own reference (2026-11-25)
+  // ---------------------------------------------------------------------------
+  // GOLDEN TOUCH pasted four Limete properties and 20 photos. "Tout publier"
+  // created #1442–1445 on the site, then an engine restart 5 s later stopped
+  // the photo upload, and nothing ever finished it. All four also carried the
+  // first one's reference ("entrée 12eme rue") though three named their own.
+  console.log('\n§135 a publish a restart cut short is synced again, photos included; pasted properties keep their own reference');
+  {
+    const pg135 = require('../services/postgres');
+    const alerts135 = require('../services/moderationAlerts');
+    const saved135 = { sync: pg135.syncListingToPostgres, alert: alerts135.alertForEngineRow, flag: process.env.LISTING_SYNC_RETRY };
+    const alerted135 = [];
+    const backdate135 = (id) => dbService.db.prepare("UPDATE listings SET sync_pending_at = datetime('now', '-20 minutes') WHERE id = ?").run(id);
+    const state135 = (id) => dbService.db.prepare('SELECT remote_property_id, sync_pending_at, sync_pending_first, sync_attempts FROM listings WHERE id = ?').get(id);
+    const listing135 = (wamid, extra = {}) => dbService.insertListing(
+      {
+        is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'appartement',
+        commune: 'Limete', quartier: 'Industriel', price: 400, currency: 'USD', price_period: 'mois', bedrooms: 2,
+        amenities: [], summary_fr: 'Appartement.', missing_fields: [], confidence: 0.9, ...extra,
+      },
+      '243980000135',
+      { wamid, rawText: 'Appartement Limete', photos: ['/uploads/listings/s135a.jpg', '/uploads/listings/s135b.jpg'] },
+    );
+    alerts135.alertForEngineRow = (row, propertyId) => { alerted135.push([row.id, propertyId]); };
+    pg135.syncListingToPostgres = async () => null;
+    try {
+      check('unrelated properties pasted together each keep their own reference, or none', () => {
+        const unit = (price, reference, quartier) => ({
+          bedrooms: 2, bathrooms: 1, price, price_period: 'mois', amenities: [], quantity: null, summary_fr: 'Bien.',
+          transaction_type: 'location', property_type: 'appartement', commune: 'Limete', quartier, reference,
+        });
+        const draft = listing135('wamid.SYNC135MP', {
+          reference: 'entrée 12eme rue', is_multi_unit: false, is_multi_property: true,
+          units: [unit(400, 'entrée 12eme rue', 'Mombele'), unit(300, 'réf OVD', 'Industriel'), unit(300, null, 'Industriel')],
+        });
+        const result = dbService.expandAndPublishListing(draft.id);
+        const refs = result.ids.map((rowId) => dbService.getListing(rowId).reference);
+        assert.deepStrictEqual(refs, ['entrée 12eme rue', 'réf OVD', null]);
+      });
+
+      check('a building\'s reference is still shared by every unit in it', () => {
+        const unit = (price) => ({
+          bedrooms: 2, bathrooms: 1, price, price_period: 'mois', amenities: [], quantity: null, summary_fr: 'Unité.',
+          transaction_type: null, property_type: null, commune: null, quartier: null, reference: null,
+        });
+        const draft = listing135('wamid.SYNC135MU', {
+          reference: 'Résidence du Fleuve', is_multi_unit: true, is_multi_property: false, units: [unit(500), unit(700)],
+        });
+        const result = dbService.expandAndPublishListing(draft.id);
+        for (const rowId of result.ids) assert.strictEqual(dbService.getListing(rowId).reference, 'Résidence du Fleuve');
+      });
+
+      check('the extraction asks each pasted property for its own reference', () => {
+        const item = openaiService.RESPONSE_FORMAT.json_schema.schema.properties.extracted_data.properties.units.items;
+        assert.ok(item.properties.reference, 'units[].reference exists');
+        assert.ok(item.required.includes('reference'), 'and is required (strict schema)');
+        assert.match(fs.readFileSync(path.join(__dirname, '..', 'services', 'openai.js'), 'utf8'), /chacune avec SA propre commune, son quartier, sa référence/);
+      });
+
+      let crashed135;
+      await checkAsync('the property id is stored as soon as its row commits, and the sync stays pending until the photos are up', async () => {
+        // A restart during the upload: the row committed, the rest never ran.
+        pg135.syncListingToPostgres = (row, options) => { options.onCommitted(91350); return new Promise(() => {}); };
+        crashed135 = listing135('wamid.SYNC135CRASH');
+        dbService.publishListing(crashed135.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        const st = state135(crashed135.id);
+        assert.strictEqual(st.remote_property_id, 91350, 'a retry UPDATEs this row instead of inserting a second');
+        assert.ok(st.sync_pending_at);
+        assert.strictEqual(st.sync_pending_first, 1);
+        assert.strictEqual(alerted135.length, 0, 'the moderation alert waits for the finished sync');
+      });
+
+      await checkAsync('the retry finishes it: same property, photos up, pending cleared, the owed first alert sent once', async () => {
+        const calls = [];
+        pg135.syncListingToPostgres = async (row, options) => {
+          calls.push(row.remote_property_id);
+          options.report.photosExpected = 2;
+          options.report.photosUploaded = 2;
+          return row.remote_property_id;
+        };
+        const fresh = listing135('wamid.SYNC135FRESH');
+        dbService.db.prepare("UPDATE listings SET status = 'published', sync_pending_at = datetime('now') WHERE id = ?").run(fresh.id);
+        backdate135(crashed135.id);
+        const retried = await dbService.retryInterruptedSyncs();
+        assert.strictEqual(retried, 1, 'only the sync pending for 10+ minutes');
+        assert.deepStrictEqual(calls, [91350]);
+        const st = state135(crashed135.id);
+        assert.strictEqual(st.sync_pending_at, null);
+        assert.strictEqual(st.sync_attempts, 1);
+        assert.deepStrictEqual(alerted135, [[crashed135.id, 91350]]);
+        assert.ok(state135(fresh.id).sync_pending_at, 'a sync still running is left alone');
+        dbService.db.prepare('UPDATE listings SET sync_pending_at = NULL WHERE id = ?').run(fresh.id);
+      });
+
+      await checkAsync('photos that never reached the site keep it pending, tried at most SYNC_MAX_ATTEMPTS times', async () => {
+        pg135.syncListingToPostgres = async (row, options) => {
+          options.report.photosExpected = 2;
+          options.report.photosUploaded = 0;
+          return 91351;
+        };
+        const failing = listing135('wamid.SYNC135FAIL');
+        dbService.publishListing(failing.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        assert.ok(state135(failing.id).sync_pending_at, 'no photo stored: still pending');
+        for (let i = 0; i < dbService.SYNC_MAX_ATTEMPTS; i += 1) {
+          backdate135(failing.id);
+          assert.strictEqual(await dbService.retryInterruptedSyncs(), 1);
+        }
+        backdate135(failing.id);
+        assert.strictEqual(await dbService.retryInterruptedSyncs(), 0, 'given up after the last attempt');
+        assert.strictEqual(state135(failing.id).sync_attempts, dbService.SYNC_MAX_ATTEMPTS);
+        assert.strictEqual(alerted135.filter(([rowId]) => rowId === failing.id).length, 1, 'the new-listing alert goes once, not once per retry');
+        dbService.db.prepare('UPDATE listings SET sync_pending_at = NULL WHERE id = ?').run(failing.id);
+      });
+
+      await checkAsync('a listing with no photo is finished by its sync alone', async () => {
+        pg135.syncListingToPostgres = async (row, options) => {
+          options.report.photosExpected = 0;
+          options.report.photosUploaded = 0;
+          return 91352;
+        };
+        const bare = dbService.insertListing(
+          { is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'appartement', commune: 'Limete', price: 300, currency: 'USD', amenities: [], missing_fields: [], confidence: 0.9 },
+          '243980000135',
+          { wamid: 'wamid.SYNC135BARE', rawText: 'Appartement', photos: [] },
+        );
+        dbService.publishListing(bare.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        assert.strictEqual(state135(bare.id).sync_pending_at, null);
+      });
+
+      check('the retry job runs every 5 minutes and LISTING_SYNC_RETRY=off stops it', () => {
+        const job = require('../services/scheduler').JOBS.find((j) => j.name === 'listing-sync-retry');
+        assert.ok(job);
+        delete process.env.LISTING_SYNC_RETRY;
+        assert.strictEqual(job.shouldRun(new Date('2026-11-25T05:25:00Z')), true);
+        assert.strictEqual(job.shouldRun(new Date('2026-11-25T05:27:00Z')), false);
+        process.env.LISTING_SYNC_RETRY = 'off';
+        assert.strictEqual(job.shouldRun(new Date('2026-11-25T05:25:00Z')), false);
+      });
+    } finally {
+      pg135.syncListingToPostgres = saved135.sync;
+      alerts135.alertForEngineRow = saved135.alert;
+      if (saved135.flag === undefined) delete process.env.LISTING_SYNC_RETRY;
+      else process.env.LISTING_SYNC_RETRY = saved135.flag;
     }
   }
 

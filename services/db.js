@@ -184,6 +184,16 @@ const EXTENDED_COLUMNS = [
   // ISO timestamp so a stale ask (nobody answered, days passed) can expire
   // instead of catching an unrelated number weeks later.
   ['awaiting_sale_price_at', 'TEXT'],
+  // A publish whose Postgres sync has not finished yet (publishListing): set
+  // when it starts, cleared once the row AND its photos are on the site. A
+  // restart in between (2026-11-25: #1442–1445, engine restarted 5 s after
+  // "Tout publier", every photo lost) leaves it set, and the
+  // `listing-sync-retry` job runs the sync again. `sync_pending_first` = the
+  // interrupted sync was the first one (the moderation alert is still owed);
+  // `sync_attempts` stops a listing that always fails after a few tries.
+  ['sync_pending_at', 'TEXT'],
+  ['sync_pending_first', 'INTEGER'],
+  ['sync_attempts', 'INTEGER DEFAULT 0'],
 ];
 
 const ALL_COLUMNS = [...BASE_COLUMNS, ...EXTENDED_COLUMNS];
@@ -491,13 +501,17 @@ function saveListing(listingData, senderInfo = {}) {
       photos: toJsonText(keptPhotos.length ? keptPhotos : undefined),
       videos: toJsonText(keptVideos.length ? keptVideos : undefined),
       mysql_property_id: null,
-      // Set only once services/postgres.js confirms the sync — see publishListing.
+      // Set once services/postgres.js commits the row — see publishListing.
       remote_property_id: null,
       agent_id: toInteger(agentId),
       // Set only for a unit belonging to a multi-unit building — see
       // expandAndPublishListing. NULL for every ordinary listing.
       parent_building_id: toNullable(parentBuildingId),
       awaiting_sale_price_at: null,
+      // Set by publishListing, never at intake.
+      sync_pending_at: null,
+      sync_pending_first: null,
+      sync_attempts: 0,
     });
   } catch (err) {
     // Match only the wamid collision. A blanket INSERT OR IGNORE would also
@@ -718,27 +732,86 @@ function publishListing(id) {
   if (published) {
     const row = getListing(id);
     const firstSync = !row?.remote_property_id;
-    require('./postgres')
-      .syncListingToPostgres(row)
-      .then((remotePropertyId) => {
-        if (remotePropertyId) {
-          db.prepare('UPDATE listings SET remote_property_id = ? WHERE id = ?').run(remotePropertyId, id);
-          // A new row in the approval queue: tell the owners, with the link
-          // (services/moderationAlerts.js). Never on a re-sync.
-          if (firstSync) require('./moderationAlerts').alertForEngineRow(row, remotePropertyId);
-          // A post captured in a WhatsApp group: where it came from and who
-          // posted it, as a console note for the moderator (services/groupRelay.js).
-          if (firstSync && row.parsed_json?.source === 'whatsapp-group') {
-            require('./groupRelay').addSourceNote(row, remotePropertyId);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error(`[postgres] sync failed for listing #${id}: ${err.message}`);
-      });
+    db.prepare(`UPDATE listings SET sync_pending_at = datetime('now'), sync_pending_first = ?, sync_attempts = 0 WHERE id = ?`)
+      .run(firstSync ? 1 : 0, id);
+    runPublishSync(row, firstSync);
   }
 
   return published;
+}
+
+/** Interrupted syncs wait this long before a retry, and are tried this many times. */
+const SYNC_RETRY_AFTER_MINUTES = 10;
+const SYNC_MAX_ATTEMPTS = 3;
+
+/**
+ * The Postgres sync of a published listing, fire-and-forget. The property id
+ * is stored the moment its row commits (`onCommitted`), and `sync_pending_at`
+ * is cleared only once the photos are on the site too, so a sync a restart
+ * cut short is found and finished by retryInterruptedSyncs.
+ */
+function runPublishSync(row, firstSync) {
+  const id = row.id;
+  const report = {};
+  return require('./postgres')
+    .syncListingToPostgres(row, {
+      report,
+      onCommitted: (remotePropertyId) => {
+        db.prepare('UPDATE listings SET remote_property_id = ? WHERE id = ?').run(remotePropertyId, id);
+      },
+    })
+    .then((remotePropertyId) => {
+      if (!remotePropertyId) return;
+      db.prepare('UPDATE listings SET remote_property_id = ? WHERE id = ?').run(remotePropertyId, id);
+      // Photos sent but none stored (a Storage failure): left pending for a
+      // retry. The first-sync alert goes out below either way, so a retry
+      // never sends it again (sync_pending_first = 0).
+      const photosMissing = report.photosExpected > 0 && !report.photosUploaded;
+      if (photosMissing) {
+        db.prepare('UPDATE listings SET sync_pending_first = 0 WHERE id = ?').run(id);
+      } else {
+        db.prepare('UPDATE listings SET sync_pending_at = NULL, sync_pending_first = NULL WHERE id = ?').run(id);
+      }
+      // A new row in the approval queue: tell the owners, with the link
+      // (services/moderationAlerts.js). Never on a re-sync.
+      if (firstSync) require('./moderationAlerts').alertForEngineRow(row, remotePropertyId);
+      // A post captured in a WhatsApp group: where it came from and who
+      // posted it, as a console note for the moderator (services/groupRelay.js).
+      if (firstSync && row.parsed_json?.source === 'whatsapp-group') {
+        require('./groupRelay').addSourceNote(row, remotePropertyId);
+      }
+    })
+    .catch((err) => {
+      console.error(`[postgres] sync failed for listing #${id}: ${err.message}`);
+    });
+}
+
+/**
+ * Finish the syncs a restart (or a failed photo upload) cut short: published
+ * listings whose sync started more than SYNC_RETRY_AFTER_MINUTES ago and never
+ * finished, at most SYNC_MAX_ATTEMPTS times each. The property row is UPDATEd
+ * (its id was stored when it committed) and the photos uploaded again, which
+ * is safe: the object names hash the photo, uploads are upserts. Scheduler job
+ * `listing-sync-retry`.
+ *
+ * @returns {Promise<number>} how many listings were retried
+ */
+async function retryInterruptedSyncs() {
+  const rows = db.prepare(
+    `SELECT id, sync_pending_first FROM listings
+      WHERE status = 'published' AND sync_pending_at IS NOT NULL
+        AND sync_pending_at <= datetime('now', ?)
+        AND COALESCE(sync_attempts, 0) < ?
+      ORDER BY id LIMIT 20`,
+  ).all(`-${SYNC_RETRY_AFTER_MINUTES} minutes`, SYNC_MAX_ATTEMPTS);
+  for (const { id, sync_pending_first: first } of rows) {
+    db.prepare(`UPDATE listings SET sync_attempts = COALESCE(sync_attempts, 0) + 1, sync_pending_at = datetime('now') WHERE id = ?`).run(id);
+    const row = getListing(id);
+    console.log(`[sync-retry] listing #${id}: sync did not finish, running it again (property #${row.remote_property_id || 'new'})`);
+    // One at a time: each can upload up to 20 photos.
+    await runPublishSync(row, first === 1);
+  }
+  return rows.length;
 }
 
 /** Listing fields a correction message may overwrite. Never `id`/`wa_id`/`status`. */
@@ -1012,7 +1085,7 @@ const UNIT_FIELDS = [
   'bedrooms', 'bathrooms', 'price', 'price_period', 'surface_area_sqm', 'furnished',
   // Only ever present for is_multi_property (distinct properties). For a
   // building these stay null in the extraction and the shared value wins.
-  'transaction_type', 'property_type', 'commune', 'quartier',
+  'transaction_type', 'property_type', 'commune', 'quartier', 'reference',
 ];
 
 /**
@@ -1071,6 +1144,13 @@ function expandAndPublishListing(id) {
   db.transaction(() => {
     // The draft becomes unit #1.
     applyListingCorrection(id, unitPatch(units[0], parsed), null, [], []);
+    // Unrelated properties never share a reference: each keeps the one its
+    // own text gives, or none (2026-11-25: four Limete properties pasted
+    // together all got the first one's "entrée 12eme rue", while three named
+    // their own). A building's reference is the building's, shared as before.
+    if (parsed.is_multi_property) {
+      db.prepare('UPDATE listings SET reference = ? WHERE id = ?').run(ownReference(units[0]), id);
+    }
     if (photoGroups) {
       db.prepare('UPDATE listings SET photos = ? WHERE id = ?').run(JSON.stringify(photoGroups[0]), id);
     }
@@ -1105,6 +1185,7 @@ function expandAndPublishListing(id) {
         floor: unit.floor ?? null,
         quantity: unit.quantity ?? null,
       };
+      if (parsed.is_multi_property) listingData.reference = ownReference(unit);
       for (const field of BUILDING_SHARED_FIELDS) {
         if (listingData[field] === undefined) listingData[field] = draft[field];
       }
@@ -1161,6 +1242,12 @@ function photosByProperty(parsed, photos, unitCount, blocksKey = 'photo_blocks',
   // A property with no video of its own is normal; one with no photo means
   // the blocks did not line up.
   return !requireEach || groups.every((group) => group.length > 0) ? groups : null;
+}
+
+/** A pasted property's own reference, or null when its text gives none. */
+function ownReference(unit) {
+  const value = typeof unit?.reference === 'string' ? unit.reference.trim() : '';
+  return value || null;
 }
 
 /** One unit's own values, falling back to the building-level extraction. */
@@ -5368,6 +5455,9 @@ module.exports = {
   setDraftAsideAsCustomerMessage,
   clearOnboardingSession,
   publishListing,
+  retryInterruptedSyncs,
+  SYNC_RETRY_AFTER_MINUTES,
+  SYNC_MAX_ATTEMPTS,
   expandAndPublishListing,
   photosByProperty,
   findRecentPublishedListing,

@@ -916,7 +916,19 @@ function __resetBuildingColumnCache() {
   buildingColumnsAvailable = null;
 }
 
-async function syncListingToPostgres(row) {
+/**
+ * @param {object} row  the engine listing (services/db.js parseRow shape)
+ * @param {object} [options]
+ * @param {(propertyId: number) => void} [options.onCommitted]  called as soon as
+ *   the property row is committed, before the slow part (embedding, geocoding,
+ *   photo upload). publishListing stores the id there, so a restart during the
+ *   upload leaves a row the retry UPDATEs instead of inserting it a second time
+ *   (2026-11-25: #1442–1445 lost every photo to a restart 5 s after publish).
+ * @param {object} [options.report]  filled with `photosExpected` and
+ *   `photosUploaded`, so the caller can tell a finished sync from one whose
+ *   photos never reached the site.
+ */
+async function syncListingToPostgres(row, options = {}) {
   if (!isConfigured()) {
     console.log('[postgres] DB_HOST/DB_USER/DB_PASSWORD/DB_NAME not fully set — skipping sync');
     return null;
@@ -1110,6 +1122,14 @@ async function syncListingToPostgres(row) {
 
     await client.query('COMMIT');
 
+    if (typeof options.onCommitted === 'function') {
+      try {
+        options.onCommitted(propertyId);
+      } catch (err) {
+        console.error(`[postgres] onCommitted failed for listing #${row.id}: ${err.message}`);
+      }
+    }
+
     // Semantic-search groundwork (services/embeddings.js) — best-effort and
     // deliberately isolated from the transaction above, same posture as the
     // photo upload just below: an OpenAI-side failure here must never risk
@@ -1159,6 +1179,11 @@ async function syncListingToPostgres(row) {
         console.warn(`[postgres] photo upload failed for listing #${row.id}: ${err.message}`);
         return [];
       });
+    }
+
+    if (options.report) {
+      options.report.photosExpected = hasPhotos ? row.photos.length : 0;
+      options.report.photosUploaded = uploadedUrls.length;
     }
 
     if (uploadedUrls.length) {

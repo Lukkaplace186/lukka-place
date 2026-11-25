@@ -478,6 +478,25 @@ registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => r
 }
 
 /**
+ * Publishes whose Postgres sync a restart cut short (services/db.js
+ * retryInterruptedSyncs): every 5 minutes, those pending for 10+ minutes are
+ * synced again, photos included. 2026-11-25: an engine restart 5 s after
+ * "Tout publier" left #1442–1445 on the site with no photo, and nothing
+ * finished the upload. LISTING_SYNC_RETRY=off disables it.
+ */
+registerJob({
+  name: 'listing-sync-retry',
+  shouldRun: (now) => now.getUTCMinutes() % 5 === 0
+    && String(process.env.LISTING_SYNC_RETRY || '').trim().toLowerCase() !== 'off',
+  run: async () => {
+    // eslint-disable-next-line global-require
+    const retried = await require('./db').retryInterruptedSyncs();
+    if (retried) console.log(`[scheduler] listing-sync-retry done — ${retried} annonce(s) resynchronisée(s)`);
+    return { retried };
+  },
+});
+
+/**
  * Nightly SQLite snapshot (services/sqliteBackup.js): the backup API, an
  * integrity check, a copy in a private Supabase Storage bucket, 14 days kept.
  * A job rather than a crontab entry for the reason at the top of this file —

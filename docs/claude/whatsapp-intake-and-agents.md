@@ -129,6 +129,14 @@ when blocks and properties line up exactly; otherwise every listing keeps every
 photo, as a building's units always do. §59. The web admin's agent page edits
 the person's first/last name (`updateAgentIdentity`); the phone stays locked.
 
+**Each pasted property keeps its own reference** (2026-11-25). GOLDEN
+TOUCH's four Limete properties (#1442–1445) all carried the first one's
+"entrée 12eme rue" although three gave their own: `reference` was a
+building-shared field. The extraction now asks for `units[].reference`
+(is_multi_property only), and `expandAndPublishListing` gives each property
+the reference its own text states, or NULL (`ownReference`), never another
+property's. A building's reference is still shared by its units. §135.
+
 ### A new listing is never a correction (2026-10-21)
 
 Measured on 2026-10-20: an agent posting listing after listing had complete

@@ -300,7 +300,7 @@ IMMEUBLE À PLUSIEURS LOGEMENTS (multi-unités)
 
 PLUSIEURS BIENS DISTINCTS DANS UN SEUL MESSAGE
 - Un agent envoie parfois plusieurs biens SANS LIEN entre eux d'un coup : "Villa à louer Gombe 1500$ / Appartement Limete 600$". Ce n'est PAS un immeuble : les biens sont à des adresses différentes.
-- Dans ce cas : is_multi_property = true, is_multi_unit = false, et units contient une entrée par bien, chacune avec SA propre commune, son quartier, son type de bien et son type de transaction en plus du prix et des chambres.
+- Dans ce cas : is_multi_property = true, is_multi_unit = false, et units contient une entrée par bien, chacune avec SA propre commune, son quartier, sa référence, son type de bien et son type de transaction en plus du prix et des chambres.
 - Comment trancher : mêmes commune/quartier/immeuble et seules les typologies changent => is_multi_unit. Communes ou types de biens différents => is_multi_property. Les deux ne sont jamais vrais en même temps.
 - Récapitulatif : liste numérotée, une ligne par bien avec sa commune et son prix, puis : Répondez "OK" pour publier ces {N} annonces. "4 Portes" / "Type Locataire" n'est PAS un immeuble multi-unités : c'est une parcelle locative, units_count (voir plus haut).
 
@@ -547,7 +547,7 @@ const RESPONSE_FORMAT = {
                 required: [
                   'bedrooms', 'bathrooms', 'price', 'price_period', 'surface_area_sqm',
                   'floor', 'furnished', 'amenities', 'quantity', 'summary_fr',
-                  'transaction_type', 'property_type', 'commune', 'quartier',
+                  'transaction_type', 'property_type', 'commune', 'quartier', 'reference',
                 ],
                 properties: {
                   bedrooms: { type: ['integer', 'null'] },
@@ -574,6 +574,11 @@ const RESPONSE_FORMAT = {
                   property_type: { type: ['string', 'null'], enum: [...PROPERTY_TYPES, null] },
                   commune: { type: ['string', 'null'] },
                   quartier: { type: ['string', 'null'] },
+                  reference: {
+                    type: ['string', 'null'],
+                    description:
+                      "Pour is_multi_property uniquement : la référence de CE bien, telle que son propre texte la donne (même règle que reference au premier niveau). null pour un immeuble, ou quand le texte de ce bien n'en donne pas — jamais celle d'un autre bien.",
+                  },
                 },
               },
             },

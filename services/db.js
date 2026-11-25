@@ -1902,6 +1902,9 @@ const LEAD_MATCHES_EXTENDED_COLUMNS = [
   ['claimed_at', 'TEXT'],
   ['declined_at', 'TEXT'],
   ['answer_channel', 'TEXT'],
+  // When the agency was told, once, how to answer a request alert it replied
+  // to in words (services/agentMinBudget.js, 2026-11-25).
+  ['text_hint_at', 'TEXT'],
 ];
 
 function migrateLeadMatches() {
@@ -3356,6 +3359,33 @@ function getLeadMatchById(id) {
 }
 
 /** This agency's match on this request, or null. */
+/**
+ * The latest request alert sent to this number since `sinceIso` that went out
+ * (not FAILED), or null — what a typed reply from an agency is read against
+ * (services/agentMinBudget.js). Compared through datetime(): created_at is
+ * SQLite's 'YYYY-MM-DD HH:MM:SS', the bound value an ISO string.
+ */
+function latestLeadMatchTo(waId, sinceIso) {
+  const wa = String(waId || '').replace(/\D/g, '');
+  if (!wa) return null;
+  return db
+    .prepare(
+      `SELECT * FROM lead_matches
+        WHERE REPLACE(REPLACE(REPLACE(COALESCE(agent_phone, ''), '+', ''), ' ', ''), '-', '') = ?
+          AND status <> 'FAILED'
+          AND datetime(created_at) >= datetime(?)
+        ORDER BY datetime(created_at) DESC, id DESC LIMIT 1`,
+    )
+    .get(wa, sinceIso) || null;
+}
+
+/** Stamp the one "how to answer" hint on a match; true only the first time. */
+function markLeadMatchTextHinted(matchId, iso) {
+  return db
+    .prepare('UPDATE lead_matches SET text_hint_at = ? WHERE id = ? AND text_hint_at IS NULL')
+    .run(iso, Number(matchId)).changes > 0;
+}
+
 function getLeadMatchForAgent(leadId, agentId) {
   return db.prepare('SELECT * FROM lead_matches WHERE lead_id = ? AND agent_id = ?').get(Number(leadId), Number(agentId)) || null;
 }
@@ -5444,6 +5474,8 @@ module.exports = {
   countAgentMatchesSince,
   getLeadMatchById,
   getLeadMatchForAgent,
+  latestLeadMatchTo,
+  markLeadMatchTextHinted,
   countLeadClaims,
   claimLeadMatch,
   declineLeadMatch,

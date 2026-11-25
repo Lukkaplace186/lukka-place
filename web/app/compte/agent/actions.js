@@ -62,6 +62,7 @@ import { SITE_URL } from '@/lib/constants';
 import { currentQuotaPeriodStart, resolveLeadQuota } from '@/lib/leadQuota';
 import { createPlanChangeRequest, getPurchasablePackages } from '@/lib/subscriptions';
 import { getT } from '@/lib/i18n/server';
+import { parseMinBudgetInput, setAgentMinBudget } from '@/lib/agentMinBudget';
 import { revokeDevice } from '@/lib/pushNotifications';
 import { PUSH_TOKEN_COOKIE } from '@/lib/pushRules';
 import { MAX_ENTRY_MONTHS, normaliseArea } from '@/lib/listingView';
@@ -822,6 +823,20 @@ export async function updateOwnCommunesAction(validCommunes, formData) {
   revalidatePath('/compte/agent/parametres');
   revalidatePath(`/agents/${agentId}`);
   redirect('/compte/agent/parametres?saved=communes');
+}
+
+/**
+ * The smallest budget the agency takes (lib/agentMinBudget.js): the engine
+ * stops sending it requests whose budget is under it. Empty = every budget.
+ */
+export async function updateMinBudgetAction(formData) {
+  const agentId = await assertAgentSession();
+  const rental = parseMinBudgetInput(formData.get('min_rental_budget'), { max: 50000 });
+  const sale = parseMinBudgetInput(formData.get('min_sale_budget'));
+  if (rental === undefined || sale === undefined) redirect('/compte/agent/parametres?section=requests&error=min_budget');
+  await setAgentMinBudget(agentId, { rental, sale, source: 'agent' });
+  revalidatePath('/compte/agent/parametres');
+  redirect('/compte/agent/parametres?saved=requests');
 }
 
 export async function updateWorkingHoursAction(formData) {

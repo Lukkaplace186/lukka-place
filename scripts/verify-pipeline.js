@@ -20406,6 +20406,146 @@ console.log('\n2. services/openai.js');
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // §134 Agency minimum budget (2026-11-25)
+  // ---------------------------------------------------------------------------
+  // Lead #99 (200–400 $) went to DONYVES, who answered "à partir de 1500 $ ou
+  // plus" — and got the listing-intake fallback. An agency's minimum is kept
+  // (agents.min_rental_budget / min_sale_budget), the waves skip it when the
+  // request's ceiling is under it, and a typed minimum after an alert is
+  // saved, passes the alert on and is confirmed.
+  console.log('\n§134 an agency\'s minimum budget keeps smaller requests away, and typing it after an alert saves it');
+  {
+    const mb134 = require('../services/agentMinBudget');
+    const dispatch134 = require('../services/leadDispatch');
+    const chakra134 = require('../services/chakra');
+    const saved134 = { buttons: chakra134.sendInteractiveButtons, text: chakra134.sendWhatsAppMessage, template: chakra134.sendTemplate, ops: process.env.OPS_WHATSAPP_NUMBER };
+    process.env.OPS_WHATSAPP_NUMBER = '243941309999';
+    const sent134 = [];
+    chakra134.sendInteractiveButtons = async (to, text, buttons) => { sent134.push({ to, text, buttons }); return { ok: true }; };
+    chakra134.sendWhatsAppMessage = async (to, text) => { sent134.push({ to, text }); return { ok: true }; };
+    chakra134.sendTemplate = async () => { throw new Error('no template in tests'); };
+    const neutral134 = async (ids) => new Map(ids.map((id) => [id, { level: 'argent', multiplier: 1 }]));
+    const deskSend134 = async () => 'session';
+    const agents134 = (prefix, n) => Array.from({ length: n }, (_, i) => ({
+      agent_id: prefix + i, phone: `2439413${prefix + i}`, base_score: 60 - i, matching_listings: 0, fitting_listings: 0, display_name: `Agence ${i}`,
+    }));
+    const newLead134 = (extra = {}) => dbService.createLead({
+      wa_id: '243941300001', name: 'Client Budget', source: 'espace-client-request',
+      transaction_type: 'location', commune: 'Ngaliema', bedrooms: 1, price_min: 200, price_max: 400, ...extra,
+    });
+    try {
+      check('the agency\'s own words on lead #99 read as a rental minimum of 1500 $', () => {
+        assert.deepStrictEqual(
+          mb134.parseMinimumBudget("Bonjour merci pour le message l'agence DONYVES travaille le demande de logement a partir de 1500 $ ou plus\n\nBonne compréhension"),
+          { amount: 1500, kind: 'rental' },
+        );
+        assert.deepStrictEqual(mb134.parseMinimumBudget('pas en dessous de 1 000 dollars'), { amount: 1000, kind: 'rental' });
+        assert.deepStrictEqual(mb134.parseMinimumBudget("à partir de 300 000 $ pour l'achat"), { amount: 300000, kind: 'sale' });
+        assert.deepStrictEqual(mb134.parseMinimumBudget('minimum 2000$', { fallbackKind: 'sale' }), { amount: 2000, kind: 'sale' });
+      });
+
+      check('an advert, a number without money, francs or a bare "ok" is never a minimum', () => {
+        for (const t of ['Appartement 2 chambres à partir de 600$', "au moins 30 ans d'expérience", 'minimum 3 visites', 'à partir de 50 000 fc', 'ok merci']) {
+          assert.strictEqual(mb134.parseMinimumBudget(t), null, t);
+        }
+      });
+
+      check('only a stated ceiling under a stated minimum excludes; NULL on either side never does', () => {
+        assert.strictEqual(mb134.belowMinimum({ price_min: 200, price_max: 400 }, { rental: 1500, sale: null }), true);
+        assert.strictEqual(mb134.belowMinimum({ price_min: 2000, price_max: null }, { rental: 1500 }), false, 'a floor alone is not a ceiling');
+        assert.strictEqual(mb134.belowMinimum({ price_max: 400 }, { rental: null, sale: 1000 }), false, 'the sale minimum does not apply to a rental');
+        assert.strictEqual(mb134.belowMinimum({ price_max: 400, transaction_type: 'vente' }, { rental: null, sale: 1000 }), true);
+        assert.strictEqual(mb134.belowMinimum({ price_max: 400 }, null), false);
+      });
+
+      await checkAsync("the wave skips an agency whose minimum is above the request's budget", async () => {
+        const lead = newLead134();
+        const out = await dispatch134.dispatchLead(lead, {
+          rank: async () => agents134(13400, 4), levels: neutral134, deskSend: deskSend134,
+          minBudgets: async () => new Map([[13400, { rental: 1500, sale: null }]]),
+        });
+        assert.strictEqual(out.wave, 1);
+        assert.deepStrictEqual(dbService.getLeadMatches(lead.id).map((m) => m.agent_id), [13401, 13402]);
+      });
+
+      await checkAsync('a commune whose agencies all take bigger budgets reaches the desk, which is told why', async () => {
+        const desk = [];
+        const lead = newLead134({ commune: 'Maluku' });
+        const out = await dispatch134.dispatchLead(lead, {
+          rank: async () => agents134(13410, 2), levels: neutral134,
+          deskSend: async (to, text) => { desk.push(text); return 'session'; },
+          minBudgets: async () => new Map([[13410, { rental: 1500 }], [13411, { rental: 1000 }]]),
+        });
+        assert.strictEqual(out.skipped, 'no-coverage');
+        assert.strictEqual(dbService.getLeadMatches(lead.id).length, 0);
+        assert.match(desk[0] || '', /ne prend ce budget/);
+      });
+
+      await checkAsync('typing a minimum after an alert saves it, passes the alert and says so', async () => {
+        const lead = newLead134();
+        await dispatch134.dispatchLead(lead, { rank: async () => agents134(13420, 4), levels: neutral134, deskSend: deskSend134, minBudgets: async () => new Map() });
+        const [match] = dbService.getLeadMatches(lead.id);
+        const saves = [];
+        sent134.length = 0;
+        const out = await mb134.handleLeadAlertTextReply({
+          from: match.agent_phone,
+          text: "l'agence travaille les demandes de logement à partir de 1500 $ ou plus",
+          save: async (agentId, v) => { saves.push([agentId, v]); return true; },
+        });
+        assert.strictEqual(out.handled, true);
+        assert.strictEqual(out.kind, 'minimum');
+        assert.deepStrictEqual(saves, [[match.agent_id, { amount: 1500, kind: 'rental', source: 'whatsapp' }]]);
+        assert.ok(dbService.getLeadMatchById(match.id).declined_at, 'recorded as "Pas dispo"');
+        assert.strictEqual(dbService.getLeadMatchById(match.id).answer_channel, 'whatsapp_text');
+        const reply = sent134.find((s) => s.to === match.agent_phone);
+        assert.match(reply.text, /à partir de 1 500 \$ par mois/);
+        assert.match(reply.text, /passe à d’autres agences/);
+        assert.match(reply.text, /parametres\?section=requests/);
+      });
+
+      await checkAsync('another short text soon after an unanswered alert gets how to answer it, once; a listing falls through', async () => {
+        const lead = newLead134();
+        await dispatch134.dispatchLead(lead, { rank: async () => agents134(13430, 4), levels: neutral134, deskSend: deskSend134, minBudgets: async () => new Map() });
+        const [match] = dbService.getLeadMatches(lead.id);
+        const advert = await mb134.handleLeadAlertTextReply({ from: match.agent_phone, text: 'Appartement 2 chambres Gombe 800$' });
+        assert.strictEqual(advert.handled, false);
+        sent134.length = 0;
+        const first = await mb134.handleLeadAlertTextReply({ from: match.agent_phone, text: "Bonjour, c'est pour quelle date ?" });
+        assert.deepStrictEqual([first.handled, first.kind], [true, 'hint']);
+        assert.match(sent134[0].text, /Je m’en occupe/);
+        assert.match(sent134[0].text, new RegExp(`lead=${lead.id}`));
+        const second = await mb134.handleLeadAlertTextReply({ from: match.agent_phone, text: "Bonjour, c'est pour quelle date ?" });
+        assert.strictEqual(second.handled, false, 'once per alert');
+      });
+
+      await checkAsync('a number that got no alert in 24 h is not read', async () => {
+        const out = await mb134.handleLeadAlertTextReply({ from: '243941399999', text: 'à partir de 1500 $' });
+        assert.strictEqual(out.handled, false);
+      });
+
+      check('the webhook reads a lead-alert reply before the contact-tap reader and the intake fallback', () => {
+        const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
+        const a = src.indexOf("require('../services/agentMinBudget').handleLeadAlertTextReply");
+        const b = src.indexOf("require('../services/contactTapReplies').handleContactTapTextReply");
+        assert.ok(a > 0 && b > a);
+      });
+
+      check('the migration adds both minimums as nullable, positive-only columns', () => {
+        const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261125_agent_min_budget.sql'), 'utf8');
+        assert.match(sql, /ADD COLUMN IF NOT EXISTS min_rental_budget numeric/);
+        assert.match(sql, /ADD COLUMN IF NOT EXISTS min_sale_budget numeric/);
+        assert.match(sql, /min_rental_budget IS NULL OR min_rental_budget > 0/);
+      });
+    } finally {
+      chakra134.sendInteractiveButtons = saved134.buttons;
+      chakra134.sendWhatsAppMessage = saved134.text;
+      chakra134.sendTemplate = saved134.template;
+      if (saved134.ops === undefined) delete process.env.OPS_WHATSAPP_NUMBER;
+      else process.env.OPS_WHATSAPP_NUMBER = saved134.ops;
+    }
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

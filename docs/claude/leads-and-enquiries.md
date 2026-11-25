@@ -824,3 +824,40 @@ leave a name and number, optional.
   approved, an agent outside the 24 h window gets no « Visite fixée » button,
   but a typed "visite demain 10h" or "Faites le point" still makes the visit.
 - verify-pipeline §122; web `tests/unit/contact-salvage.test.js`.
+
+## Agency minimum budget (2026-11-25)
+
+Lead #99 (Ngaliema/Gombe, 1 chambre, 200–400 $) went to DONYVES in wave 1;
+the agency answered in words that it handles requests "à partir de 1500 $ ou
+plus", and the answer got the listing-intake fallback ("Pour publier un
+bien…"). One of the two wave-1 places was spent on an agency that would never
+take the request.
+
+- **Columns** (`migrations/20261125_agent_min_budget.sql`): `agents.min_rental_budget`
+  (USD/month), `min_sale_budget` (USD), `min_budget_updated_at`,
+  `min_budget_source` ('admin' | 'agent' | 'whatsapp'). NULL = every budget,
+  never 0. Code reads through a 42703 guard, so nothing changes before the
+  migration runs (no agency skipped, no form shown).
+- **Matching** (`services/leadDispatch.js` `candidatesFor`, rule in
+  `services/agentMinBudget.js` `belowMinimum`): an agency is skipped when the
+  request's `price_max` is under its minimum for the kind (`vente` → sale,
+  anything else → rental). No `price_max` (or only a floor) → never skipped:
+  the customer may pay more. Applied before the neighbouring-commune fallback,
+  so a commune whose agencies all take bigger budgets reaches its neighbours
+  (their alert says "Les agences de cette commune ne prennent pas ce budget")
+  and the desk is told "💰 … ne prend ce budget".
+- **Typed reply** (`handleLeadAlertTextReply`, webhook before the contact-tap
+  reader): within 24 h of a request alert to that number, a short text naming
+  money and a minimum ("à partir de 1500 $", "minimum 2000 $", "pas en dessous
+  de 1 000 dollars", "1500 $ ou plus") saves the minimum (`source`
+  whatsapp), records "Pas dispo" on that alert when the request is under it
+  (`answer_channel` `whatsapp_text`; the next wave goes at once when the whole
+  wave passed) and confirms with the Réglages link. Deterministic, no model
+  call; an advert, francs, or a number without "$/usd/dollars/budget" is
+  never read as a minimum. Any other short non-advert text within 6 h of an
+  unanswered alert gets, once (`lead_matches.text_hint_at`), how to answer the
+  alert instead of the intake fallback.
+- **Editing**: `/admin/agents/[id]` profile form and the agent's Réglages
+  section "Budget minimum des demandes" (`?section=requests`), both through
+  web `lib/agentMinBudget.js`.
+- verify-pipeline §134.

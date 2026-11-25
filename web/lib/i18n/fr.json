@@ -3089,6 +3089,14 @@
       "turnOff": "Désactiver sur ce téléphone",
       "denied": "Les notifications sont bloquées. Autorisez-les pour Lukka Place dans les réglages de votre téléphone.",
       "fallback": "Une demande urgente restée non lue vous est aussi envoyée sur WhatsApp après quelques minutes."
+    },
+    "minBudget": {
+      "title": "Budget minimum des demandes",
+      "hint": "Vous ne recevrez pas les demandes clients dont le budget maximum est en dessous. Laissez vide pour recevoir tous les budgets. Montants en dollars.",
+      "rental": "Location : à partir de ($ par mois)",
+      "sale": "Achat : à partir de ($)",
+      "none": "Tous les budgets",
+      "invalid": "Indiquez un montant en dollars (chiffres seulement), ou laissez vide."
     }
   },
   "status": {
@@ -5379,7 +5387,20 @@
       "testAccountHint": "Ses annonces sont exclues des statistiques du marché, des exports et des rapports. Pour les retirer du site, archivez-les.",
       "markedTest": "Compte marqué comme compte de test.",
       "unmarkedTest": "Le compte compte à nouveau dans les données du marché.",
-      "testAccountUnavailable": "Indisponible tant que la migration des données du marché n’a pas été appliquée."
+      "testAccountUnavailable": "Indisponible tant que la migration des données du marché n’a pas été appliquée.",
+      "minBudget": {
+        "title": "Budget minimum des demandes",
+        "rental": "Location ($ par mois)",
+        "sale": "Achat ($)",
+        "none": "Tous les budgets",
+        "adminHint": "Les demandes dont le budget maximum est en dessous ne sont pas envoyées à cette agence. Vide = tous les budgets.",
+        "lastSetBy": "Dernier changement : {source}.",
+        "source": {
+          "admin": "équipe Lukka Place",
+          "agent": "l’agence, depuis son espace",
+          "whatsapp": "l’agence, sur WhatsApp"
+        }
+      }
     },
     "cms": {
       "exchangeRate": "Taux de change (USD → CDF)",

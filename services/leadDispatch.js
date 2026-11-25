@@ -54,6 +54,7 @@ const { neighbouringCommunes } = require('./communeNeighbours');
 const { resolveCity, communesOfCity } = require('./cities');
 const agentPriority = require('./agentPriority');
 const demoAccounts = require('./demoAccounts');
+const agentMinBudget = require('./agentMinBudget');
 
 /**
  * Templates, both read at call time and unset by default (an unapproved name
@@ -205,8 +206,11 @@ const WAVE_LINES = {
 function alertText(lead, agent, link, { wave = 1, withButtons = true } = {}) {
   const lines = [`Bonjour ${agent.display_name || ''}`.trim() + ',', ''];
   if (agent.neighbour_of) {
+    const why = agent.neighbour_reason === 'budget'
+      ? 'Les agences de cette commune ne prennent pas ce budget'
+      : 'Aucune agence n’y est inscrite';
     lines.push(
-      `Nouvelle demande client à ${communesLabel(lead, agent)}. Aucune agence n’y est inscrite : nous vous la proposons car vous couvrez ${agent.matched_commune}, commune voisine.`,
+      `Nouvelle demande client à ${communesLabel(lead, agent)}. ${why} : nous vous la proposons car vous couvrez ${agent.matched_commune}, commune voisine.`,
     );
   } else {
     lines.push(`Nouvelle demande client à ${communesLabel(lead, agent)} :`);
@@ -286,10 +290,14 @@ function requestLines(lead) {
   return out;
 }
 
-function deskText(lead, reason, { neighbours = [], asked = 0 } = {}) {
+function deskText(lead, reason, { neighbours = [], asked = 0, budgetSkipped = 0 } = {}) {
   const head = {
     'no-commune': '🧭 Demande client sans commune : aucune agence prévenue',
-    'no-coverage': neighbours.length
+    'no-coverage': budgetSkipped > 0 && !neighbours.length
+      ? `💰 Aucune agence de ${placeOfRequest(lead)} ne prend ce budget : ${budgetSkipped} agence(s) ont un minimum plus élevé, personne n’a été prévenu`
+      : neighbours.length && budgetSkipped > 0
+      ? `💰 Les agences de ${placeOfRequest(lead)} ne prennent pas ce budget : proposée aux communes voisines (${neighbours.join(', ')})`
+      : neighbours.length
       ? `📍 Aucune agence inscrite à ${placeOfRequest(lead)} : proposée aux communes voisines (${neighbours.join(', ')})`
       : `📍 Aucune agence inscrite à ${placeOfRequest(lead)}${cityWideOf(lead) ? '' : ' ni dans les communes voisines'} : personne n’a été prévenu`,
     unclaimed: `⏱️ Demande client sans preneur : ${asked} agence(s) prévenue(s), aucune ne l’a prise`,
@@ -300,7 +308,7 @@ function deskText(lead, reason, { neighbours = [], asked = 0 } = {}) {
     customerLine(lead),
     ...requestLines(lead),
     '',
-    reason === 'no-coverage' && neighbours.length
+    reason === 'no-coverage' && neighbours.length && !budgetSkipped
       ? 'À recruter dans cette commune. La demande :'
       : 'À traiter par l’équipe. La demande :',
     adminLink(lead.id),
@@ -371,8 +379,30 @@ async function rankCommunes(lead, communes, rank, neighbourOf = null) {
  *
  * @returns {Promise<{ranked: Object[], skipped?: string, neighbours?: string[]}>}
  */
-async function candidatesFor(lead, { rank, rankCity = rankAgentsForCity, levels }) {
+async function candidatesFor(lead, {
+  rank, rankCity = rankAgentsForCity, levels, minBudgets = agentMinBudget.getMinBudgets,
+}) {
   const communes = leadCommunes(lead);
+  // An agency whose minimum budget is above the customer's ceiling is never
+  // asked (services/agentMinBudget.js, 2026-11-25). Applied before the
+  // neighbour fallback, so a commune whose agencies all take bigger budgets
+  // reaches its neighbours like an empty one.
+  let budgetSkipped = 0;
+  const fitBudget = async (rows) => {
+    if (!rows.length || !agentMinBudget.leadCeiling(lead)) return rows;
+    let mins = new Map();
+    try {
+      mins = (await minBudgets(rows.map((a) => a.agent_id))) || new Map();
+    } catch (err) {
+      console.warn(`[dispatch] minimum budgets unavailable: ${err.message}`);
+    }
+    const kept = rows.filter((a) => !agentMinBudget.belowMinimum(lead, mins.get(Number(a.agent_id))));
+    if (kept.length < rows.length) {
+      budgetSkipped += rows.length - kept.length;
+      console.log(`[dispatch] lead #${lead.id}: ${rows.length - kept.length} agency(ies) skipped, budget under their minimum`);
+    }
+    return kept;
+  };
   const city = cityWideOf(lead);
   let ranked;
   if (city) {
@@ -385,16 +415,16 @@ async function candidatesFor(lead, { rank, rankCity = rankAgentsForCity, levels 
         bedrooms: lead.bedrooms ?? null,
         transactionType: lead.transaction_type ?? null,
       }, RANK_FETCH);
-      ranked = mergeRankedAcrossCommunes([{ commune: null, rows }]);
+      ranked = await fitBudget(mergeRankedAcrossCommunes([{ commune: null, rows }]));
     } catch (err) {
       console.error(`[dispatch] city-wide ranking failed for lead #${lead.id} in ${city}: ${err.message}`);
       return { ranked: [], skipped: 'ranking-failed' };
     }
-    if (!ranked.length) return { ranked: [], skipped: 'no-coverage', neighbours: [] };
+    if (!ranked.length) return { ranked: [], skipped: 'no-coverage', neighbours: [], budgetSkipped };
   } else {
     const direct = await rankCommunes(lead, communes, rank);
     if (direct.failed) return { ranked: [], skipped: 'ranking-failed' };
-    ranked = mergeRankedAcrossCommunes(direct.perCommune);
+    ranked = await fitBudget(mergeRankedAcrossCommunes(direct.perCommune));
   }
   let neighbours = [];
   if (!ranked.length) {
@@ -410,9 +440,11 @@ async function candidatesFor(lead, { rank, rankCity = rankAgentsForCity, levels 
     neighbours = [...owner.keys()];
     if (neighbours.length) {
       const around = await rankCommunes(lead, neighbours, rank, (n) => owner.get(n));
-      ranked = mergeRankedAcrossCommunes(around.perCommune);
+      const emptyForBudget = budgetSkipped > 0;
+      ranked = (await fitBudget(mergeRankedAcrossCommunes(around.perCommune)))
+        .map((a) => (emptyForBudget ? { ...a, neighbour_reason: 'budget' } : a));
     }
-    if (!ranked.length) return { ranked: [], skipped: 'no-coverage', neighbours: [] };
+    if (!ranked.length) return { ranked: [], skipped: 'no-coverage', neighbours: [], budgetSkipped };
   }
 
   const since = windowStartIso();
@@ -438,7 +470,7 @@ async function candidatesFor(lead, { rank, rankCity = rankAgentsForCity, levels 
       || (b.fitting_listings || 0) - (a.fitting_listings || 0)
       || (b.matching_listings || 0) - (a.matching_listings || 0)
       || a.agent_id - b.agent_id);
-  return { ranked: scored, neighbours: neighbours.filter((n) => scored.some((a) => a.matched_commune === n)) };
+  return { ranked: scored, neighbours: neighbours.filter((n) => scored.some((a) => a.matched_commune === n)), budgetSkipped };
 }
 
 // ---------------------------------------------------------------------------
@@ -502,7 +534,8 @@ async function notifyAgency(lead, agent, matchId, wave) {
  * @returns {Promise<{dispatched: number, notified: number, failed: number, wave?: number, skipped?: string}>}
  */
 async function dispatchNextWave(lead, {
-  rank = rankAgentsForRequest, rankCity = rankAgentsForCity, levels = agentPriority.computeLevels, deskSend, force = false,
+  rank = rankAgentsForRequest, rankCity = rankAgentsForCity, levels = agentPriority.computeLevels,
+  minBudgets = agentMinBudget.getMinBudgets, deskSend, force = false,
 } = {}) {
   if (!lead || !lead.id) return { dispatched: 0, notified: 0, failed: 0, skipped: 'no-lead' };
   const fresh = db.getLead(lead.id) || lead;
@@ -534,16 +567,16 @@ async function dispatchNextWave(lead, {
   if (claims >= MAX_CLAIMS) return closeDispatch(row, 'full');
   if (nextWave > WAVE_SIZES.length) return finishWaves(row, asked, { deskSend });
 
-  const found = await candidatesFor(row, { rank, rankCity, levels });
+  const found = await candidatesFor(row, { rank, rankCity, levels, minBudgets });
   if (found.skipped === 'ranking-failed') return { dispatched: 0, notified: 0, failed: 0, skipped: 'ranking-failed' };
   if (found.skipped === 'no-coverage') {
     console.log(`[dispatch] no agency covers ${placeOfRequest(row)} — lead #${row.id} to the desk`);
-    await alertDeskOnce(row, 'no-coverage', { neighbours: [] }, { send: deskSend });
+    await alertDeskOnce(row, 'no-coverage', { neighbours: [], budgetSkipped: found.budgetSkipped || 0 }, { send: deskSend });
     db.db.prepare('UPDATE leads SET dispatch_closed_at = CURRENT_TIMESTAMP WHERE id = ? AND dispatch_closed_at IS NULL').run(row.id);
     return { dispatched: 0, notified: 0, failed: 0, skipped: 'no-coverage' };
   }
   if (found.neighbours && found.neighbours.length && currentWave === 0) {
-    await alertDeskOnce(row, 'no-coverage', { neighbours: found.neighbours }, { send: deskSend });
+    await alertDeskOnce(row, 'no-coverage', { neighbours: found.neighbours, budgetSkipped: found.budgetSkipped || 0 }, { send: deskSend });
   }
 
   const already = new Set(asked.map((m) => Number(m.agent_id)));

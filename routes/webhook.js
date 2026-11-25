@@ -1383,6 +1383,19 @@ async function processGroup(messages) {
         console.error(`[availability] typed reply from ${from} failed: ${err.message}`);
       }
       try {
+        // What an agency types after a request alert (2026-11-25): a minimum
+        // budget ("à partir de 1500 $") is saved and the alert passed on;
+        // other short text soon after gets, once, how to answer the alert
+        // instead of the listing-intake fallback. A listing falls through.
+        // eslint-disable-next-line global-require
+        const leadReply = await require('../services/agentMinBudget').handleLeadAlertTextReply({
+          from, text, hasMedia: mediaRefs.length > 0,
+        });
+        if (leadReply.handled) return;
+      } catch (err) {
+        console.error(`[min-budget] typed reply from ${from} failed: ${err.message}`);
+      }
+      try {
         // What an agent types after "Un client vous contacte" — "c'est
         // disponible", "visite demain 10h", "déjà loué" (2026-11-20). Only
         // within 24 h of an alert to this number, short text, no other

@@ -1,3 +1,4 @@
+import { getAgentMinBudget } from '@/lib/agentMinBudget';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -106,13 +107,14 @@ export default async function AdminAgentDetailPage({ params, searchParams }) {
   let content = null;
 
   if (tab === 'overview') {
-    const [{ communes }, billing] = await Promise.all([
+    const [{ communes }, billing, minBudget] = await Promise.all([
       getLocationHierarchyWithFallback({ city: 'all' }),
       getAgentBillingHistory(agent.vendor_id),
+      getAgentMinBudget(agent.id),
     ]);
     content = (
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:items-start">
-        <AgentAdminPanel agent={agent} communes={communes} listingCount={agent.listing_count} readOnly={!can(session?.role, 'agents.manage')} />
+        <AgentAdminPanel agent={agent} communes={communes} listingCount={agent.listing_count} readOnly={!can(session?.role, 'agents.manage')} minBudget={minBudget} />
         <div className="flex flex-col gap-6">
         {/* The same Or / Argent / Bronze card the agency sees on its dashboard. */}
         <Suspense fallback={null}>

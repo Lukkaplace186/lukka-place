@@ -3089,6 +3089,14 @@
       "turnOff": "Turn off on this phone",
       "denied": "Notifications are blocked. Allow them for Lukka Place in your phone settings.",
       "fallback": "An urgent request left unread is also sent to you on WhatsApp after a few minutes."
+    },
+    "minBudget": {
+      "title": "Minimum Request Budget",
+      "hint": "You will not receive customer requests whose maximum budget is below this. Leave empty to receive every budget. Amounts in dollars.",
+      "rental": "Rental: from ($ per month)",
+      "sale": "Purchase: from ($)",
+      "none": "Every budget",
+      "invalid": "Enter an amount in dollars (digits only), or leave it empty."
     }
   },
   "status": {
@@ -5379,7 +5387,20 @@
       "testAccountHint": "Its listings are excluded from market statistics, exports and reports. To take them off the site, archive them.",
       "markedTest": "Account marked as a test account.",
       "unmarkedTest": "The account counts in market data again.",
-      "testAccountUnavailable": "Unavailable until the market-data migration has been applied."
+      "testAccountUnavailable": "Unavailable until the market-data migration has been applied.",
+      "minBudget": {
+        "title": "Minimum Request Budget",
+        "rental": "Rental ($ per month)",
+        "sale": "Purchase ($)",
+        "none": "Every budget",
+        "adminHint": "Requests whose maximum budget is below this are not sent to this agency. Empty = every budget.",
+        "lastSetBy": "Last change: {source}.",
+        "source": {
+          "admin": "Lukka Place team",
+          "agent": "the agency, from its dashboard",
+          "whatsapp": "the agency, on WhatsApp"
+        }
+      }
     },
     "cms": {
       "exchangeRate": "Exchange Rate (USD → CDF)",

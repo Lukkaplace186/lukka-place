@@ -1,36 +1,25 @@
 /**
- * The hero search's "Chambres" row (2026-11-25, owner request): Studio · 1 ·
- * 2 · 3 · 4+, between "Type de bien" and "Budget". Pure, so the unit tier
- * can pin it.
+ * The hero search's "Chambres" Min / Max pair (2026-11-25, owner request,
+ * Rightmove-style: "2 to 4 bedrooms"), beside the Budget pair and built the
+ * same way. Pure, so the unit tier can pin it.
  *
- * - 1, 2 and 3 are EXACT (`beds_min = beds_max = n`): a renter who asks for
- *   "2 chambres" means two, and the live buckets partition cleanly (Kinshasa
- *   rents on 2026-11-25: 101 / 275 / 172 / 32 for 1 / 2 / 3 / 4+). 4+ is a
- *   minimum. /listings' own pill stays "N+" and shows a range it was handed
- *   (bedsRangeLabel).
- * - Studio is the Studio PROPERTY TYPE, not "0 chambres": every studio is
- *   stored with no bedroom count, and so are offices and plots, so a beds
- *   filter could never find studios alone. It is a shortcut for the type
- *   select's own "Studio" option, offered only when that type has listings.
- * - The row is hidden for land and commercial space, where a bedroom count
- *   means nothing, and its value is then not sent.
+ * - Steps: Studio, 1 … 5. Studio is bound 0, which the listings filter reads
+ *   as the Studio TYPE (lib/bedroomRange.js says why), so "Studio → 2" finds
+ *   the studios as well as the 1–2 bedroom homes. Min 5 is "5 or more".
+ * - An option that would contradict the other side is disabled, as on the
+ *   budget (no max below the min).
+ * - Studio is offered only when the type list has studios, and the pair is
+ *   hidden for land, commercial space, studios and single rooms, where a
+ *   bedroom count means nothing; its values are then not sent.
  */
 import { COMMERCIAL_FILTER_VALUE } from './commercialSpaces';
+import { STUDIO_BEDS, bedBound } from './bedroomRange';
 
-/** '4' is the last step and means "4 or more". */
-export const HERO_BED_STEPS = Object.freeze(['1', '2', '3', '4']);
+export const HERO_BED_STEPS = Object.freeze([0, 1, 2, 3, 4, 5]);
 
 export const STUDIO_TYPE = 'studio';
 
-const NO_BEDROOM_TYPES = new Set(['terrain', 'ferme / terrain agricole', 'ferme']);
-
-/** The URL params for a chosen step; '' for each when none is chosen. */
-export function heroBedsParams(beds) {
-  const step = String(beds ?? '');
-  if (!HERO_BED_STEPS.includes(step)) return { beds_min: '', beds_max: '' };
-  const top = step === HERO_BED_STEPS[HERO_BED_STEPS.length - 1];
-  return { beds_min: step, beds_max: top ? '' : step };
-}
+const NO_BEDROOM_TYPES = new Set(['terrain', 'ferme / terrain agricole', 'ferme', STUDIO_TYPE, 'chambre / annexe', 'chambre', 'annexe']);
 
 /** Whether a bedroom count means something for the chosen type ('' = every type). */
 export function typeHasBedrooms(type, facets = []) {
@@ -42,4 +31,38 @@ export function typeHasBedrooms(type, facets = []) {
 /** Studio is offered only when the type list (real counts) carries it. */
 export function studioOffered(facets = []) {
   return facets.some((f) => f.value === STUDIO_TYPE && Number(f.count) > 0);
+}
+
+/**
+ * The URL params for the chosen pair. A max below the min is dropped; a max
+ * of Studio alone means studios only, sent as 0 → 0 so /listings reads it
+ * back as one choice.
+ */
+export function heroBedsParams(min, max) {
+  const lo = bedBound(min);
+  let hi = bedBound(max);
+  if (lo !== null && hi !== null && hi < lo) hi = null;
+  if (hi === STUDIO_BEDS) return { beds_min: '0', beds_max: '0' };
+  return { beds_min: lo === null ? '' : String(lo), beds_max: hi === null ? '' : String(hi) };
+}
+
+/**
+ * Options for the two selects. `labels`: { minAny, maxAny, studio, count(n) }.
+ * @returns {{minOptions: Array<{value, label, disabled?}>, maxOptions: Array<{value, label, disabled?}>}}
+ */
+export function bedsOptions({ min = '', max = '' } = {}, labels, { studio = true } = {}) {
+  const lo = bedBound(min);
+  const hi = bedBound(max);
+  const steps = HERO_BED_STEPS.filter((n) => studio || n !== STUDIO_BEDS);
+  const label = (n) => (n === STUDIO_BEDS ? labels.studio : labels.count(n));
+  return {
+    minOptions: [
+      { value: '', label: labels.minAny },
+      ...steps.map((n) => ({ value: String(n), label: label(n), disabled: hi !== null && n > hi })),
+    ],
+    maxOptions: [
+      { value: '', label: labels.maxAny },
+      ...steps.map((n) => ({ value: String(n), label: label(n), disabled: lo !== null && n < lo })),
+    ],
+  };
 }

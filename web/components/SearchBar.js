@@ -11,7 +11,7 @@ import { facetLabel, groupTypeFacets } from '@/lib/commercialSpaces';
 import { budgetOptions, budgetParams } from '@/lib/budgetSteps';
 import { frNumber } from '@/lib/format';
 import { ALL_CITIES, CITIES, DEFAULT_CITY, cityOfCommune } from '@/lib/cities';
-import { HERO_BED_STEPS, STUDIO_TYPE, heroBedsParams, studioOffered, typeHasBedrooms } from '@/lib/heroBedrooms';
+import { bedsOptions, heroBedsParams, studioOffered, typeHasBedrooms } from '@/lib/heroBedrooms';
 
 /**
  * The hero search panel — a white card floating over the hero photograph,
@@ -59,12 +59,12 @@ import { HERO_BED_STEPS, STUDIO_TYPE, heroBedsParams, studioOffered, typeHasBedr
  * the data — feeding the same `price_min` / `price_max` params FilterBar
  * already submits.
  *
- * CHAMBRES (2026-11-25, owner request): a one-line segmented row, Studio ·
- * 1 · 2 · 3 · 4+, between Type and Budget — one tap, no dropdown, as tall as
- * the selects. Tapping the lit cell clears it (no "Tous" cell: nothing lit
- * is every count, as with the commune pills). Studio is the Studio type, the
- * numbers are exact except 4+, and the row hides for land and commercial
- * space — see lib/heroBedrooms.js for why each.
+ * CHAMBRES (2026-11-25, owner request, Rightmove-style): a Min | Max pair
+ * between Type and Budget, built like the budget pair — Studio, 1 … 5, the
+ * other side's contradicting options disabled — so "2 to 4 chambres" is two
+ * taps. Studio is bound 0, which the listings filter reads as the Studio
+ * type; the pair hides for land, commercial space and studios. See
+ * lib/heroBedrooms.js and lib/bedroomRange.js.
  *
  * Placeholder copy says "référence" (never "repère"), per the root
  * CLAUDE.md.
@@ -133,8 +133,9 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   const [propertyType, setPropertyType] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
-  // A HERO_BED_STEPS value or ''. Studio is not here: it is propertyType.
-  const [beds, setBeds] = useState('');
+  // HERO_BED_STEPS values as strings ('0' = Studio), or '' for no bound.
+  const [bedsMin, setBedsMin] = useState('');
+  const [bedsMax, setBedsMax] = useState('');
   // The city searched (?ville=). A city, or another city's commune, typed in
   // the box wins over it (lib/searchParser.js), and the select follows it.
   const [ville, setVille] = useState(DEFAULT_CITY);
@@ -160,8 +161,27 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   const stagedMin = staged.price_min;
   const stagedMax = staged.price_max;
   const bedsShown = !isShortStay && typeHasBedrooms(propertyType, propertyTypes);
-  const showStudio = studioOffered(propertyTypes);
-  const stagedBeds = heroBedsParams(bedsShown ? beds : '');
+  const stagedBeds = bedsShown ? heroBedsParams(bedsMin, bedsMax) : { beds_min: '', beds_max: '' };
+  // Desktop columns. With the bedroom pair there are five fields: one row
+  // from 1280px, and from 1024 to 1279px Ville / Commune / Type on top and the
+  // two Min | Max pairs under them (in one row their selects cut "2 ch." and
+  // "Min 200 $" short). Literal strings so Tailwind generates them.
+  const spanTop = bedsShown ? 'lg:col-span-2 xl:col-span-1' : 'lg:col-span-1';
+  const spanPair = bedsShown ? 'lg:col-span-3 xl:col-span-1' : 'lg:col-span-1';
+  const bedSelects = useMemo(
+    () =>
+      bedsOptions(
+        { min: bedsMin, max: bedsMax },
+        {
+          minAny: t('home.search.budgetMinAny'),
+          maxAny: t('home.search.budgetMaxAny'),
+          studio: t('home.search.studio'),
+          count: (count) => t('home.search.bedsCount', { count }),
+        },
+        { studio: studioOffered(propertyTypes) },
+      ),
+    [t, bedsMin, bedsMax, propertyTypes],
+  );
   // Rebuilt when the language, the scale (rent / sale) or a chosen bound
   // changes: a bound disables the options on the other side that would
   // contradict it.
@@ -180,22 +200,6 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
     lease_term: leaseTerm,
     ville,
   };
-
-  // Studio and a bedroom count are one choice: picking either clears the other.
-  function chooseType(value) {
-    setPropertyType(value);
-    if (value === STUDIO_TYPE) setBeds('');
-  }
-
-  function toggleStudio() {
-    setPropertyType((type) => (type === STUDIO_TYPE ? '' : STUDIO_TYPE));
-    setBeds('');
-  }
-
-  function toggleBeds(step) {
-    setBeds((current) => (current === step ? '' : step));
-    if (propertyType === STUDIO_TYPE) setPropertyType('');
-  }
 
   // A pill is lit only while the field literally still holds that commune's
   // name — see LocationAutocomplete's `onValueChange` note. Comparison is
@@ -327,7 +331,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   // call to action stands in; a zero-result search says it will show
   // suggestions when there are some.
   // Criteria set in the folded fields, so a closed fold never hides a choice.
-  const foldedActive = [ville !== DEFAULT_CITY, Boolean(propertyType), Boolean(stagedBeds.beds_min), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
+  const foldedActive = [ville !== DEFAULT_CITY, Boolean(propertyType), Boolean(stagedBeds.beds_min || stagedBeds.beds_max), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
   const folded = moreOpen ? '' : 'max-sm:hidden';
 
   let ctaLabel;
@@ -392,11 +396,11 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
           isShortStay
             ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
             : bedsShown
-              ? 'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.45fr)_minmax(0,0.95fr)_minmax(0,1.3fr)_minmax(0,1.4fr)]'
+              ? 'lg:grid-cols-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1.4fr)]'
               : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)]'
         }`}
       >
-        <div className={`col-span-2 min-w-0 lg:col-span-1 ${folded}`}>
+        <div className={`col-span-2 min-w-0 ${spanTop} ${folded}`}>
           <label htmlFor="hero-city" className={FIELD_LABEL}>
             {t('home.search.city')}
           </label>
@@ -417,7 +421,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
           </div>
         </div>
 
-        <div className="col-span-2 min-w-0 lg:col-span-1">
+        <div className={`col-span-2 min-w-0 ${spanTop}`}>
           <label htmlFor="hero-location" className={FIELD_LABEL}>
             {t('home.search.locationLabel')}
           </label>
@@ -447,7 +451,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
           <>
             {/* Full width on a phone: the budget below needs both columns
                 for its Min | Max pair. */}
-            <div className={`col-span-2 min-w-0 lg:col-span-1 ${folded}`}>
+            <div className={`col-span-2 min-w-0 ${spanTop} ${folded}`}>
               <label htmlFor="hero-type" className={FIELD_LABEL}>
                 {t('home.search.propertyType')}
               </label>
@@ -455,7 +459,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
                 <select
                   id="hero-type"
                   value={propertyType}
-                  onChange={(e) => chooseType(e.target.value)}
+                  onChange={(e) => setPropertyType(e.target.value)}
                   // `appearance-none` drops the native arrow on every engine
                   // so the single lucide chevron below is the only indicator.
                   className={FIELD_SELECT}
@@ -485,46 +489,32 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             </div>
 
             {bedsShown ? (
-              <div id="hero-beds" role="group" aria-labelledby="hero-beds-label" className={`col-span-2 min-w-0 lg:col-span-1 ${folded}`}>
+              <div id="hero-beds" role="group" aria-labelledby="hero-beds-label" className={`col-span-2 min-w-0 ${spanPair} ${folded}`}>
                 <span id="hero-beds-label" className={FIELD_LABEL}>
                   {t('home.search.bedrooms')}
                 </span>
-                {/* One bordered box split into cells, the selects' height, so
-                    it reads as a field rather than a second row of chips. */}
-                <div className="flex min-h-[3.25rem] overflow-hidden rounded-xl border border-ink-25 bg-surface lg:min-h-11 2xl:min-h-[3.25rem]">
+                {/* Min | Max, the budget pair's shape: one select each. */}
+                <div className="grid grid-cols-2 gap-2">
                   {[
-                    ...(showStudio
-                      ? [{ key: STUDIO_TYPE, label: t('home.search.studio'), on: propertyType === STUDIO_TYPE, onClick: toggleStudio, wide: true }]
-                      : []),
-                    ...HERO_BED_STEPS.map((step, i) => {
-                      const top = i === HERO_BED_STEPS.length - 1;
-                      return {
-                        key: step,
-                        label: top ? `${step}+` : step,
-                        aria: top ? t('home.search.bedsOrMore', { count: Number(step) }) : null,
-                        on: beds === step,
-                        onClick: () => toggleBeds(step),
-                      };
-                    }),
-                  ].map(({ key, label, aria, on, onClick, wide }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={on}
-                      aria-label={aria || undefined}
-                      onClick={onClick}
-                      className={`u-press min-w-0 border-l border-ink-25 px-1 text-[0.9375rem] transition-colors first:border-l-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue lg:text-sm 2xl:text-[0.9375rem] ${
-                        wide ? 'flex-[1.6] lg:flex-[2.2]' : 'flex-1'
-                      } ${on ? 'bg-blue-tint font-semibold text-blue-deep' : 'font-medium text-ink hover:bg-canvas-alt'}`}
-                    >
-                      {label}
-                    </button>
+                    { id: 'hero-beds-min', aria: 'home.search.bedsMinAria', value: bedsMin, set: setBedsMin, options: bedSelects.minOptions },
+                    { id: 'hero-beds-max', aria: 'home.search.bedsMaxAria', value: bedsMax, set: setBedsMax, options: bedSelects.maxOptions },
+                  ].map(({ id, aria, value, set, options }) => (
+                    <div key={id} className={FIELD_BOX}>
+                      <select id={id} aria-label={t(aria)} value={value} onChange={(e) => set(e.target.value)} className={FIELD_SELECT}>
+                        {options.map(({ value: optionValue, label, disabled }) => (
+                          <option key={optionValue} value={optionValue} disabled={disabled}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="pointer-events-none h-4 w-4 shrink-0 text-ink-45" />
+                    </div>
                   ))}
                 </div>
               </div>
             ) : null}
 
-            <div role="group" aria-labelledby="hero-budget-label" className={`col-span-2 min-w-0 lg:col-span-1 ${folded}`}>
+            <div role="group" aria-labelledby="hero-budget-label" className={`col-span-2 min-w-0 ${spanPair} ${folded}`}>
               <span id="hero-budget-label" className={FIELD_LABEL}>
                 {t('home.search.budgetLabel')}
               </span>
@@ -571,7 +561,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
       <button
         type="button"
         aria-expanded={moreOpen}
-        aria-controls={`hero-city hero-type${bedsShown ? ' hero-beds' : ''} hero-budget-min hero-budget-max`}
+        aria-controls={`hero-city hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
         onClick={() => setMoreOpen((open) => !open)}
         className="u-press mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-[0.9375rem] font-semibold text-blue-deep sm:hidden"
       >

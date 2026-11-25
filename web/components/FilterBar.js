@@ -524,14 +524,14 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                 hint pointing here). */}
             <FilterPill
               label={t('listings.filters.bedrooms')}
-              // A range handed over by the homepage ("2" = 2 to 2) or the map
-              // reads as one; a bare minimum stays "2+".
+              // A range handed over by the homepage or the map ("2 – 4 ch",
+              // "Studio – 2 ch", "Studio") reads as one; a bare minimum stays "2+".
               value={
-                bedsMin
-                  ? keptBedsMax
-                    ? bedsRangeLabel(bedsMin, keptBedsMax, t('listings.specs.beds'))
-                    : t('listings.filters.bedsValue', { count: bedsMin })
-                  : null
+                bedsMin && (keptBedsMax || bedsMin === '0')
+                  ? bedsRangeLabel(bedsMin, keptBedsMax, t('listings.specs.beds'), t('home.search.studio'))
+                  : bedsMin
+                    ? t('listings.filters.bedsValue', { count: bedsMin })
+                    : null
               }
               active={Boolean(bedsMin)}
             >

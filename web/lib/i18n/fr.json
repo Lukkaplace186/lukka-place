@@ -242,7 +242,12 @@
       "fewerCriteria": "Moins de critères",
       "bedrooms": "Chambres",
       "studio": "Studio",
-      "bedsOrMore": "{count} chambres ou plus"
+      "bedsCount": {
+        "one": "{count} ch.",
+        "other": "{count} ch."
+      },
+      "bedsMinAria": "Chambres minimum",
+      "bedsMaxAria": "Chambres maximum"
     },
     "value": {
       "verifiedTitle": "Annonces relues",
@@ -1286,6 +1291,8 @@
         "other": "{count} chambres et plus"
       },
       "bathMin": "{count} sdb et plus",
+      "studio": "Studio",
+      "bedsUnit": "ch.",
       "priceRange": "{min} – {max}",
       "priceFrom": "À partir de {min}",
       "priceUpTo": "Max {max}",

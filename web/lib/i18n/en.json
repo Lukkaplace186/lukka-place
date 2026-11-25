@@ -242,7 +242,12 @@
       "fewerCriteria": "Fewer filters",
       "bedrooms": "Bedrooms",
       "studio": "Studio",
-      "bedsOrMore": "{count} or more bedrooms"
+      "bedsCount": {
+        "one": "{count} bed",
+        "other": "{count} beds"
+      },
+      "bedsMinAria": "Minimum bedrooms",
+      "bedsMaxAria": "Maximum bedrooms"
     },
     "value": {
       "verifiedTitle": "Reviewed Listings",
@@ -1286,6 +1291,8 @@
         "other": "{count}+ bedrooms"
       },
       "bathMin": "{count}+ baths",
+      "studio": "Studio",
+      "bedsUnit": "bed",
       "priceRange": "{min} – {max}",
       "priceFrom": "From {min}",
       "priceUpTo": "Up to {max}",

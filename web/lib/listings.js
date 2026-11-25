@@ -8,6 +8,7 @@ import { AMENITY_GROUPS, AMENITY_KEYWORDS, DEPOSIT_RANGE_OPTIONS } from './const
 import { keywordTokens } from './searchKeywords';
 import { UTILITY_FILTERS } from './utilityTags';
 import { COMMERCIAL_FILTER_VALUE } from './commercialSpaces';
+import { bedroomBounds } from './bedroomRange';
 import { VIDEOS_SQL } from './listingVideos';
 import { longTermSql, normaliseLeaseTerm, shortTermSql } from './leaseTerm';
 import { DETAILS_SQL, PLOT_M2_SQL, plotBounds } from './listingDetails';
@@ -576,18 +577,27 @@ function buildFilters({ transactionType, propertyType, parcelleSubtype, commune,
     where.push(`p.price <= $${params.length}`);
   }
 
-  const minBeds = Number.parseInt(bedsMin, 10);
-  if (Number.isFinite(minBeds) && minBeds > 0) {
-    params.push(minBeds);
-    where.push(`p.beds >= $${params.length}`);
+  // "2 à 3 chambres" (the phone map's range, 2026-11-17; the homepage's Min /
+  // Max, 2026-11-25). A maximum below the minimum is ignored rather than
+  // returning nothing. A bound of 0 is STUDIO: the Studio type, whose rows
+  // mostly carry no bedroom count — lib/bedroomRange.js.
+  const beds = bedroomBounds(bedsMin, bedsMax);
+  const bedsWhere = [];
+  if (beds.min !== null) {
+    params.push(beds.min);
+    bedsWhere.push(`p.beds >= $${params.length}`);
   }
-
-  // "2 à 3 chambres" (the phone map's range, 2026-11-17). A maximum below the
-  // minimum is ignored rather than returning nothing.
-  const maxBeds = Number.parseInt(bedsMax, 10);
-  if (Number.isFinite(maxBeds) && maxBeds > 0 && !(Number.isFinite(minBeds) && maxBeds < minBeds)) {
-    params.push(maxBeds);
-    where.push(`p.beds <= $${params.length}`);
+  if (beds.max !== null) {
+    params.push(beds.max);
+    bedsWhere.push(`p.beds <= $${params.length}`);
+  }
+  if (beds.studio === 'only') {
+    where.push(categoryAliasClause('studio', params));
+  } else if (beds.studio === 'include') {
+    const studio = categoryAliasClause('studio', params);
+    where.push(`(${studio} OR (${bedsWhere.join(' AND ')}))`);
+  } else {
+    where.push(...bedsWhere);
   }
 
   const minBath = Number.parseInt(bathMin, 10);

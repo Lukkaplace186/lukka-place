@@ -8,6 +8,7 @@
  * (lib/budgetSteps.js), so a sale is chosen on a sale scale.
  */
 import { OVER } from './budgetSteps';
+import { bedroomRangeLabel } from './bedroomRange';
 
 export const MAP_BED_STEPS = [1, 2, 3, 4, 5];
 
@@ -68,11 +69,7 @@ export function priceRangeLabel(min, max, money) {
  * "Chambres"). `unit` is the reader's short word (listings.specs.beds:
  * "ch" / "bed").
  */
-export function bedsRangeLabel(min, max, unit = 'ch.') {
-  const lo = wholeNumber(min);
-  const hi = wholeNumber(max);
-  if (lo != null && hi != null) return lo === hi ? `${lo} ${unit}` : `${lo} – ${hi} ${unit}`;
-  if (lo != null) return `${lo}+ ${unit}`;
-  if (hi != null) return `≤ ${hi} ${unit}`;
-  return '';
+export function bedsRangeLabel(min, max, unit = 'ch.', studio = 'Studio') {
+  // One rule for every bedroom label, Studio (0) included: lib/bedroomRange.js.
+  return bedroomRangeLabel(min, max, unit, studio);
 }

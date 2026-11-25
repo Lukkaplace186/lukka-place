@@ -6,7 +6,7 @@ import { VIDEOS_SQL, VIDEO_COUNT_SQL, isVideoPoster, listingVideos } from './lis
 import { monthlyEquivalent } from './leaseTerm';
 import { SOCIAL_FILTER_SQL, hasTeamSocialPosts } from './teamSocialPosts';
 import { TARGET_KEY_PATTERN } from './teamSocialTargets';
-import { photoSet } from './listingCompare';
+import { PHOTO_FINGERPRINT_PATTERN, photoSet } from './listingCompare';
 import { hasPartnerAgencies, partnerSql } from './partnerAgencies';
 
 /**
@@ -115,15 +115,10 @@ const referenceKey = (column) => `lower(regexp_replace(COALESCE(${column}, ''), 
 export const REFERENCES_DIFFER = (a, b) => `(${referenceKey(a)} <> '' AND ${referenceKey(b)} <> ''
   AND position(${referenceKey(a)} in ${referenceKey(b)}) = 0 AND position(${referenceKey(b)} in ${referenceKey(a)}) = 0)`;
 
-/**
- * The content fingerprint in a stored photo's name: the engine names a
- * WhatsApp photo `whatsapp_<md5[0:13]>` of its bytes (services/supabaseStorage.js),
- * web an agent upload `agent_<md5[0:13]>` (lib/listingStorage.js). The same
- * photo sent twice has the same fingerprint on two listings, while the full
- * URL always differs (it carries the listing id) — which is why comparing
- * URLs never caught a re-send. Engine twin: services/resendGuard.js.
- */
-export const PHOTO_FINGERPRINT_PATTERN = '(?:whatsapp|agent)_([0-9a-f]{13})';
+// The photo content fingerprint (lib/listingCompare.js): comparing URLs never
+// caught a re-send, since a URL carries its listing id. The compare page
+// matches with the same pattern.
+export { PHOTO_FINGERPRINT_PATTERN };
 
 /** Units of one WhatsApp message are created together; a re-send comes later. */
 export const SAME_MESSAGE_SECONDS = 1800;

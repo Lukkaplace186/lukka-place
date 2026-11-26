@@ -5,7 +5,7 @@ import LocationAutocomplete from './LocationAutocomplete';
 import MapQuickFilters from './MapQuickFilters';
 import { openFiltersDrawer } from '@/lib/mapFilterDrawer';
 import { openSiteMenu } from '@/lib/siteMenu';
-import { searchedPlaceLabel } from '@/lib/searchParser';
+import { searchedPlaceLabel } from '@/lib/searchPlaceLabel';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 

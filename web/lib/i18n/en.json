@@ -328,8 +328,19 @@
       "indexHint": "The month's rents, commune by commune"
     },
     "prices": {
-      "indexTitle": "How Much Does a Home Cost?",
+      "indexTitle": "Rent Prices in Kinshasa in {year}",
       "indexLead": "Median monthly asking rents in 2026: Lukka Place listings and those seen elsewhere (property sites, WhatsApp groups, Facebook). Furnished homes left out, and only where at least {n} comparable listings exist.",
+      "indexMetaTitle": "Rent Prices in Kinshasa in {year} — Median Rent by Commune",
+      "indexMetaDescription": "Median asking rent for a 2-bedroom: {examples}. {pages} prices by commune and number of bedrooms, worked out from listings online.",
+      "indexMetaDescriptionPlain": "Median asking rent by commune and number of bedrooms, worked out from listings online.",
+      "communeHeading": "Rents in {commune}",
+      "indexIndexLink": "Lukka Index: How Rents Move, Month by Month",
+      "detailMetaTitle": "{beds}-Bedroom Rent in {commune} in {year} — {median} USD a Month",
+      "detailMetaTitleOne": "1-Bedroom Rent in {commune} in {year} — {median} USD a Month",
+      "sameCommune": "Other Rents in {commune}",
+      "sameBeds": "A {beds}-Bedroom in Another Commune",
+      "sameBedsOne": "A 1-Bedroom in Another Commune",
+      "listingsInCommune": "Listings in {commune}",
       "none": "Not enough listings yet to publish a median rent.",
       "question": "How Much Is a {beds}-Bedroom Rental in {commune}?",
       "perMonth": "/ month",
@@ -992,6 +1003,9 @@
       "6-12": "6 - 12 months",
       "gt12": "> 12 months"
     },
+"explore": {
+  "title": "Explore {commune}"
+},
     "marketMedian": {
       "beds": "Median asking {label} in {commune} ({type}, {beds}): {median} — {count} comparable live listings",
       "type": "Median asking {label} in {commune} ({type}): {median} — {count} comparable live listings",
@@ -8939,6 +8953,18 @@
     "city": "Kinshasa",
     "communeKinshasa": "Kinshasa (commune)",
     "metaTitle": "{heading} | Lukka Place",
+    "typesPair": "{first} and {second}",
+    "titleInKinshasa": "{heading}, Kinshasa",
+    "metaTitleListed": {
+      "one": "{heading} · {count} Listing",
+      "other": "{heading} · {count} Listings"
+    },
+    "metaTitlePage": "{title} — Page {page}",
+    "pageOf": "Page {page} of {pages}.",
+    "pagerLabel": "Result pages",
+    "pagerPrev": "Previous",
+    "pagerNext": "Next",
+    "pagerPage": "Page {page}",
     "metaDescription": {
       "one": "{count} listing online — {heading}. Photos, stated prices, map and direct contact with the agent on WhatsApp.",
       "other": "{count} listings online — {heading}. Photos, stated prices, map and direct contact with the agent on WhatsApp."

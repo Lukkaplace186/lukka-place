@@ -843,6 +843,13 @@ loading or error boundary anywhere outside the client portal and `/admin`.
     asked for: auto-loading the map, preloading the neighbouring card photo.
     It never hides content, and it is false on the server and in
     Safari/Firefox.
+  - **The search parser and place gazetteer load after paint** (2026-11-26,
+    `lib/searchEngine.js`): `useSearchEngine()` fetches `lib/searchParser.js`
+    + `lib/gazetteer.js` at window load + idle, an input's focus fetches them
+    at once, and every submit awaits `loadSearchEngine()`. No first-paint
+    component may import either statically — `searchedPlaceLabel` and
+    `escapeRegExp` live in `lib/searchPlaceLabel.js` for that reason
+    (`tests/unit/seo-crawl-links.test.js`).
   - Dialogs that only open on a tap (`AuthPromptModal`,
     `SearchAlertConfirmModal`) are `next/dynamic`. The DM Serif italic font
     file is not loaded.
@@ -5533,6 +5540,16 @@ week before; the sign-up nudge made 2 accounts from 197 showings in 30 days.
   78 of 199 indexed landings had ≤ 2. Communes, cities and Kinshasa-wide type
   pages keep "from 1". Landing pages now carry the first listing photo as
   `og:image` (WhatsApp / Facebook previews showed none).
+- **Crawl links (SEO plan 2026-11-26)**: Google had never seen 30 of 57
+  sampled sitemap pages. Landing pages page through every listing at
+  `?page=N` (24 a page, each self-canonical, past the last page a 404) with a
+  numbered pager; an all-types landing is titled after its two biggest kinds
+  (`landingTitleTypes`, "Appartements et studios à louer à Limete, Kinshasa ·
+  162 annonces"); every listing ends with "Explorer <commune>"
+  (`components/listings/ListingExploreLinks.js`: commune × type, commune and
+  price page, only pages the sitemap lists); the price hub is "Prix des loyers
+  à Kinshasa en {year}", grouped by commune, and each price page links its
+  neighbours (`lib/priceGuideLinks.js`). `cachedPriceGuides` (5 min) feeds them.
 - **Sitemap dates are real**: no more `lastModified: now`. Home and /listings
   carry the newest listing's date; static, discovery and landing pages none.
 - **Structured data**: the site is an `Organization` (was `RealEstateAgent`,

@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import LocationAutocomplete from './LocationAutocomplete';
 import { HERO_DEFAULT_TAB, HERO_TRANSACTION_BY_TAB, ICON_STROKE_WIDTH } from '@/lib/constants';
-import { parseSearchQuery } from '@/lib/searchParser';
+// Loaded after first paint (lib/searchEngine.js, phone speed 2026-11-26).
+import { loadSearchEngine, searchEngineNow, useSearchEngine } from '@/lib/searchEngine';
 import { understoodChips } from '@/lib/searchUnderstood';
 import { useT } from '@/lib/i18n/client';
 import { facetLabel, groupTypeFacets } from '@/lib/commercialSpaces';
@@ -211,15 +212,21 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   // Kinshasa — the city the search will actually run in.
   function cityOfText(text) {
     if (String(text || '').trim().length < 3) return null;
-    const parsed = parseSearchQuery(text);
+    const engine = searchEngineNow();
+    if (!engine) return null;
+    const parsed = engine.parseSearchQuery(text);
     if (parsed.ville) return parsed.ville;
     return parsed.commune ? cityOfCommune(parsed.commune) || DEFAULT_CITY : null;
   }
 
   function onLocationChange(text) {
     setLocation(text);
-    const city = cityOfText(text);
-    if (city) setVille(city);
+    const apply = () => {
+      const city = cityOfText(text);
+      if (city) setVille(city);
+    };
+    if (searchEngineNow()) apply();
+    else loadSearchEngine().then(apply).catch(() => {});
   }
 
   // Picking another city clears a place of a different city from the box,
@@ -250,7 +257,14 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
+      let parseSearchQuery;
+      try {
+        ({ parseSearchQuery } = await loadSearchEngine());
+      } catch {
+        return; // keep the last real count
+      }
+      if (controller.signal.aborted) return;
       const qs = new URLSearchParams();
       if (transactionType) qs.set('transaction_type', transactionType);
       if (stagedType) qs.set('property_type', stagedType);
@@ -309,9 +323,10 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   // What the parser takes from the typed text, read back as chips — so a
   // visitor sees that "Gombe" and "2 chambres" were understood before they
   // search. Never a filter of its own (lib/searchUnderstood.js).
+  const engine = useSearchEngine();
   const understood = useMemo(
-    () => (location.trim().length >= 3 ? understoodChips(parseSearchQuery(location), t) : []),
-    [location, t],
+    () => (engine && location.trim().length >= 3 ? understoodChips(engine.parseSearchQuery(location), t) : []),
+    [location, t, engine],
   );
 
   function applyCommune(name) {

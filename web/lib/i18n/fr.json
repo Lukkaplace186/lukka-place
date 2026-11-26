@@ -328,8 +328,19 @@
       "indexHint": "Les loyers du mois, commune par commune"
     },
     "prices": {
-      "indexTitle": "Combien coûte un logement ?",
+      "indexTitle": "Prix des loyers à Kinshasa en {year}",
       "indexLead": "Loyers mensuels médians demandés en 2026 : les annonces de Lukka Place et celles relevées ailleurs (sites immobiliers, groupes WhatsApp, Facebook). Hors meublés, et uniquement là où au moins {n} annonces comparables existent.",
+      "indexMetaTitle": "Prix des loyers à Kinshasa en {year} : loyer médian par commune",
+      "indexMetaDescription": "Loyer médian demandé pour un 2 chambres : {examples}. {pages} prix par commune et par nombre de chambres, calculés sur les annonces en ligne.",
+      "indexMetaDescriptionPlain": "Loyer médian demandé par commune et par nombre de chambres, calculé sur les annonces en ligne.",
+      "communeHeading": "Loyers à {commune}",
+      "indexIndexLink": "Indice Lukka : l'évolution des loyers, mois par mois",
+      "detailMetaTitle": "Prix d'un {beds} chambres à louer à {commune} en {year} : {median} $ / mois",
+      "detailMetaTitleOne": "Prix d'un 1 chambre à louer à {commune} en {year} : {median} $ / mois",
+      "sameCommune": "Autres loyers à {commune}",
+      "sameBeds": "Un {beds} chambres dans une autre commune",
+      "sameBedsOne": "Un 1 chambre dans une autre commune",
+      "listingsInCommune": "Les annonces à {commune}",
       "none": "Pas encore assez d’annonces pour publier un loyer médian.",
       "question": "Combien coûte un {beds} chambres à {commune} ?",
       "perMonth": "/ mois",
@@ -992,6 +1003,9 @@
       "6-12": "6 - 12 mois",
       "gt12": "> 12 mois"
     },
+"explore": {
+  "title": "Explorer {commune}"
+},
     "marketMedian": {
       "beds": "{label} médian demandé à {commune} ({type}, {beds}) : {median} — {count} annonces comparables en ligne",
       "type": "{label} médian demandé à {commune} ({type}) : {median} — {count} annonces comparables en ligne",
@@ -8939,6 +8953,18 @@
     "city": "Kinshasa",
     "communeKinshasa": "Kinshasa (commune)",
     "metaTitle": "{heading} | Lukka Place",
+    "typesPair": "{first} et {second}",
+    "titleInKinshasa": "{heading}, Kinshasa",
+    "metaTitleListed": {
+      "one": "{heading} · {count} annonce",
+      "other": "{heading} · {count} annonces"
+    },
+    "metaTitlePage": "{title} — page {page}",
+    "pageOf": "Page {page} sur {pages}.",
+    "pagerLabel": "Pages de résultats",
+    "pagerPrev": "Précédente",
+    "pagerNext": "Suivante",
+    "pagerPage": "Page {page}",
     "metaDescription": {
       "one": "{count} annonce en ligne — {heading}. Photos, prix affichés, carte et contact direct de l'agent sur WhatsApp.",
       "other": "{count} annonces en ligne — {heading}. Photos, prix affichés, carte et contact direct de l'agent sur WhatsApp."

@@ -13,7 +13,7 @@ import SaveSearchButton from './SaveSearchButton';
 import { Slider } from './ui/slider';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { buildSearchLabel } from '@/lib/searchLabel';
-import { searchedPlaceLabel } from '@/lib/searchParser';
+import { searchedPlaceLabel } from '@/lib/searchPlaceLabel';
 import { useT } from '@/lib/i18n/client';
 import {
   pushRecentSearch,

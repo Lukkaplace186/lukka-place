@@ -24,6 +24,7 @@ import ListingViewTracker from '@/components/ListingViewTracker';
 import PropertyDescription from '@/components/listings/PropertyDescription';
 import AvailabilityConfirmedBadge from '@/components/listings/AvailabilityConfirmedBadge';
 import MarketMedianLine from '@/components/listings/MarketMedianLine';
+import ListingExploreLinks from '@/components/listings/ListingExploreLinks';
 import ListingEquipment from '@/components/listings/ListingEquipment';
 import ListingFactsRow from '@/components/listings/ListingFactsRow';
 import ListingAgentRow from '@/components/listings/ListingAgentRow';
@@ -401,6 +402,12 @@ export default async function ListingDetailPage({ params, searchParams }) {
           whole page — photos and price included — until they answered. */}
       <Suspense fallback={null}>
         <RelatedSection listing={listing} alertQuery={alertQuery} />
+      </Suspense>
+
+      {/* Links to the commune × type, commune and price pages (SEO plan
+          2026-11-26) — how Google reaches them from 1,000+ listing pages. */}
+      <Suspense fallback={null}>
+        <ListingExploreLinks listing={listing} />
       </Suspense>
 
       {/* No "Récemment consultés" here (2026-11-18, owner): it made every

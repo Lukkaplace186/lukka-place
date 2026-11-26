@@ -330,6 +330,56 @@ export function popularSearchLinks(facets, { excludeCities = [] } = {}) {
   return out;
 }
 
+/**
+ * The property types an all-types landing page names in its title, from the
+ * listings it really holds (SEO plan 2026-11-26): "Maisons et appartements à
+ * louer à Limete" is what people type; "Biens immobiliers…" is not. The two
+ * kinds with the most listings in that place and transaction, each with at
+ * least MIN_TITLE_TYPE_LISTINGS, so a title never names a kind the page shows
+ * one stray listing of. Empty for a typed page or when nothing qualifies —
+ * the caller keeps the generic wording then.
+ *
+ * @returns {string[]} property_type values, most listings first (0–2)
+ */
+export const MIN_TITLE_TYPE_LISTINGS = 2;
+export function landingTitleTypes(page, facets) {
+  if (!page || page.propertyType) return [];
+  const purpose = SEO_TRANSACTIONS[page.transaction]?.purpose;
+  const pageCity = page.city || DEFAULT_CITY;
+  const counts = new Map();
+  for (const f of facets || []) {
+    if (f.purpose !== purpose || !(f.count > 0)) continue;
+    if (OVERLAY_PROPERTY_TYPES.has(f.propertyType) || !typeSlugFor(f.propertyType)) continue;
+    if (facetCity(f) !== pageCity) continue;
+    if (page.commune && f.commune !== page.commune) continue;
+    counts.set(f.propertyType, (counts.get(f.propertyType) || 0) + f.count);
+  }
+  return [...counts.entries()]
+    .filter(([, n]) => n >= MIN_TITLE_TYPE_LISTINGS)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 2)
+    .map(([type]) => type);
+}
+
+/** Cards per landing page; page 2+ is `?page=N` (crawlable, self-canonical). */
+export const LANDING_PAGE_SIZE = 24;
+
+/**
+ * `?page=` of a landing page: 1 when absent, null when it is not a whole
+ * number ≥ 1 (the caller 404s rather than serving page 1 under a second URL).
+ */
+export function landingPageNumber(raw) {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value == null || value === '') return 1;
+  if (!/^[1-9][0-9]{0,3}$/.test(String(value))) return null;
+  return Number(value);
+}
+
+/** The URL of page `n` of a landing page: page 1 is the bare path. */
+export function landingPageHref(path, n) {
+  return n > 1 ? `${path}?page=${n}` : path;
+}
+
 /** The /listings URL with the same filters — "affiner / voir sur la carte". */
 export function listingsHrefFor({ transactionType, propertyType, commune, ville = null }) {
   const qs = new URLSearchParams();

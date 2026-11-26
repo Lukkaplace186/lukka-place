@@ -214,3 +214,13 @@ GOLDEN TOUCH (#142) pasted four Limete properties and 20 photos. "Tout publier" 
 - Rows published before this change have NULL there and are never retried. The 4 listings of 2026-11-25 are not repaired by it: their photos cannot be sorted per property, so the agent has to resend them one by one.
 - Log line: `[sync-retry] listing #N: sync did not finish`. verify-pipeline §135.
 - Deploying the engine still interrupts whatever it is doing. Look at the last minute of `logs/pm2-out.log` for a `published` or `stored N photo(s)` line before restarting.
+
+## Ops alerts: WhatsApp refusals and a Chakra that stopped forwarding (2026-11-26)
+
+Two more incidents in `services/opsAlerts.js` `evaluateHealth`, both critical:
+`sends:refused` (WhatsApp refusing our messages, from status events) and
+`webhook:not-forwarding` (sends going out, nothing at all coming back for 20
+min). The health report gained `sends` (`lastStatusEventAt`,
+`refusedByCode30m`, `outbound20m`). Why, thresholds and fixes:
+`docs/claude/whatsapp-delivery.md`, "WhatsApp refusals and Chakra forwarding
+are alerted (2026-11-26)". verify-pipeline §138.

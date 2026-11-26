@@ -15,7 +15,15 @@
  *     A database that has never received a message is not "silent"; a fresh
  *     install does not page anybody;
  *   - OPS_ALERT_FAILED_PUSHES (3 by default) or more refused agency alerts in
- *     the last 24 hours.
+ *     the last 24 hours;
+ *   - WhatsApp refusing our messages (status events, services/sendStatus.js):
+ *     any payment refusal (131042), or OPS_ALERT_REFUSED_SENDS (3) refusals of
+ *     another account-level code in 30 min (2026-11-26);
+ *   - Chakra no longer forwarding: OPS_ALERT_FORWARD_MIN_SENDS (5) messages
+ *     sent and no webhook at all for OPS_ALERT_FORWARD_MINUTES (20).
+ *
+ * A payment refusal also blocks the desk alert itself (it is a WhatsApp
+ * message): the incident then shows on /admin/health and the console badge.
  *
  * ONE MESSAGE PER INCIDENT, NOT PER MINUTE
  * Each condition is an incident row in `ops_alerts`, keyed by `alert_key`, with
@@ -45,6 +53,11 @@ const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const NOTIFY_RETRY_MS = 60 * 60 * 1000;
 const POSTGRES_TIMEOUT_MS = 10 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+// Meta errors about our account's payment: one is enough to alert.
+const PAYMENT_CODES = new Set([131042]);
+// Meta errors about one recipient (outside the 24 h window, not on WhatsApp,
+// per-user marketing limits, opted out): normal traffic, never an incident.
+const PER_RECIPIENT_CODES = new Set([131047, 131026, 131049, 131050]);
 
 function opsNumber() {
   // Normalised in one place (services/opsDesk.js): a local "08…" becomes 243….
@@ -132,6 +145,45 @@ function evaluateHealth(health, { now = Date.now(), postgres = null } = {}) {
         message: `Le lecteur de groupes WhatsApp n'a rien transmis depuis ${hours} h. Vérifier « pm2 logs lukka-group-reader » : session déconnectée ou numéro bloqué.`,
       });
     }
+  }
+
+  // Messages WhatsApp refused after Chakra accepted them (services/sendStatus.js).
+  // 2026-11-26: Meta's billing failed and every send was refused (131042) for
+  // six hours while the engine logged "accepted". A payment refusal opens the
+  // incident at once; any other code needs OPS_ALERT_REFUSED_SENDS in 30 min.
+  // Refusals that concern one recipient, not us, never count.
+  const refused = (health?.sends?.refusedByCode30m || []).filter((row) => !PER_RECIPIENT_CODES.has(Number(row.code)));
+  const refusedTotal = refused.reduce((sum, row) => sum + (Number(row.n) || 0), 0);
+  const payment = refused.find((row) => PAYMENT_CODES.has(Number(row.code)));
+  if (payment || refusedTotal >= positiveEnv('OPS_ALERT_REFUSED_SENDS', 3)) {
+    const top = payment || refused[0];
+    alerts.push({
+      key: 'sends:refused',
+      severity: 'critical',
+      message: payment
+        ? `WhatsApp refuse nos messages : le paiement Meta a échoué (erreur ${payment.code}). ${refusedTotal} refus en 30 min — agents et clients ne reçoivent rien. Régler le solde dans Meta Business → Facturation et paiements (compte WhatsApp Business Lukka Place).`
+        : `WhatsApp a refusé ${refusedTotal} messages en 30 min (erreur ${top?.code ?? 'sans code'}${top?.title ? ` : ${String(top.title).slice(0, 80)}` : ''}). Les destinataires ne les reçoivent pas. Détail dans Chakra → Chats.`,
+    });
+  }
+
+  // Chakra stopped forwarding: the engine kept sending but nothing came back,
+  // not even the delivery status every send produces within seconds.
+  // 2026-11-26 10:55–11:28: after an engine restart Chakra forwarded nothing
+  // until its webhook settings were saved again. Only checked once status
+  // events are known to reach the engine (their marker is recent), so an
+  // engine where they are off never raises it.
+  const lastStatus = toInstant(health?.sends?.lastStatusEventAt);
+  const lastDelivery = toInstant(health?.traffic?.lastWebhookAt);
+  const quietMinutes = positiveEnv('OPS_ALERT_FORWARD_MINUTES', 20);
+  const sentRecently = Number(health?.sends?.outbound20m) || 0;
+  if (lastStatus && now - lastStatus.getTime() < 7 * 24 * HOUR_MS && lastDelivery
+    && now - lastDelivery.getTime() > quietMinutes * 60 * 1000 && sentRecently >= positiveEnv('OPS_ALERT_FORWARD_MIN_SENDS', 5)) {
+    const minutes = Math.floor((now - lastDelivery.getTime()) / 60000);
+    alerts.push({
+      key: 'webhook:not-forwarding',
+      severity: 'critical',
+      message: `Chakra ne transmet plus rien au moteur depuis ${minutes} min alors que ${sentRecently} messages sont partis : les annonces et messages des agents n'arrivent pas. Dans Chakra → Whatsapp Setup → More, enregistrer à nouveau le webhook (Save).`,
+    });
   }
 
   const failedPushes = Number(health?.failures?.failedPushes24h) || 0;

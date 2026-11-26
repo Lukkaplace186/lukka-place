@@ -20882,6 +20882,63 @@ console.log('\n2. services/openai.js');
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // §138 WhatsApp refusals and a Chakra that stops forwarding raise ops alerts (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // Meta's billing failed (131042) and every send was refused for six hours
+  // while Chakra answered "accepted"; later Chakra stopped forwarding after a
+  // restart. Both were found only because agents phoned the owner.
+  console.log('\n§138 refused sends (status events) and a silent Chakra open incidents');
+  {
+    const ss138 = require('../services/sendStatus');
+    const ops138 = require('../services/opsAlerts');
+    const now138 = Date.parse('2026-11-26T12:30:00Z');
+    const iso = (minAgo) => new Date(now138 - minAgo * 60000).toISOString();
+    const health138 = (sends, lastWebhookAt = iso(1)) => ({ jobs: [], traffic: { lastWebhookAt, lastInboundMessageAt: null, lastListingAt: null }, failures: { failedPushes24h: 0 }, sends });
+    const keys138 = (h) => ops138.evaluateHealth(h, { now: now138 }).map((a) => a.key);
+    check('Chakra status events and Meta statuses are read in one shape, with the error code', () => {
+      const chakra = ss138.statusEventsOf({ event: 'status', payload: { deliveryStatus: 'DELIVERED', externalId: 'wamid.A', recipientId: '243975008900' } });
+      assert.deepStrictEqual(chakra, [{ status: 'delivered', wamid: 'wamid.A', recipient: '243975008900', code: null, title: null }]);
+      const refused = ss138.statusEventsOf({ event: 'status', payload: { deliveryStatus: 'FAILED', externalId: 'wamid.B', recipientId: '243', errors: [{ code: '131042', title: 'Business eligibility payment issue' }] } });
+      assert.deepStrictEqual([refused[0].code, refused[0].title, ss138.isFailed(refused[0])], [131042, 'Business eligibility payment issue', true]);
+      const meta = ss138.statusEventsOf({ entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.C', status: 'failed', recipient_id: '243', errors: [{ code: 131047, title: 'Re-engagement message' }] }] } }] }] });
+      assert.deepStrictEqual([meta[0].status, meta[0].code], ['failed', 131047]);
+      assert.deepStrictEqual(ss138.statusEventsOf({ event: 'message', payload: {} }), []);
+    });
+    check('a refused status is stored and counted by code; a delivered one only proves forwarding', () => {
+      const t = new Date();
+      const r = ss138.recordStatusEvents([
+        { status: 'failed', wamid: 'wamid.X', recipient: '243810000001', code: 131042, title: 'payment' },
+        { status: 'delivered', wamid: 'wamid.Y', recipient: '243810000002', code: null, title: null },
+      ], {}, { now: t });
+      assert.deepStrictEqual(r, { events: 2, failed: 1 });
+      const rows = dbService.sendFailuresByCodeSince(new Date(t.getTime() - 1000).toISOString());
+      assert.deepStrictEqual(rows.map((x) => [x.code, x.n]), [[131042, 1]]);
+      assert.strictEqual(dbService.getEngineMarker('whatsapp_status'), t.toISOString());
+    });
+    check('one payment refusal is a critical incident telling where to pay', () => {
+      const a = ops138.evaluateHealth(health138({ refusedByCode30m: [{ code: 131042, title: 'x', n: 1 }], outbound20m: 0 }), { now: now138 });
+      assert.deepStrictEqual(a.map((x) => [x.key, x.severity]), [['sends:refused', 'critical']]);
+      assert.match(a[0].message, /paiement Meta/);
+    });
+    check('per-recipient refusals (outside the 24 h window, not on WhatsApp) never alert; 3 other refusals do', () => {
+      assert.deepStrictEqual(keys138(health138({ refusedByCode30m: [{ code: 131047, n: 40 }, { code: 131026, n: 5 }], outbound20m: 0 })), []);
+      assert.deepStrictEqual(keys138(health138({ refusedByCode30m: [{ code: 130472, n: 2 }], outbound20m: 0 })), []);
+      assert.deepStrictEqual(keys138(health138({ refusedByCode30m: [{ code: 130472, n: 2 }, { code: null, n: 1 }], outbound20m: 0 })), ['sends:refused']);
+    });
+    check('sends with nothing coming back for 20 min means Chakra stopped forwarding — only once statuses are known to arrive', () => {
+      assert.deepStrictEqual(keys138(health138({ lastStatusEventAt: iso(30), refusedByCode30m: [], outbound20m: 8 }, iso(30))), ['webhook:not-forwarding']);
+      assert.deepStrictEqual(keys138(health138({ lastStatusEventAt: iso(30), refusedByCode30m: [], outbound20m: 2 }, iso(30))), [], 'a quiet engine is not an outage');
+      assert.deepStrictEqual(keys138(health138({ lastStatusEventAt: iso(5), refusedByCode30m: [], outbound20m: 8 }, iso(5))), []);
+      assert.deepStrictEqual(keys138(health138({ lastStatusEventAt: null, refusedByCode30m: [], outbound20m: 8 }, iso(60))), [], 'status events off: no guess');
+    });
+    check('the health report carries the send figures the sweep reads', () => {
+      const h = dbService.getEngineHealth();
+      assert.ok(Array.isArray(h.sends.refusedByCode30m));
+      assert.strictEqual(typeof h.sends.outbound20m, 'number');
+    });
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

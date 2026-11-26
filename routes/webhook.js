@@ -31,6 +31,7 @@ const {
   touchEngineMarker,
 } = require('../services/db');
 const chakra = require('../services/chakra');
+const { statusEventsOf, recordStatusEvents } = require('../services/sendStatus');
 const { recordInbound, lastInboundAt } = require('../services/sessionWindow');
 const messageLog = require('../services/messageLog');
 const { scheduleReferralAnnouncement } = require('../services/referralAnnounce');
@@ -2177,14 +2178,14 @@ router.post('/', verifyWebhookSecret, (req, res) => {
     // status callback (sent/delivered/read) versus a payload shape this parser
     // does not understand. Only the second one is a problem, and diagnosing it
     // needs the actual body.
-    const statuses = (req.body?.entry || []).flatMap((entry) =>
-      (entry?.changes || []).flatMap((change) => change?.value?.statuses || []),
-    );
+    // Statuses come in Chakra's own shape ({event: 'status', …}) since its
+    // "Status events" box was ticked (2026-11-26); refusals are recorded for
+    // the ops alert sweep (services/sendStatus.js). Sent/delivered/read are
+    // not logged one by one: they arrive for every message we send.
+    const statuses = statusEventsOf(req.body);
 
     if (statuses.length) {
-      console.log(
-        `[chakra] ${statuses.length} status event(s) [${statuses.map((s) => s.status).join(', ')}] — ignored`,
-      );
+      recordStatusEvents(statuses, req.body);
     } else {
       console.warn(
         '[chakra] UNRECOGNISED payload — no messages extracted. Body: ' +

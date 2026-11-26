@@ -5183,6 +5183,41 @@ function getEngineMarker(name) {
   return db.prepare('SELECT at FROM engine_markers WHERE name = ?').get(String(name))?.at || null;
 }
 
+/**
+ * Messages WhatsApp refused after Chakra accepted them, from the status events
+ * Chakra forwards (services/sendStatus.js). The ops alert sweep counts them by
+ * error code (2026-11-26: six hours of 131042 went unnoticed). ISO times.
+ */
+db.exec(`CREATE TABLE IF NOT EXISTS whatsapp_send_failures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  wamid TEXT,
+  recipient TEXT,
+  code INTEGER,
+  title TEXT,
+  created_at TEXT NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_whatsapp_send_failures_created ON whatsapp_send_failures (created_at)');
+// outboundCountSince runs on every 5-minute ops sweep.
+db.exec('CREATE INDEX IF NOT EXISTS idx_whatsapp_message_log_created ON whatsapp_message_log (created_at)');
+
+function recordWhatsAppSendFailure({ wamid = null, recipient = null, code = null, title = null, at = new Date().toISOString() } = {}) {
+  db.prepare('INSERT INTO whatsapp_send_failures (wamid, recipient, code, title, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(wamid, recipient, code, title, at);
+}
+
+/** Refusals since `sinceIso`, one row per error code: {code, title, n}. */
+function sendFailuresByCodeSince(sinceIso) {
+  return db.prepare(
+    `SELECT code, MAX(title) AS title, COUNT(*) AS n FROM whatsapp_send_failures
+      WHERE created_at >= ? GROUP BY code ORDER BY n DESC`,
+  ).all(sinceIso);
+}
+
+/** Outbound messages the engine logged since `sinceIso` (whatsapp_message_log keeps ISO times). */
+function outboundCountSince(sinceIso) {
+  return db.prepare("SELECT COUNT(*) AS n FROM whatsapp_message_log WHERE direction = 'out' AND created_at >= ?").get(sinceIso).n;
+}
+
 /** A successful send sets notified_at; a failed one records only the attempt and the error. */
 function markOpsAlertNotified(id, { at = null, attemptedAt = null, error = null } = {}) {
   db.prepare(
@@ -5231,6 +5266,13 @@ function getEngineHealth() {
   }
   return {
     jobs,
+    // Delivery as WhatsApp reports it (services/sendStatus.js): refusals in the
+    // last 30 minutes by error code, and what the engine sent in the last 20.
+    sends: {
+      lastStatusEventAt: getEngineMarker('whatsapp_status'),
+      refusedByCode30m: sendFailuresByCodeSince(new Date(Date.now() - 30 * 60 * 1000).toISOString()),
+      outbound20m: outboundCountSince(new Date(Date.now() - 20 * 60 * 1000).toISOString()),
+    },
     traffic: {
       lastWebhookAt: getEngineMarker('whatsapp_webhook'),
       lastListingAt: latest('SELECT MAX(created_at) AS at FROM listings'),
@@ -5663,4 +5705,7 @@ module.exports = {
   markOpsAlertNotified,
   touchEngineMarker,
   getEngineMarker,
+  recordWhatsAppSendFailure,
+  sendFailuresByCodeSince,
+  outboundCountSince,
 };

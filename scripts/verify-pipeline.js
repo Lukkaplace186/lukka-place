@@ -32,6 +32,8 @@ fs.rmSync(UPLOADS, { recursive: true, force: true });
 
 process.env.DB_PATH = DB;
 process.env.UPLOADS_DIR = UPLOADS;
+// Media retries (services/mediaRetry.js) without the production waits.
+process.env.MEDIA_RETRY_DELAYS_MS = '0,0';
 process.env.PORT = '3200';
 // The webhook's delayed referral announcement must not reach out during the suite (§68 turns it on).
 process.env.REFERRAL_ANNOUNCE_ON_WRITE = 'off';
@@ -3595,8 +3597,10 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(openaiCalls.length - before, 0);
   });
 
-  // Real image event: id AND a signed lookaside URL. The URL (proxied through
-  // Chakra by its `mid`) should be used, not the two-hop by-id route.
+  // Real image event: id AND a signed lookaside URL. With MEDIA_DIRECT_URL=on
+  // the URL (proxied through Chakra by its `mid`) is used first; off by
+  // default since 2026-11-26 (it 404'd on every try — §136).
+  process.env.MEDIA_DIRECT_URL = 'on';
   const LOOKASIDE_URL = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=2565531760616440';
   rowsBeforeImg = dbService.countListings();
   aiBeforeImg = openaiCalls.length;
@@ -3613,7 +3617,7 @@ console.log('\n2. services/openai.js');
   );
   await settle(700);
 
-  check('the direct media URL is fetched in ONE authenticated hop', () => {
+  check('with MEDIA_DIRECT_URL=on the direct media URL is fetched in ONE authenticated hop', () => {
     const gets = httpCalls.filter((c) => c.method === 'get');
     assert.strictEqual(gets.length, 1, 'should not use the media-id route');
     assert.strictEqual(gets[0].url, chakra.mediaAttachmentUrl('2565531760616440'));
@@ -3654,6 +3658,7 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(parts.filter((p) => p.type === 'image_url').length, 1);
   });
   mediaDownloadError = savedDownloadError;
+  delete process.env.MEDIA_DIRECT_URL;
 
   // -------------------------------------------------------------------------
   // 6e. Conversational edit loop, end to end
@@ -7195,7 +7200,7 @@ console.log('\n2. services/openai.js');
     const names = sched.JOBS.map((j) => j.name);
     assert.deepStrictEqual(names, [
       'search-alerts', 'viewing-contact-check', 'viewing-sla', 'viewing-proposal-followup', 'viewing-checkin', 'viewing-agent-done', 'chat-notify', 'ops-health-alerts', 'listing-stats-rollup', 'draft-auto-submit', 'trusted-auto-approve', 'agent-daily-digest',
-      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'listing-sync-retry', 'sqlite-backup',
+      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'listing-sync-retry', 'media-retry', 'sqlite-backup',
     ]);
   });
 
@@ -20693,6 +20698,127 @@ console.log('\n2. services/openai.js');
       alerts135.alertForEngineRow = saved135.alert;
       if (saved135.flag === undefined) delete process.env.LISTING_SYNC_RETRY;
       else process.env.LISTING_SYNC_RETRY = saved135.flag;
+    }
+  }
+
+  // §136 Photos Chakra refuses for a moment are retried, then added later (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // 2026-11-25: 12 photos of three bursts (#1683, #1684, #1689) were lost to a
+  // one-off "downloadMedia … failed (404)" and downloaded fine the next day;
+  // the direct-URL route had 404'd on all 362 of its tries.
+  console.log('\n§136 a transient media 404 is retried, a burst downloads 4 at a time, a still-missing photo is added later');
+  {
+    const mr136 = require('../services/mediaRetry');
+    const saved136 = { direct: process.env.MEDIA_DIRECT_URL, job: process.env.MEDIA_RETRY, sync: require('../services/postgres').syncListingToPostgres };
+    const jpeg136 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]).toString('base64');
+    const fake136 = (script) => {
+      const calls = { id: 0, url: 0 };
+      return {
+        calls,
+        downloadMediaByUrl: async () => { calls.url += 1; return { data: jpeg136, mimeType: 'image/jpeg', sizeBytes: 12 }; },
+        downloadMedia: async () => {
+          const step = script[Math.min(calls.id, script.length - 1)];
+          calls.id += 1;
+          if (step instanceof Error) throw step;
+          return { data: jpeg136, mimeType: 'image/jpeg', sizeBytes: 12 };
+        },
+      };
+    };
+    const e404 = new Error('Chakra downloadMedia 1 failed (404): Not Found');
+    try {
+      check('a 404, 429, 5xx or a timeout is transient; a 401 or a non-image is not', () => {
+        assert.strictEqual(mr136.isTransient(e404), true);
+        assert.strictEqual(mr136.isTransient(new Error('Chakra downloadMedia 1 failed (503): x')), true);
+        assert.strictEqual(mr136.isTransient(new Error('Chakra downloadMedia 1 failed: timeout of 30000ms exceeded')), true);
+        assert.strictEqual(mr136.isTransient(new Error('Chakra downloadMedia 1 failed (401): Unauthorized')), false);
+        assert.strictEqual(mr136.isTransient(new Error("Media 1 is 'audio/ogg', not an image")), false);
+      });
+
+      await checkAsync('a photo that 404s twice is downloaded on the third try, by media id only', async () => {
+        delete process.env.MEDIA_DIRECT_URL;
+        const chakra = fake136([e404, e404, 'ok']);
+        const out = await mr136.downloadPhoto({ id: '1', url: 'https://x/?mid=1' }, { chakra, delays: [0, 0] });
+        assert.ok(out.image);
+        assert.deepStrictEqual(chakra.calls, { id: 3, url: 0 });
+      });
+
+      await checkAsync('a 401 is not retried; MEDIA_DIRECT_URL=on tries the URL first', async () => {
+        const chakra = fake136([new Error('Chakra downloadMedia 1 failed (401): no')]);
+        const out = await mr136.downloadPhoto({ id: '1' }, { chakra, delays: [0, 0] });
+        assert.strictEqual(out.image, null);
+        assert.strictEqual(out.transient, false);
+        assert.strictEqual(chakra.calls.id, 1);
+        process.env.MEDIA_DIRECT_URL = 'on';
+        const viaUrl = fake136(['ok']);
+        await mr136.downloadPhoto({ id: '1', url: 'https://x/?mid=1' }, { chakra: viaUrl, delays: [] });
+        assert.deepStrictEqual(viaUrl.calls, { id: 0, url: 1 });
+        delete process.env.MEDIA_DIRECT_URL;
+      });
+
+      await checkAsync('a burst runs at most 4 downloads at once and keeps its order', async () => {
+        let running = 0;
+        let peak = 0;
+        const out = await mr136.mapLimit([...Array(17).keys()], mr136.DOWNLOAD_CONCURRENCY, async (n) => {
+          running += 1; peak = Math.max(peak, running);
+          await new Promise((resolve) => { setTimeout(resolve, 2); });
+          running -= 1;
+          return n * 2;
+        });
+        assert.strictEqual(peak, 4);
+        assert.deepStrictEqual(out, [...Array(17).keys()].map((n) => n * 2));
+      });
+
+      await checkAsync('a photo still missing is added to its published listing later and the listing re-synced', async () => {
+        // Earlier webhook sections leave their own failed downloads queued.
+        dbService.db.prepare('DELETE FROM media_retry').run();
+        const synced = [];
+        require('../services/postgres').syncListingToPostgres = async (row) => { synced.push(row.id); return null; };
+        const row = dbService.insertListing(
+          { is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'appartement', commune: 'Limete', price: 500, currency: 'USD', amenities: [], missing_fields: [], confidence: 0.9 },
+          '243980000136',
+          { wamid: 'wamid.MR136A', rawText: 'Appartement', photos: ['/uploads/listings/wamid_MR136A-0.jpg'] },
+        );
+        dbService.publishListing(row.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        synced.length = 0;
+        dbService.db.prepare('UPDATE listings SET remote_property_id = 9136, sync_pending_at = NULL WHERE id = ?').run(row.id);
+        assert.strictEqual(mr136.recordMissing('wamid.MR136A', [{ id: 'm136a', mimeType: 'image/jpeg' }, { id: 'm136a' }]), 1);
+        const first = await mr136.retryMissingMedia({ chakra: fake136([e404]) });
+        assert.deepStrictEqual(first, { tried: 1, added: 0, gaveUp: 0 });
+        const second = await mr136.retryMissingMedia({ chakra: fake136(['ok']) });
+        assert.deepStrictEqual(second, { tried: 1, added: 1, gaveUp: 0 });
+        const photos = dbService.getListing(row.id).photos;
+        assert.strictEqual(photos.length, 2);
+        assert.ok(photos[0].endsWith('MR136A-0.jpg'), 'the burst photo is not overwritten');
+        assert.ok(/_late_m136a-0\.jpg$/.test(photos[1]), photos[1]);
+        assert.ok(fs.existsSync(path.join(UPLOADS, 'listings', path.basename(photos[1]))));
+        await new Promise((resolve) => { setImmediate(resolve); });
+        assert.deepStrictEqual(synced, [row.id]);
+        const rec = dbService.db.prepare("SELECT outcome, listing_id, attempts FROM media_retry WHERE media_id = 'm136a'").get();
+        assert.deepStrictEqual({ ...rec }, { outcome: 'added', listing_id: row.id, attempts: 1 });
+      });
+
+      await checkAsync('a photo whose burst never became a listing is dropped after 48 hours, not before', async () => {
+        mr136.recordMissing('wamid.MR136NONE', [{ id: 'm136b' }]);
+        assert.deepStrictEqual(await mr136.retryMissingMedia({ chakra: fake136(['ok']) }), { tried: 0, added: 0, gaveUp: 0 });
+        const later = new Date(Date.now() + 49 * 3600e3);
+        assert.deepStrictEqual(await mr136.retryMissingMedia({ chakra: fake136(['ok']), now: later }), { tried: 0, added: 0, gaveUp: 1 });
+        assert.strictEqual(dbService.db.prepare("SELECT outcome FROM media_retry WHERE media_id = 'm136b'").get().outcome, 'no_listing');
+      });
+
+      check('the media-retry job runs every 10 minutes and MEDIA_RETRY=off stops it', () => {
+        const job = require('../services/scheduler').JOBS.find((j) => j.name === 'media-retry');
+        assert.ok(job);
+        delete process.env.MEDIA_RETRY;
+        assert.strictEqual(job.shouldRun(new Date('2026-11-26T09:13:00Z')), true);
+        assert.strictEqual(job.shouldRun(new Date('2026-11-26T09:14:00Z')), false);
+        process.env.MEDIA_RETRY = 'off';
+        assert.strictEqual(job.shouldRun(new Date('2026-11-26T09:13:00Z')), false);
+      });
+    } finally {
+      require('../services/postgres').syncListingToPostgres = saved136.sync;
+      if (saved136.direct === undefined) delete process.env.MEDIA_DIRECT_URL; else process.env.MEDIA_DIRECT_URL = saved136.direct;
+      if (saved136.job === undefined) delete process.env.MEDIA_RETRY; else process.env.MEDIA_RETRY = saved136.job;
     }
   }
 

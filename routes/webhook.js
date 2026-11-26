@@ -35,6 +35,7 @@ const { recordInbound, lastInboundAt } = require('../services/sessionWindow');
 const messageLog = require('../services/messageLog');
 const { scheduleReferralAnnouncement } = require('../services/referralAnnounce');
 const { persistImages, persistVideos } = require('../services/mediaStorage');
+const mediaRetry = require('../services/mediaRetry');
 const listingMedia = require('../services/listingMedia');
 const { inferListingLocation, communeNamedIn, placeKey } = require('../services/locations');
 const { handleBuyerMessage } = require('../services/buyerConversation');
@@ -380,32 +381,20 @@ function extractInboundMessages(body) {
  * typed a caption, extracting from the text alone still produces a usable
  * listing, which beats dropping the message entirely.
  */
-async function downloadImages(refs, label) {
-  // Each ref's own try/catch already logs-and-skips on failure rather than
-  // throwing, so running them concurrently (instead of the previous
-  // sequential for-await loop) is safe: one slow/failed image no longer
-  // adds its latency to every image behind it in the list.
-  const results = await Promise.all(
-    refs.map(async (ref) => {
-      let image = null;
-
-      if (ref.url) {
-        try {
-          image = await chakra.downloadMediaByUrl(ref.url, ref.mimeType);
-        } catch (err) {
-          console.warn(
-            `[chakra] ${label}: direct media URL failed (${err.message})` +
-              (ref.id ? ' — retrying via media id' : ''),
-          );
-        }
-      }
-
+async function downloadImages(refs, label, { retryLater = true } = {}) {
+  // A few at a time, each retried on a transient Chakra 404/5xx, and a photo
+  // still missing recorded for the media-retry job (services/mediaRetry.js,
+  // 2026-11-26: 12 photos of 3 bursts were lost to a one-off 404). The
+  // direct-URL route runs only with MEDIA_DIRECT_URL=on — it never worked.
+  const missing = [];
+  const results = await mediaRetry.mapLimit(
+    refs,
+    mediaRetry.DOWNLOAD_CONCURRENCY,
+    async (ref) => {
+      const { image, error, transient } = await mediaRetry.downloadPhoto(ref, { chakra, label });
       if (!image && ref.id) {
-        try {
-          image = await chakra.downloadMedia(ref.id);
-        } catch (err) {
-          console.warn(`[chakra] media ${ref.id} for ${label} could not be downloaded: ${err.message}`);
-        }
+        console.warn(`[chakra] media ${ref.id} for ${label} could not be downloaded: ${error?.message}`);
+        if (transient) missing.push(ref);
       }
 
       if (image) {
@@ -417,8 +406,18 @@ async function downloadImages(refs, label) {
       }
 
       return image;
-    }),
+    },
   );
+
+  // A relay burst can split into several listings, so its primary wamid
+  // does not say which one a late photo belongs to: not recorded.
+  if (missing.length && retryLater) {
+    try {
+      mediaRetry.recordMissing(label, missing);
+    } catch (err) {
+      console.error(`[media-retry] ${label}: could not record ${missing.length} missing photo(s): ${err.message}`);
+    }
+  }
 
   return results.filter(Boolean);
 }
@@ -1284,7 +1283,7 @@ async function processGroup(messages) {
       await groupRelay.handleRelayBurst({
         from,
         messages,
-        download: (refs) => downloadImages(refs, label),
+        download: (refs) => downloadImages(refs, label, { retryLater: false }),
         downloadVideos: (refs) => downloadAndStoreVideos(refs.slice(0, listingMedia.MAX_LISTING_VIDEOS), label),
         replyToMessageId: primaryWamid || undefined,
       });

@@ -497,6 +497,26 @@ registerJob({
 });
 
 /**
+ * Photos Chakra refused for a moment (services/mediaRetry.js): every 10
+ * minutes each one is downloaded again and added to the listing its burst
+ * became, for 48 hours. 2026-11-25: 12 photos of #1683, #1684 and #1689 were
+ * lost to a one-off 404 and downloaded fine the next day. MEDIA_RETRY=off
+ * disables it.
+ */
+registerJob({
+  name: 'media-retry',
+  shouldRun: (now) => now.getUTCMinutes() % 10 === 3
+    // eslint-disable-next-line global-require
+    && require('./mediaRetry').retryJobEnabled(),
+  run: async () => {
+    // eslint-disable-next-line global-require
+    const result = await require('./mediaRetry').retryMissingMedia();
+    if (result.tried || result.gaveUp) console.log(`[scheduler] media-retry done — ${result.added} photo(s) ajoutée(s), ${result.gaveUp} abandonnée(s)`);
+    return result;
+  },
+});
+
+/**
  * Nightly SQLite snapshot (services/sqliteBackup.js): the backup API, an
  * integrity check, a copy in a private Supabase Storage bucket, 14 days kept.
  * A job rather than a crontab entry for the reason at the top of this file —

@@ -827,3 +827,15 @@ without context (`[boundary] … — decided before the read, read once`).
 Cases that need the model's intent (a long text the model calls a listing
 with one differing fact) still use read-then-check. Same stored listing,
 ~9 % fewer reads. §129 (and §61 now expects one read).
+
+## Photos Chakra refuses for a moment are retried, then added later (2026-11-26)
+
+On 2026-11-25, three bursts (#1683, #1684, #1689) lost 12 of their photos to `Chakra downloadMedia … failed (404): Not Found`, and all 12 downloaded fine the next day. The webhook tried each photo once and then published without it. Also, the direct-URL route (Chakra's attachment proxy keyed on the webhook URL's `mid`) answered 404 to all 362 tries that day and never delivered a photo, so it only doubled the requests.
+
+`routes/webhook.js` `downloadImages` now goes through `services/mediaRetry.js`:
+- **Media id only**: the direct-URL route runs only with `MEDIA_DIRECT_URL=on`. Photos and `chakra.downloadVideo` are both affected; a video with no media id still uses its URL.
+- **Retried in the request**: a transient failure (404, 408, 429, 5xx, network) is tried again after 2 s and then 5 s (`MEDIA_RETRY_DELAYS_MS`). A 401 or a non-image is not retried.
+- **4 at a time**: a 20-photo burst no longer sends 20–40 requests at once.
+- **Added later**: a photo still missing goes into SQLite `media_retry`. The `media-retry` job runs every 10 minutes (minute ≡ 3) for 48 hours. It downloads the photo again and adds it to the listing the burst became (`findByWamid`), saved as `<wamid>_late_<mediaId>-0.jpg`. If that listing is published, `resyncListing` runs, which rewrites the site's gallery from SQLite's photos. A burst that never became a listing is dropped after 48 h (`outcome = no_listing`). Relay bursts are not recorded, because one relay burst can split into several listings. `MEDIA_RETRY=off` stops the job.
+
+Verify §136.

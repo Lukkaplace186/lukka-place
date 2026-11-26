@@ -1315,7 +1315,8 @@ RÈGLES ESSENTIELLES
 6. Utilise create_enquiry dès qu'une demande devient sérieuse (le client veut être recontacté, veut plus d'informations sur un bien précis).
 7. Utilise request_viewing quand le client demande explicitement une visite.
 8. Ton professionnel, chaleureux, vouvoiement. Formatage WhatsApp (*gras*) avec parcimonie, maximum 2 emojis, reste sous 900 caractères.
-9. N'invente jamais un numéro de téléphone d'agent ou un lien direct — Lukka Place fonctionne via ce numéro WhatsApp central uniquement.`;
+9. N'invente jamais un numéro de téléphone d'agent ni un lien — les seuls liens que tu envoies sont ceux que renvoie search_properties (url d'un bien, search_url).
+10. Après chaque recherche, termine ta réponse par le search_url renvoyé, sur sa propre ligne : « Voir toutes les annonces correspondantes : <search_url> » — surtout quand il y a peu ou pas de résultat, pour que le client parcoure lui-même. Quand tu présentes un bien, donne son url.`;
 
 const BUYER_TOOLS = [
   {
@@ -1428,12 +1429,38 @@ const BUYER_TOOLS = [
 ];
 
 /** Real search — never random/unranked records (product spec §10). Errors degrade to a flagged empty result, never a throw into the model loop. */
+const PUBLIC_SITE = () => (process.env.PUBLIC_SITE_URL || 'https://lukkaplace.com').replace(/\/+$/, '');
+// The site's /listings filter takes a category name; only these two match
+// one-to-one (web lib/listings.js getPropertyTypeFacets: LOWER(name)).
+const SITE_PROPERTY_TYPES = new Set(['appartement', 'maison']);
+
+/**
+ * The site's results page for the same search (2026-11-26): a customer the
+ * assistant found nothing for got a hand-built /listings link from the team.
+ * Only filters the page reads (app/(site)/listings/(search)/(results)), only
+ * values the customer gave — never a guessed one.
+ */
+function searchResultsUrl(args = {}, commune = null) {
+  const q = new URLSearchParams();
+  if (args.transaction_type === 'location' || args.transaction_type === 'vente') q.set('transaction_type', args.transaction_type);
+  if (commune) q.set('commune', commune);
+  if (commune && args.quartier) q.set('quartier', String(args.quartier));
+  if (SITE_PROPERTY_TYPES.has(args.property_type)) q.set('property_type', args.property_type);
+  if (Number(args.price_min) > 0) q.set('price_min', String(Math.round(Number(args.price_min))));
+  if (Number(args.price_max) > 0) q.set('price_max', String(Math.round(Number(args.price_max))));
+  if (Number(args.bedrooms) > 0) q.set('beds_min', String(Math.round(Number(args.bedrooms))));
+  if (args.city && args.city !== 'Kinshasa' && !commune) q.set('ville', String(args.city));
+  q.set('utm_source', 'whatsapp_assistant');
+  return `${PUBLIC_SITE()}/listings?${q.toString()}`;
+}
+
 async function executeSearchProperties(args = {}) {
+  const commune = args.commune ? resolveCommune(args.commune, { city: args.city || null }) || args.commune : args.commune;
   const result = await propertyMatchingService.matchProperties({
     transactionType: args.transaction_type,
     propertyType: args.property_type,
     city: args.city || null,
-    commune: args.commune ? resolveCommune(args.commune, { city: args.city || null }) || args.commune : args.commune,
+    commune,
     quartier: args.quartier,
     priceMin: args.price_min,
     priceMax: args.price_max,
@@ -1449,8 +1476,10 @@ async function executeSearchProperties(args = {}) {
   return {
     total: result.total,
     widened: result.widened,
+    search_url: searchResultsUrl(args, commune || null),
     properties: result.data.map((p) => ({
       id: p.id,
+      url: `${PUBLIC_SITE()}/listings/${p.id}`,
       title: p.title,
       price: p.price,
       currency: 'USD',
@@ -2013,6 +2042,7 @@ module.exports = {
   runBuyerTurn,
   executeBuyerTool,
   executeSearchProperties,
+  searchResultsUrl,
   executeGetProperty,
   executeGetLocation,
   executeCreateEnquiry,

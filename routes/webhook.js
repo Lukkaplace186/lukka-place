@@ -43,6 +43,20 @@ const { handleBuyerMessage } = require('../services/buyerConversation');
 const { matchQuickReply, FALLBACK_REPLY } = require('../services/quickReplies');
 const supportHandoff = require('../services/supportHandoff');
 
+/** How long after the assistant's last turn a message still continues that search. */
+const BUYER_FOLLOW_UP_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * This sender's open assistant conversation, if it moved in the last 2 h and
+ * the AI still answers it (a human-taken thread stays with the human).
+ */
+function recentBuyerConversation(from, now = Date.now()) {
+  const conversation = getActiveConversation(from);
+  if (!conversation || !conversation.ai_active) return null;
+  const at = Date.parse(`${String(conversation.updated_at || conversation.created_at || '').replace(' ', 'T')}Z`);
+  return Number.isFinite(at) && now - at < BUYER_FOLLOW_UP_MS ? conversation : null;
+}
+
 /** Senders who got FALLBACK_REPLY, and when — one process, so memory is enough. */
 const fallbackSentAt = new Map();
 const FALLBACK_QUIET_MS = 30 * 60 * 1000;
@@ -2141,6 +2155,17 @@ async function processGroup(messages) {
         console.error(`[customer] role lookup for ${from} failed: ${err.message}`);
       }
       if (role?.role === 'customer' && hasText) {
+        await handleBuyerMessage({ from, text, primaryWamid, intent: extracted.intent || 'question' });
+        return;
+      }
+      // A follow-up in a search the assistant is having with this person
+      // (2026-11-26): "A la recherche de chambre + salon à Matete" went to the
+      // assistant, the next message 25 s later — "Limete salongo vers saut de
+      // mouton…" — read alone, was not a search on its own and got the agents'
+      // how-to. While the assistant spoke with them in the last 2 h, it goes
+      // back to the assistant, which has the conversation.
+      if (role?.role !== 'agent' && hasText && recentBuyerConversation(from)) {
+        console.log(`[intake] ${label} — follow-up in a recent search with ${from}: to the buyer assistant`);
         await handleBuyerMessage({ from, text, primaryWamid, intent: extracted.intent || 'question' });
         return;
       }

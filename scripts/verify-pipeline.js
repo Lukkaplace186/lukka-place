@@ -12148,6 +12148,58 @@ console.log('\n2. services/openai.js');
       assert.match(r[0], /annonce en attente n’a pas changé/);
     });
 
+    // ---------------------------------------------------------------------
+    // §140 A customer's follow-up stays with the assistant; searches link to
+    //      the site (2026-11-26, G.v.k: "chambre + salon à Matete", then
+    //      "Limete salongo vers saut de mouton…" got the agents' how-to)
+    // ---------------------------------------------------------------------
+    console.log('\n§140 a follow-up in a recent search goes back to the assistant; search results link to the site');
+    {
+      const ai140 = openaiService;
+      check('search_url carries only the filters the customer gave, in the site\'s names', () => {
+        const u = new URL(ai140.searchResultsUrl({ transaction_type: 'location', quartier: 'Salongo', property_type: 'appartement', bedrooms: 1, price_max: 300 }, 'Limete'));
+        assert.strictEqual(u.origin + u.pathname, 'https://lukkaplace.com/listings');
+        assert.deepStrictEqual(Object.fromEntries(u.searchParams), {
+          transaction_type: 'location', commune: 'Limete', quartier: 'Salongo', property_type: 'appartement',
+          price_max: '300', beds_min: '1', utm_source: 'whatsapp_assistant',
+        });
+        const v = new URL(ai140.searchResultsUrl({ property_type: 'studio', quartier: 'Salongo', price_max: 0 }, null));
+        assert.deepStrictEqual(Object.fromEntries(v.searchParams), { utm_source: 'whatsapp_assistant' },
+          'no site category for studio, no quartier without its commune, no zero price');
+      });
+      check('the assistant may send the links the search returns, and ends a search with search_url', () => {
+        assert.match(ai140.BUYER_SYSTEM_PROMPT || '', /search_url/);
+      });
+
+      const CUST140 = '243970014000';
+      const conv140 = dbService.createConversation(CUST140);
+      const post140 = (id, body) => post('/webhook', {
+        object: 'whatsapp_business_account',
+        entry: [{ id: '1', changes: [{ field: 'messages', value: {
+          metadata: { phone_number_id: '987654321' },
+          contacts: [{ wa_id: CUST140, profile: { name: 'G.v.k' } }],
+          messages: [{ from: CUST140, id, timestamp: '1', type: 'text', text: { body } }],
+        } }] }],
+      });
+      httpCalls.length = 0;
+      completionQueue.push(question139({ intent: 'other' }));
+      completionQueue.push({
+        model: 'gpt-4o-2024-08-06', usage: { total_tokens: 10 },
+        choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Je regarde à Limete, Salongo.' } }],
+      });
+      await post140('wamid.F140.1', 'Limete salongo vers saud de mouton debonhomme ou poids lourd');
+      await settle(600);
+      check('a follow-up from someone the assistant spoke with recently goes back to the assistant, not the how-to', () => {
+        const sent = httpCalls.filter((c) => c.data?.to === CUST140).map((c) => c.data.text?.body || '');
+        assert.ok(!sent.includes(quick139.FALLBACK_REPLY), 'never the agents\' how-to');
+        assert.ok(!sent.some((b) => b.includes('wa.me/243846962654')), 'not handed to the service client either');
+        assert.ok(sent.some((b) => /Limete, Salongo/.test(b)), `the assistant answered: ${JSON.stringify(sent)}`);
+      });
+      completionQueue.length = 0;
+      void conv140;
+    }
+
+    // §139 continued: a correction asked as a question with the draft open.
     httpCalls.length = 0;
     nextCompletion = question139({ price: 1200 });
     await post139('wamid.Q139.4', 'on peut mettre 1200$ ?');

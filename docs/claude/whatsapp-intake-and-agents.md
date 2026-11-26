@@ -163,6 +163,25 @@ characters): one tap opens that chat, one tap sends. A second question within
   question whose sender never taps the link is still seen. Fire-and-forget,
   never a demo number. §139.
 
+**A customer's follow-up stays with the assistant; searches link to the
+site** (2026-11-26, §140). G.v.k wrote "A la recherche de chambre + salon +
+SDB à matete" (a search → the buyer assistant: nothing in Matete), then 25 s
+later "Limete salongo vers saut de mouton debonhomme ou poids lourd": read
+alone it was no search, so it got the agents' how-to, and Henoc sent a
+filtered /listings link by hand. Now:
+- A non-listing message from a sender (not an agent) whose assistant
+  conversation is open, AI-answered and moved in the last 2 h
+  (`recentBuyerConversation`, routes/webhook.js) goes back to the assistant,
+  which has the conversation — before the service-client and how-to rules.
+- `search_properties` returns `search_url`, the site's results page for the
+  same filters (`searchResultsUrl`: transaction_type, commune, quartier with
+  its commune, property_type only appartement/maison — the site's category
+  names —, price_min/max, beds_min, ville outside Kinshasa,
+  utm_source=whatsapp_assistant), and each property's `url`
+  (/listings/<id>). The assistant ends every search reply with « Voir toutes
+  les annonces correspondantes : <search_url> », and may send only links a
+  tool returned (rules 9–10 of BUYER_SYSTEM_PROMPT).
+
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de
 modération !*", then "1. Appartement à Kintambo — 500 $ / mois",

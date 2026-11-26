@@ -96,7 +96,13 @@ const HELP_REPLY =
   + 'Au moins une *photo* est obligatoire pour publier. 📸';
 
 const SIGNUP_URL = 'https://lukkaplace.com/compte/agent/inscription';
+// The service client, as a tap: a wa.me link opens that chat at once instead
+// of a number to type (owner, 2026-11-26; services/supportHandoff.js). Built
+// from the default number — these replies are fixed strings.
+const { DEFAULT_SUPPORT_NUMBER } = require('./supportHandoff');
+
 const SUPPORT_NUMBER = '+243 846 962 654';
+const SUPPORT_TAP_LINK = `https://wa.me/${DEFAULT_SUPPORT_NUMBER}?text=${encodeURIComponent("Bonjour Lukka Place, j'ai une question.")}`;
 
 const SIGNUP_REPLY =
   'Bienvenue sur *Lukka Place* 👋 Agents et commissionnaires : *2 mois gratuits*.\n\n'
@@ -104,14 +110,14 @@ const SIGNUP_REPLY =
   + '1️⃣ Ici sur WhatsApp : envoyez votre première annonce (photos + type de bien, commune, prix, chambres). '
   + 'Nous vous demandons ensuite votre nom et celui de votre agence, et votre compte est créé.\n'
   + `2️⃣ Sur le site : ${SIGNUP_URL}\n\n`
-  + `Une question ? Notre équipe : ${SUPPORT_NUMBER}`;
+  + `Une question ? Notre service client, en un clic : ${SUPPORT_TAP_LINK}`;
 
 /** What a message that is not a listing gets instead of the model's own prose (routes/webhook.js). */
 const FALLBACK_REPLY =
   'Pour publier un bien, envoyez-le ici en un seul message : *photos* + type de bien, commune, prix et chambres. '
   + 'Je vous renvoie une fiche à valider avec *OK*.\n\n'
   + `Pour créer votre compte : ${SIGNUP_URL}\n`
-  + `Pour toute autre question, notre équipe : ${SUPPORT_NUMBER}`;
+  + `Pour toute autre question, notre service client, en un clic : ${SUPPORT_TAP_LINK}`;
 
 /** Strip accents so "salut" and "sàlut" match alike — same helper shape as
  *  routes/webhook.js's normaliseForMatch. */
@@ -176,6 +182,7 @@ module.exports = {
   FALLBACK_REPLY,
   SIGNUP_URL,
   SUPPORT_NUMBER,
+  SUPPORT_TAP_LINK,
   MAX_SIGNUP_QUESTION_LENGTH,
   MAX_QUICK_REPLY_LENGTH,
 };

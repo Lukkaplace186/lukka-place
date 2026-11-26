@@ -41,6 +41,7 @@ const listingMedia = require('../services/listingMedia');
 const { inferListingLocation, communeNamedIn, placeKey } = require('../services/locations');
 const { handleBuyerMessage } = require('../services/buyerConversation');
 const { matchQuickReply, FALLBACK_REPLY } = require('../services/quickReplies');
+const supportHandoff = require('../services/supportHandoff');
 
 /** Senders who got FALLBACK_REPLY, and when — one process, so memory is enough. */
 const fallbackSentAt = new Map();
@@ -2096,18 +2097,33 @@ async function processGroup(messages) {
           fallbackText: modelReply,
         };
       }
+    } else if (pending && supportHandoff.isSupportQuestion(extracted, {
+      hasText, hasMedia: Boolean(photoPaths.length || videoPaths.length),
+    }) && supportHandoff.draftChanges(extracted, pending).length === 0) {
+      // A question or a complaint while a draft waits (2026-11-26): it is not
+      // a correction — the draft is left as it was, and the question goes to
+      // the service client in one tap (services/supportHandoff.js). Only when
+      // the reading changes no fact of the draft: a correction asked as a
+      // question ("on peut mettre 1200$ ?") still goes to the branch below.
+      reply = supportHandoff.supportReply({ question: text, pending: true, repeat: supportHandoff.wasRecentlyHandedOff(from) });
+      supportHandoff.markHandedOff(from);
+      console.log(`[intake] ${label} — question from ${from} with draft #${pending.id} open: handed to the service client, draft unchanged`);
     } else if (pending) {
       // Doesn't stand alone as a listing, but a prior one is still pending —
       // treat it as a correction/refinement of that listing rather than noise.
+      // A reading that changes a fact shows the card even when the model did
+      // not call it a correction (a correction asked as a question,
+      // 2026-11-26): no change lands on a draft without the agent seeing it.
+      const changedFacts = supportHandoff.draftChanges(extracted, pending);
       applyListingCorrection(pending.id, extracted, text, wamids, photoPaths, videoPaths);
-      console.log(`[db] listing #${pending.id} updated (correction from ${from})`);
+      console.log(`[db] listing #${pending.id} updated (correction from ${from}${changedFacts.length ? `; changed ${changedFacts.join(', ')}` : '; no fact changed'}, intent ${extracted.intent})`);
       // A bare "non" changes nothing and the model asks which line is wrong —
       // that reply stands. A real correction gets the card from the row.
       const updated = getListing(pending.id);
       // Photos sent after the card ("Ajouter des photos"): always the card
       // again, now with Publier — and "ajoutées", not "c'est corrigé".
       const photosOnly = !hasText && Boolean(photoPaths.length || videoPaths.length);
-      if ((extracted.is_correction || photosOnly) && !listingCard.isGroupedListing(updated)) {
+      if ((extracted.is_correction || photosOnly || changedFacts.length) && !listingCard.isGroupedListing(updated)) {
         intakeMessage = listingCard.composeIntakeMessage(updated, {
           intro: photosOnly ? listingCard.MEDIA_ADDED_INTRO : listingCard.introFrom(modelReply, null),
         });
@@ -2126,18 +2142,28 @@ async function processGroup(messages) {
         await handleBuyerMessage({ from, text, primaryWamid, intent: extracted.intent || 'question' });
         return;
       }
-      // Not a listing and nothing pending: the model's own prose used to go
-      // out here ("veuillez visiter notre site" with no link, launch
-      // 2026-10-20). Send the fixed how-to instead, and only once per
-      // FALLBACK_QUIET_MS — a sender who keeps chatting is not answered with
-      // the same paragraph every time.
-      const last = fallbackSentAt.get(from);
-      if (last && Date.now() - last < FALLBACK_QUIET_MS) {
-        console.log(`[intake] ${label} — not a listing, how-to already sent to ${from} recently; no reply`);
-        return;
+      // A question (not chit-chat) goes to the service client in one tap,
+      // its words pre-typed (2026-11-26, services/supportHandoff.js).
+      if (supportHandoff.isSupportQuestion(extracted, {
+        hasText, hasMedia: Boolean(photoPaths.length || videoPaths.length), knownAgent: role?.role === 'agent',
+      })) {
+        reply = supportHandoff.supportReply({ question: text, repeat: supportHandoff.wasRecentlyHandedOff(from) });
+        supportHandoff.markHandedOff(from);
+        console.log(`[intake] ${label} — question from ${from}: handed to the service client`);
+      } else {
+        // Not a listing and nothing pending: the model's own prose used to go
+        // out here ("veuillez visiter notre site" with no link, launch
+        // 2026-10-20). Send the fixed how-to instead, and only once per
+        // FALLBACK_QUIET_MS — a sender who keeps chatting is not answered with
+        // the same paragraph every time.
+        const last = fallbackSentAt.get(from);
+        if (last && Date.now() - last < FALLBACK_QUIET_MS) {
+          console.log(`[intake] ${label} — not a listing, how-to already sent to ${from} recently; no reply`);
+          return;
+        }
+        fallbackSentAt.set(from, Date.now());
+        reply = FALLBACK_REPLY;
       }
-      fallbackSentAt.set(from, Date.now());
-      reply = FALLBACK_REPLY;
     }
 
     if (intakeMessage) {

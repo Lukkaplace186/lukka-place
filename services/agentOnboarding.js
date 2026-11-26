@@ -289,7 +289,7 @@ function unverifiedAccountNote(agent) {
     '⚠️ Votre compte agent Lukka Place sur ce numéro n’est pas encore vérifié, donc ce bien n’est pas encore lié à votre compte.',
     agent.password_hash
       ? `Pour le vérifier : connectez-vous sur ${SITE_URL}/compte/agent/connexion, puis envoyez-nous depuis ce WhatsApp le code affiché.`
-      : `Pour le vérifier, contactez-nous au +243 846 962 654.`,
+      : `Pour le vérifier, écrivez à notre service client (+243 846 962 654), en un clic : ${require('./supportHandoff').supportLink('Je veux vérifier mon compte agent.')}`,
     'Une fois vérifié, tous les biens envoyés depuis ce numéro rejoignent votre compte.',
   ];
   return lines.join('\n');

@@ -118,6 +118,46 @@ model judges not a listing, with nothing pending, gets the fixed
 `FALLBACK_REPLY` instead of the model's prose, at most once per sender per
 30 min (in memory). Listing, draft, correction and "OK" flows are unchanged. §55.
 
+**Questions go to the service client in one tap** (owner, 2026-11-26,
+`services/supportHandoff.js`). When the model reads intent `question` (not
+`other`), with no listing, no correction, no "OK" and no photos, the reply is
+a wa.me link to the service-client number (+243 846 962 654,
+`SUPPORT_WHATSAPP_NUMBER` overrides, read at call time) with the sender's own
+words pre-typed ("Bonjour Lukka Place, j'ai une question : …", cut near 500
+characters): one tap opens that chat, one tap sends. A second question within
+30 min gets a short form with its own link.
+- **From a known agent, `other` goes too** (`senderRole` = agent): gpt-4o reads
+  agents' problems written as statements ("J'ai déjà un compte", "Le lien ne
+  s'ouvre pas", "Il ne décroche toujours pas") as `other`, and the publishing
+  how-to is no answer to them. A newcomer's `other` (chit-chat, another
+  business's automatic greeting) keeps the how-to. A known customer still goes
+  to the buyer assistant first.
+- **With a draft open, only a question that changes nothing** goes to the
+  service client (`draftChanges`: the reading's facts — type, place, price,
+  costs, rooms, reference… — against the draft's; empty fields, case, accents
+  and the default city "Kinshasa" are not changes; wording fields are not
+  facts). The draft is left as it was and the reply says "répondez OK pour la
+  publier". A correction asked as a question ("on peut mettre 1200$ ?") changes
+  a fact and is applied as before — and **any reading that changes a fact now
+  shows the card**, flag or not (it used to be applied silently when the model
+  did not set `is_correction`). The log line names the changed fields.
+- **Measured 2026-11-26** on 72 messages (51 real, from `whatsapp_message_log`,
+  plus written corrections) through the routing rules: gpt-4o applied 14/14
+  corrections asked as questions and 5/5 as statements with the card; 21/22
+  real agent questions and problems went to the service client ("Y'a quoi??"
+  reads as a greeting); real questions with a draft open went there with the
+  draft kept. gpt-5.1@none (the trial) read "est-ce qu'on peut mettre 2 salles
+  de bain ?" as a question with no fact (correction lost) and "c'est quand que
+  ce sera publié ?" as a confirmation (published) — check both before any
+  switch to it.
+- `FALLBACK_REPLY`, `SIGNUP_REPLY` and the unverified-account note carry the
+  tap link instead of a number to type; web's expired activation link page
+  (`/compte/agent/activer`) opens the service client, not the listings number
+  (its pre-typed "mon lien d'activation a expiré" got the how-to or nothing).
+- The service-client number is answered by people; replies to it never reach
+  this engine, and nothing is copied to the desk — a question whose sender
+  never taps the link is not seen by anyone. §139.
+
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de
 modération !*", then "1. Appartement à Kintambo — 500 $ / mois",

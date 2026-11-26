@@ -3745,10 +3745,13 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(dbService.countListings(), rowsBeforeEdit);
     assert.strictEqual(dbService.getListing(e2eDraft.id).price, 1100);
   });
+  // Since 2026-11-26 a reading that changes a fact shows the card (buttons)
+  // even without the correction flag; read the text from either shape.
+  const replyBodyLoop = (d) => d.text?.body || d.interactive?.body?.text || JSON.stringify(d);
   check('the agent gets the re-rendered summary, NOT the "send me a listing" rejection', () => {
     assert.strictEqual(httpCalls.length, 1);
-    const body = httpCalls[0].data.text.body;
-    assert.ok(body.includes('1100'), 'the reply must show the corrected value back');
+    const body = replyBodyLoop(httpCalls[0].data);
+    assert.match(body, /1[\s  .,]?100/, 'the reply must show the corrected value back (the card writes "1 100 $")');
     assert.ok(
       !/envoyez l'annonce avec le type de bien/i.test(body),
       'this is the regression: a working correction answered as if the message were junk',
@@ -3773,7 +3776,7 @@ console.log('\n2. services/openai.js');
   });
   check('the agent gets the updated card back, not a publication notice', () => {
     assert.strictEqual(httpCalls.length, 1);
-    assert.doesNotMatch(httpCalls[0].data.text.body, /^✅ \*Annonce bien reçue et en cours de modération !\*\n• /);
+    assert.doesNotMatch(replyBodyLoop(httpCalls[0].data), /^✅ \*Annonce bien reçue et en cours de modération !\*\n• /);
   });
 
   // Turn 4 — conversational approval. The model fallback publishes.
@@ -11961,20 +11964,175 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(openaiCalls.length, aiBefore55);
     });
 
+    // Chit-chat (intent "other") keeps the how-to; a real question goes to
+    // the service client since 2026-11-26 (§139 below).
+    const chat55 = () => {
+      const c = notListing55();
+      const body = JSON.parse(c.choices[0].message.content);
+      body.extracted_data.intent = 'other';
+      c.choices[0].message.content = JSON.stringify(body);
+      return c;
+    };
+
     httpCalls.length = 0;
-    nextCompletion = notListing55();
-    await post55('wamid.Q55.1', 'Vous êtes où exactement ?');
+    nextCompletion = chat55();
+    await post55('wamid.Q55.1', 'Je passe juste dire bonne journée à toute l’équipe');
     await settle(400);
     check("a message that is not a listing gets the fixed how-to, never the model's prose", () => {
       assert.deepStrictEqual(replies55(), [quick55.FALLBACK_REPLY]);
     });
 
     httpCalls.length = 0;
-    nextCompletion = notListing55();
-    await post55('wamid.Q55.2', 'Et vous avez un bureau ?');
+    nextCompletion = chat55();
+    await post55('wamid.Q55.2', 'Bonne soirée aussi');
     await settle(400);
     check('the how-to is not sent twice within half an hour', () => {
       assert.strictEqual(replies55().length, 0);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // §139 Questions go to the service client in one tap (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // Placed beside §55 because it drives the same webhook harness. A question
+  // sent to the intake number used to get "notre équipe : +243 846 962 654"
+  // to type by hand, or — with a draft open — was applied as a correction.
+  console.log('\n§139 a question goes to the service client as a wa.me link with its words pre-typed; a draft is left alone');
+  {
+    const sh139 = require('../services/supportHandoff');
+    const quick139 = require('../services/quickReplies');
+    sh139._resetForTests();
+    const AGENT139 = '243970013900';
+    const post139 = (id, body) => post('/webhook', {
+      object: 'whatsapp_business_account',
+      entry: [{ id: '1', changes: [{ field: 'messages', value: {
+        metadata: { phone_number_id: '987654321' },
+        contacts: [{ wa_id: AGENT139, profile: { name: 'Agent 139' } }],
+        messages: [{ from: AGENT139, id, timestamp: '1', type: 'text', text: { body } }],
+      } }] }],
+    });
+    const replies139 = () => httpCalls.filter((c) => c.data?.to === AGENT139).map((c) => c.data.text?.body || '');
+    // A question read: no listing facts unless the case gives some (a real
+    // read either leaves them empty or echoes the draft's own values).
+    const question139 = (extra = {}) => {
+      const extracted = {
+        ...JSON.parse(cannedCompletion().choices[0].message.content).extracted_data,
+        ...Object.fromEntries(sh139.DRAFT_FACT_FIELDS.map((f) => [f, null])),
+        is_listing: false, intent: 'question', is_correction: false, is_confirmed: false, ...extra,
+      };
+      return {
+        model: 'gpt-4o-2024-08-06',
+        usage: { total_tokens: 10 },
+        choices: [{ finish_reason: 'stop', message: { refusal: null, content: JSON.stringify({ extracted_data: extracted, whatsapp_reply: 'Je transmets.' }) } }],
+      };
+    };
+    const linkText139 = (body) => {
+      const m = /https:\/\/wa\.me\/(\d+)\?text=([^\s]+)/.exec(body);
+      return m ? { number: m[1], text: decodeURIComponent(m[2]) } : null;
+    };
+
+    check('the link opens the service-client number with the question typed in', () => {
+      const l = linkText139(sh139.supportLink('Mes liens ne marchent pas'));
+      assert.strictEqual(l.number, '243846962654');
+      assert.strictEqual(l.text, "Bonjour Lukka Place, j'ai une question :\nMes liens ne marchent pas");
+      const long = sh139.supportLink(`${'mot '.repeat(300)}fin`);
+      assert.ok(decodeURIComponent(long.split('text=')[1]).length < 560, 'a long message is cut near 500 characters');
+      assert.match(decodeURIComponent(long.split('text=')[1]), /…$/);
+    });
+    check('SUPPORT_WHATSAPP_NUMBER is read at call time; a bad value keeps the default', () => {
+      const saved = process.env.SUPPORT_WHATSAPP_NUMBER;
+      try {
+        process.env.SUPPORT_WHATSAPP_NUMBER = '+243 811 222 333';
+        assert.strictEqual(sh139.supportNumber(), '243811222333');
+        process.env.SUPPORT_WHATSAPP_NUMBER = 'abc';
+        assert.strictEqual(sh139.supportNumber(), '243846962654');
+      } finally {
+        if (saved === undefined) delete process.env.SUPPORT_WHATSAPP_NUMBER; else process.env.SUPPORT_WHATSAPP_NUMBER = saved;
+      }
+    });
+    check('only intent "question" with no listing, correction, OK or photos counts', () => {
+      const q = { intent: 'question', is_listing: false, is_correction: false, is_confirmed: false };
+      assert.strictEqual(sh139.isSupportQuestion(q), true);
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'other' }), false, 'chit-chat keeps the how-to');
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'listing', is_correction: true }), false, 'a correction');
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, is_confirmed: true }), false);
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, is_listing: true }), false);
+      assert.strictEqual(sh139.isSupportQuestion(q, { hasMedia: true }), false, 'photos belong to a listing');
+      assert.strictEqual(sh139.isSupportQuestion(q, { hasText: false }), false);
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'other' }, { knownAgent: true }), true,
+        "an agent's problem written as a statement goes too");
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'greeting' }, { knownAgent: true }), false);
+    });
+    check('draftChanges: a correction asked as a question changes a fact; an echo of the draft changes nothing', () => {
+      const draft = { property_type: 'appartement', commune: 'Kintambo', quartier: 'Jamaïque', price: 600, bedrooms: 2, furnished: 0 };
+      assert.deepStrictEqual(sh139.draftChanges({ bedrooms: 3 }, draft), ['bedrooms']);
+      assert.deepStrictEqual(sh139.draftChanges({ price: '1200' }, draft), ['price']);
+      assert.deepStrictEqual(sh139.draftChanges({ furnished: true }, draft), ['furnished']);
+      assert.deepStrictEqual(sh139.draftChanges({ commune: 'kintambo', quartier: 'Jamaique', price: 600, bedrooms: null }, draft), [],
+        'case, accents and empty fields are not changes');
+      assert.deepStrictEqual(sh139.draftChanges({ summary_fr: 'Autre texte', features: ['x'] }, draft), [], 'wording is not a fact');
+    });
+    check('the fixed how-to and signup replies carry a tap link, not a number to type', () => {
+      for (const reply of [quick139.FALLBACK_REPLY, quick139.SIGNUP_REPLY]) {
+        assert.ok(linkText139(reply), reply);
+        assert.strictEqual(linkText139(reply).number, '243846962654');
+      }
+    });
+
+    httpCalls.length = 0;
+    nextCompletion = question139();
+    await post139('wamid.Q139.1', 'Vous êtes où exactement ?');
+    await settle(400);
+    check('a question with nothing pending gets the service-client link with its words', () => {
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(r[0], /service client/);
+      assert.match(linkText139(r[0]).text, /Vous êtes où exactement \?/);
+      assert.doesNotMatch(r[0], /Je transmets/, "never the model's prose");
+    });
+
+    httpCalls.length = 0;
+    nextCompletion = question139();
+    await post139('wamid.Q139.2', 'Et vous avez un bureau ?');
+    await settle(400);
+    check('a second question within half an hour gets the short form, with its own words', () => {
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(r[0], /^Pour cette question aussi/);
+      assert.match(linkText139(r[0]).text, /Et vous avez un bureau \?/);
+    });
+
+    sh139._resetForTests();
+    const draft139 = dbService.insertListing(
+      { intent: 'listing', transaction_type: 'location', property_type: 'appartement', commune: 'Kintambo', price: 600, currency: 'USD', missing_fields: [], confidence: 0.8 },
+      AGENT139,
+      { wamid: 'wamid.DRAFT139' },
+    );
+    httpCalls.length = 0;
+    // As gpt-4o read the real complaint: the draft's own values echoed back.
+    nextCompletion = question139({ property_type: 'appartement', price: 600, commune: 'Kintambo', currency: 'USD' });
+    await post139('wamid.Q139.3', 'Essayez de voir les liens que vous m’envoyez pour répondre aux clients, ils ne marchent pas');
+    await settle(400);
+    check('with a draft open, a complaint is not applied as a correction and goes to the service client', () => {
+      const row = dbService.getListing(draft139.id);
+      assert.strictEqual(Number(row.price), 600, 'the draft keeps its price');
+      assert.strictEqual(row.commune, 'Kintambo');
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(linkText139(r[0]).text, /liens que vous m’envoyez/);
+      assert.match(r[0], /annonce en attente n’a pas changé/);
+    });
+
+    httpCalls.length = 0;
+    nextCompletion = question139({ price: 1200 });
+    await post139('wamid.Q139.4', 'on peut mettre 1200$ ?');
+    await settle(400);
+    check('with a draft open, a correction asked as a question is applied and the card is shown, never a link', () => {
+      assert.strictEqual(Number(dbService.getListing(draft139.id).price), 1200);
+      const sent = httpCalls.filter((c) => c.data?.to === AGENT139);
+      assert.ok(sent.length >= 1, 'a reply went out');
+      assert.ok(sent.every((c) => !JSON.stringify(c.data).includes('wa.me/243846962654')), 'no service-client link');
+      assert.ok(sent.some((c) => /1[\s ,.]?200/.test(JSON.stringify(c.data))), 'the updated card shows the new price');
     });
   }
 

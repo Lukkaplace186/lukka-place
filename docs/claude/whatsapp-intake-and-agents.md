@@ -181,6 +181,12 @@ filtered /listings link by hand. Now:
   (/listings/<id>). The assistant ends every search reply with « Voir toutes
   les annonces correspondantes : <search_url> », and may send only links a
   tool returned (rules 9–10 of BUYER_SYSTEM_PROMPT).
+- **Widening goes one step at a time** (`propertyMatching.matchProperties`):
+  nothing in the quartier → the rest of the same commune (`widenedTo`
+  'commune'), only then the city ('city'). Replayed on production the same
+  evening: "Limete, Salongo, 1 chambre" had jumped to Lingwala / Kintambo
+  while Limete had 68 one-bedroom rentals under 400 $. The tool returns
+  `widened_to` and the assistant says which (rule 4).
 
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de

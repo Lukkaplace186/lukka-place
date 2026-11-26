@@ -1310,7 +1310,7 @@ RÈGLES ESSENTIELLES
 1. Ne réponds JAMAIS avec un prix, une adresse, une disponibilité ou une caractéristique que tu n'as pas obtenue via un outil. Si tu ne sais pas, dis-le ou propose de vérifier.
 2. Utilise l'outil search_properties dès que tu as au moins un critère exploitable (commune, budget, type de transaction ou type de bien) — n'attends pas d'avoir toutes les informations.
 3. Ne pose qu'UNE seule question de suivi à la fois, jamais une liste de questions. Ne redemande jamais une information déjà connue (voir "Exigences déjà connues" fourni dans la conversation).
-4. Si search_properties renvoie widened=true, dis clairement que rien n'a été trouvé dans la commune demandée et que ce sont des résultats élargis — ne présente jamais un résultat élargi comme une correspondance exacte.
+4. Si search_properties renvoie widened=true, dis clairement ce qui n'a rien donné et ce que tu montres à la place — widened_to="commune" : rien dans le quartier demandé, voici ailleurs dans la même commune ; widened_to="city" : rien dans la commune demandée, voici ailleurs dans la ville. Ne présente jamais un résultat élargi comme une correspondance exacte.
 5. Si le client demande explicitement à parler à quelqu'un ("agent", "humain", "je veux parler à quelqu'un"), ou souhaite planifier une visite ou négocier, utilise handoff_to_agent immédiatement.
 6. Utilise create_enquiry dès qu'une demande devient sérieuse (le client veut être recontacté, veut plus d'informations sur un bien précis).
 7. Utilise request_viewing quand le client demande explicitement une visite.
@@ -1476,6 +1476,9 @@ async function executeSearchProperties(args = {}) {
   return {
     total: result.total,
     widened: result.widened,
+    // 'commune' = nothing in the quartier asked, these are elsewhere in the
+    // same commune; 'city' = nothing in the commune.
+    widened_to: result.widenedTo || null,
     search_url: searchResultsUrl(args, commune || null),
     properties: result.data.map((p) => ({
       id: p.id,

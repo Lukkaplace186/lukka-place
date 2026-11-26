@@ -4388,7 +4388,7 @@ console.log('\n2. services/openai.js');
 
   await checkAsync('matchProperties never throws when the database is unconfigured', async () => {
     const result = await propertyMatching.matchProperties({ commune: 'Gombe', bedsMin: 2 });
-    assert.deepStrictEqual(result, { data: [], total: 0, widened: false, error: true });
+    assert.deepStrictEqual(result, { data: [], total: 0, widened: false, widenedTo: null, error: true });
   });
 
   // -------------------------------------------------------------------------
@@ -12427,6 +12427,37 @@ console.log('\n2. services/openai.js');
         assert.strictEqual(calls[1].commune, undefined);
         await matching55.matchProperties({ commune: 'Limete' });
         assert.strictEqual(calls[3].city, 'Kinshasa');
+      } finally {
+        repo55.searchProperties = saved;
+      }
+    });
+
+    // §140 (2026-11-26): one step at a time — the quartier first.
+    await checkAsync('§140 nothing in the quartier widens to the rest of the commune before the city', async () => {
+      const saved = repo55.searchProperties;
+      const calls = [];
+      repo55.searchProperties = async (criteria) => {
+        calls.push(criteria);
+        if (criteria.quartier) return { total: 0, data: [], error: false };
+        return criteria.commune === 'Limete'
+          ? { total: 68, data: [{ id: 1522, price: 180 }], error: false }
+          : { total: 600, data: [{ id: 9, price: 2000 }], error: false };
+      };
+      try {
+        const r = await matching55.matchProperties({ commune: 'Limete', quartier: 'Salongo', bedsMin: 1 });
+        assert.deepStrictEqual([r.widened, r.widenedTo, r.total, r.data[0].id], [true, 'commune', 68, 1522]);
+        assert.deepStrictEqual([calls[1].commune, calls[1].quartier], ['Limete', undefined]);
+        assert.strictEqual(calls.length, 2, 'the city is not searched when the commune has matches');
+        calls.length = 0;
+        repo55.searchProperties = async (criteria) => {
+          calls.push(criteria);
+          return criteria.commune ? { total: 0, data: [], error: false } : { total: 600, data: [{ id: 9, price: 2000 }], error: false };
+        };
+        const c = await matching55.matchProperties({ commune: 'Limete', quartier: 'Salongo' });
+        assert.deepStrictEqual([c.widened, c.widenedTo], [true, 'city']);
+        assert.strictEqual(calls.length, 3, 'quartier, then commune, then city');
+        const exact = await matching55.matchProperties({ city: 'Kinshasa' });
+        assert.deepStrictEqual([exact.widened, exact.widenedTo], [false, null]);
       } finally {
         repo55.searchProperties = saved;
       }

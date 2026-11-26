@@ -12079,6 +12079,19 @@ console.log('\n2. services/openai.js');
       }
     });
 
+    check('the desk copy says who asked, what, and the draft it left alone', () => {
+      const t = sh139.deskCopyText({ from: '243970013900', question: 'Le lien   ne s’ouvre pas', agent: { id: 42, first_name: 'Joël', agency_name: 'JLB' }, pendingId: 7 });
+      assert.match(t, /^❓ Question transmise au service client\n/);
+      assert.match(t, /De : Joël · JLB \(agent #42\), \+243970013900/);
+      assert.match(t, /Message : « Le lien ne s’ouvre pas »/);
+      assert.match(t, /brouillon #7 \(inchangé\)/);
+      assert.match(t, /admin\/agents\/42/);
+      assert.match(sh139.deskCopyText({ from: '243900000001', question: 'x', profileName: 'Marie' }), /De : Marie, \+243900000001/);
+      assert.doesNotMatch(sh139.deskCopyText({ from: '243900000001', question: 'x' }), /admin\/agents/);
+    });
+
+    const savedDesk139 = process.env.OPS_WHATSAPP_NUMBER;
+    process.env.OPS_WHATSAPP_NUMBER = '243811000139';
     httpCalls.length = 0;
     nextCompletion = question139();
     await post139('wamid.Q139.1', 'Vous êtes où exactement ?');
@@ -12090,6 +12103,18 @@ console.log('\n2. services/openai.js');
       assert.match(linkText139(r[0]).text, /Vous êtes où exactement \?/);
       assert.doesNotMatch(r[0], /Je transmets/, "never the model's prose");
     });
+    check('the desk gets a copy of the question, with the number to reach the sender', () => {
+      const desk = httpCalls.filter((c) => c.data?.to === '243811000139').map((c) => JSON.stringify(c.data));
+      assert.strictEqual(desk.length, 1);
+      assert.match(desk[0], /Question transmise au service client/);
+      assert.match(desk[0], /Vous êtes où exactement/);
+      assert.match(desk[0], /\+243970013900/);
+    });
+    await sh139.copyToDesk({ from: '243000000139', question: 'demo' });
+    check('a demo number is never copied to the desk', () => {
+      assert.strictEqual(httpCalls.filter((c) => c.data?.to === '243811000139').length, 1);
+    });
+    if (savedDesk139 === undefined) delete process.env.OPS_WHATSAPP_NUMBER; else process.env.OPS_WHATSAPP_NUMBER = savedDesk139;
 
     httpCalls.length = 0;
     nextCompletion = question139();

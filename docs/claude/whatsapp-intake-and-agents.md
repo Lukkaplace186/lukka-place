@@ -155,8 +155,13 @@ characters): one tap opens that chat, one tap sends. A second question within
   (`/compte/agent/activer`) opens the service client, not the listings number
   (its pre-typed "mon lien d'activation a expiré" got the how-to or nothing).
 - The service-client number is answered by people; replies to it never reach
-  this engine, and nothing is copied to the desk — a question whose sender
-  never taps the link is not seen by anyone. §139.
+  this engine. **Every handed-over question is copied to the desk** (owner,
+  same day; `copyToDesk`, `OPS_WHATSAPP_NUMBER`, through `deskAlert` so the
+  `alerte_bureau` template carries it): who asked (agent name, agency and #id
+  when the number is an agent's, else their WhatsApp name), their number, the
+  message, the draft left unchanged, the agent's console profile — so a
+  question whose sender never taps the link is still seen. Fire-and-forget,
+  never a demo number. §139.
 
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de

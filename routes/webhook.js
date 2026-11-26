@@ -2108,6 +2108,8 @@ async function processGroup(messages) {
       reply = supportHandoff.supportReply({ question: text, pending: true, repeat: supportHandoff.wasRecentlyHandedOff(from) });
       supportHandoff.markHandedOff(from);
       console.log(`[intake] ${label} — question from ${from} with draft #${pending.id} open: handed to the service client, draft unchanged`);
+      // The desk sees it too, tapped or not (fire-and-forget, never throws).
+      supportHandoff.copyToDesk({ from, question: text, profileName, pendingId: pending.id });
     } else if (pending) {
       // Doesn't stand alone as a listing, but a prior one is still pending —
       // treat it as a correction/refinement of that listing rather than noise.
@@ -2150,6 +2152,7 @@ async function processGroup(messages) {
         reply = supportHandoff.supportReply({ question: text, repeat: supportHandoff.wasRecentlyHandedOff(from) });
         supportHandoff.markHandedOff(from);
         console.log(`[intake] ${label} — question from ${from}: handed to the service client`);
+        supportHandoff.copyToDesk({ from, question: text, profileName });
       } else {
         // Not a listing and nothing pending: the model's own prose used to go
         // out here ("veuillez visiter notre site" with no link, launch

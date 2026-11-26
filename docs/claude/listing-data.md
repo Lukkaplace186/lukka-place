@@ -573,3 +573,18 @@ decided in code after the model (`services/openai.js`, called in
   the Sonnet trial; those rows were removed). `scripts/intake-shadow-report.js
   --model gpt-4.1`; `scripts/eval-intake-models.js` now sends each case's
   photos (`photos` in `--cases`, run on the VPS). §130.
+- **gpt-5-mini** ($0.25 / $0.025 / $2): cheaper but read worse than gpt-4o on
+  the same 62 messages; not adopted.
+- **gpt-5.1 without thinking** (`gpt-5.1@none`, $1.25 / $0.125 cached / $10
+  per M; 2026-11-26): 0.76 ¢ a message against gpt-4o's 2.22 ¢, ~5 s against
+  ~3.4 s, on 45 real listings with photos + the hard cases. It caught
+  listings gpt-4o dropped in multi-property posts. Its two weak spots were
+  fixed for every model: a plot sold whole or in morcellements is ONE listing
+  (prompt rule + `normaliseMorcellements`), and "toute la parcelle" / "TP" is
+  a Parcelle, never a maison (prompt rule + `normaliseParcelleClassification`).
+  §137. A model name may carry its thinking level after `@`
+  (`completeIntakeOpenAI`): reasoning models (gpt-5*, o*) refuse
+  `temperature`, and their thinking tokens are billed as output.
+- **The gpt-5.1 trial** (owner, 2026-11-26): the gpt-4.1 trial was stopped a
+  few hours early and `INTAKE_SHADOW=gpt-5.1@none` started, 3 days
+  (`INTAKE_SHADOW_UNTIL`). `scripts/intake-shadow-report.js --model gpt-5.1`.

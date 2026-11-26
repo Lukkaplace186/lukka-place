@@ -170,6 +170,9 @@ if (MODELS.some((m) => m.startsWith('claude-'))) {
 const OTHER_OPENAI_PRICES = [
   ['gpt-4.1-mini', [0.40, 0.10, 1.60]],
   ['gpt-4.1', [2, 0.50, 8]],
+  ['gpt-5-mini', [0.25, 0.025, 2]],
+  ['gpt-5-nano', [0.05, 0.005, 0.40]],
+  ['gpt-5.1', [1.25, 0.125, 10]],
 ];
 
 function costOf(model, usage) {
@@ -222,6 +225,24 @@ const HARD_CASES = [
       + '3) Studio Bandal Moulaert 250$/mois garantie 4+1',
   },
   { name: 'status update', text: "Le bien de Kintambo c'est déjà loué" , draft: { ...DRAFT, statut: 'publiée' } },
+  // gpt-4.1 shadow trial 2026-11-23→26 read these three as corrections of the
+  // draft (#311, #331, #342): none of them is one.
+  {
+    name: 'draft + new villa (not a correction)',
+    text: 'VILLA EN VENTE\n\nLocalisation: commune de ngaliema/quartier joli parc MONT FLEURY\n\n'
+      + 'Prix de vente: 4.500.000$ à discuter\n\n8 grandes chambres\n2 salons\n2 cuisines équipées\n2 dépôts\n'
+      + '8 salles de bains\n1 toilette visiteurs\n\nJardin,piscine,guérite,parking,sécurité etc...\n\n'
+      + 'NB: visite uniquement sur rendez-vous svp!',
+    draft: DRAFT,
+  },
+  { name: 'draft + buyer (not a correction)', text: 'Chambre salon cuisine à lingwala j’en cherche j’ai déjà la garantie en main', draft: DRAFT },
+  {
+    name: 'draft + complaint (not a correction)',
+    text: "Essayez de voir un peu à ce qui concerne les liens que vous m'envoyez pour répondre aux clients. "
+      + 'De deux, vous voyez aussi à ce qui concerne mon numéro WhatsApp. Les clients doivent entrer '
+      + 'directement en contact avec moi sur WhatsApp, mais je ne les vois pas.',
+    draft: DRAFT,
+  },
 ];
 
 function corpus() {
@@ -318,13 +339,16 @@ async function run(model, c) {
   const tally = Object.fromEntries(OTHERS.map((m) => [m, {}]));
   const agreeAll = Object.fromEntries(OTHERS.map((m) => [m, 0]));
   const stats = Object.fromEntries(MODELS.map((m) => [m, {
-    calls: 0, failed: 0, in: 0, cached: 0, write: 0, out: 0, usd: 0, ms: 0,
+    calls: 0, failed: 0, in: 0, cached: 0, write: 0, out: 0, reasoning: 0, usd: 0, ms: 0,
   }]));
 
+  // EVAL_OUT=file.json keeps every model's full read, for a field-by-field review.
+  const dump = [];
   for (const c of cases) {
     // eslint-disable-next-line no-await-in-loop
     const results = await Promise.all(MODELS.map((m) => run(m, c).catch((err) => ({ error: err.message }))));
     const byModel = Object.fromEntries(MODELS.map((m, i) => [m, results[i]]));
+    dump.push({ name: c.name, text: c.text, draft: Boolean(c.draft), reads: Object.fromEntries(MODELS.map((m) => [m, byModel[m].error ? { error: byModel[m].error } : { data: byModel[m].extracted_data, reply: byModel[m].whatsapp_reply }])) });
     for (const m of MODELS) {
       const r = byModel[m];
       if (r.error) {
@@ -336,6 +360,7 @@ async function run(model, c) {
         stats[m].cached += u.prompt_tokens_details?.cached_tokens || 0;
         stats[m].write += u.cache_write_tokens || 0;
         stats[m].out += u.completion_tokens || 0;
+        stats[m].reasoning += u.completion_tokens_details?.reasoning_tokens || 0;
         stats[m].usd += costOf(r._meta.model || m, u) || 0;
         stats[m].ms += r.ms;
       }
@@ -377,6 +402,7 @@ async function run(model, c) {
     }
   }
 
+  if (process.env.EVAL_OUT) require('fs').writeFileSync(process.env.EVAL_OUT, JSON.stringify(dump, null, 1)); // eslint-disable-line global-require
   console.log('');
   for (const m of OTHERS) {
     console.log(`[eval] ${m}: identical to ${REF} on every field: ${agreeAll[m]}/${cases.length}`);
@@ -388,7 +414,7 @@ async function run(model, c) {
     const n = st.calls || 1;
     const per = st.calls ? st.usd / st.calls : 0;
     console.log(`  ${m.padEnd(20)} calls=${st.calls} failed=${st.failed} avg in=${Math.round(st.in / n)} `
-      + `(cached ${Math.round(st.cached / n)}, written ${Math.round(st.write / n)}) out=${Math.round(st.out / n)}  `
+      + `(cached ${Math.round(st.cached / n)}, written ${Math.round(st.write / n)}) out=${Math.round(st.out / n)} (thinking ${Math.round(st.reasoning / n)})  `
       + `${(per * 100).toFixed(3)} c/msg  ~ $${(per * 1000 * 30).toFixed(0)}/month at 1,000/day  avg ${Math.round(st.ms / n)} ms`);
   }
 })().catch((err) => {

@@ -20822,6 +20822,66 @@ console.log('\n2. services/openai.js');
     }
   }
 
+  // §137 A plot sold whole or in lots is one listing; "toute la parcelle" is a Parcelle (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // The gpt-5.1 comparison made one Limete plot three listings (whole price
+  // and two morcellement prices) and typed "Toute la parcelle à louer" maison.
+  console.log('\n§137 morcellements fold into the whole plot; "toute la parcelle" is a Parcelle');
+  {
+    const ai137 = openaiService;
+    const lot = (commune, quartier, price, extra = {}) => ({
+      transaction_type: 'vente', property_type: 'parcelle', commune, quartier, price, price_period: 'total', quantity: 1, summary_fr: 'x', ...extra,
+    });
+    const text137 = 'Vente parcelle Limete industriel 11.50m/13m Prix : 70.000 Meme morcellement. 6m/13 Prix : 38.000 5.50m/13m prix : 35.000 '
+      + 'VENTE PARCELLE À KASA-VUBU PRIX : 160.000$';
+    check('the lots of one plot fold into its whole price; a plot elsewhere stays its own listing', () => {
+      const r = ai137.normaliseMorcellements({
+        is_multi_property: true,
+        units: [lot('Limete', 'Industriel', 38000), lot('Limete', 'Industriel', 70000), lot('Limete', 'Industriel', 35000), lot('Kasa-Vubu', null, 160000)],
+      }, text137);
+      assert.deepStrictEqual(r.units.map((u) => u.price), [70000, 160000]);
+      assert.strictEqual(r.is_multi_property, true);
+    });
+    check('when only the plot is left it becomes the listing itself', () => {
+      const r = ai137.normaliseMorcellements({ is_multi_property: true, price: 38000, commune: null, units: [lot('Limete', 'Industriel', 38000), lot('Limete', 'Industriel', 70000)] },
+        'Parcelle Limete 70.000$, possibilité de morceler : 38.000$');
+      assert.deepStrictEqual([r.is_multi_property, r.units.length, r.price, r.commune, r.quartier], [false, 0, 70000, 'Limete', 'Industriel']);
+      assert.strictEqual(r.quantity, undefined, 'unit-only fields are not copied');
+    });
+    check('without the word morcellement, or for rentals, or with no commune, nothing folds', () => {
+      const units = () => [lot('Limete', 'Industriel', 70000), lot('Limete', 'Industriel', 38000)];
+      assert.strictEqual(ai137.normaliseMorcellements({ units: units() }, 'Deux parcelles à vendre à Limete').units.length, 2);
+      const rent = [lot('Limete', 'Industriel', 700, { transaction_type: 'location' }), lot('Limete', 'Industriel', 500, { transaction_type: 'location' })];
+      assert.strictEqual(ai137.normaliseMorcellements({ units: rent }, 'morcellement').units.length, 2);
+      assert.strictEqual(ai137.normaliseMorcellements({ units: [lot(null, null, 1), lot(null, null, 2)] }, 'morcellement').units.length, 2);
+    });
+    check('"toute la parcelle" / "TP" typed maison becomes a Parcelle with no guessed sub-type; a plain house stays', () => {
+      const a = ai137.normaliseParcelleClassification({ property_type: 'maison', parcelle_subtype: null }, 'TOUTE LA PARCELLE TYPE ONL DANS LA COMMUNE DE KINTAMBO');
+      assert.deepStrictEqual([a.property_type, a.parcelle_subtype], ['parcelle', null]);
+      assert.strictEqual(ai137.normaliseParcelleClassification({ property_type: 'maison' }, 'Offre disponible Toute la parcelle (TP) mise en Location').property_type, 'parcelle');
+      assert.strictEqual(ai137.normaliseParcelleClassification({ property_type: 'maison' }, 'Belle maison 3 chambres à louer').property_type, 'maison');
+    });
+    check('the prompt says both rules', () => {
+      assert.match(ai137.SYSTEM_PROMPT, /"Toute la parcelle" \/ "TP"/);
+      assert.match(ai137.SYSTEM_PROMPT, /en morcellements .* est UNE SEULE annonce/);
+    });
+    check('INTAKE_SHADOW=gpt-5.1@none is a valid trial target (model@thinking level)', () => {
+      const ci137 = require('../services/claudeIntake');
+      const saved = { shadow: process.env.INTAKE_SHADOW, until: process.env.INTAKE_SHADOW_UNTIL };
+      try {
+        delete process.env.INTAKE_SHADOW_UNTIL;
+        process.env.INTAKE_SHADOW = 'gpt-5.1@none';
+        assert.strictEqual(ci137.shadowTarget(), 'gpt-5.1@none');
+        process.env.INTAKE_SHADOW = 'gpt-5.1@none; rm';
+        assert.strictEqual(ci137.shadowTarget(), null);
+      } finally {
+        for (const [name, value] of [['INTAKE_SHADOW', saved.shadow], ['INTAKE_SHADOW_UNTIL', saved.until]]) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
+      }
+    });
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

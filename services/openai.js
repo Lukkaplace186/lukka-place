@@ -62,6 +62,9 @@ const PRICES_PER_MILLION = [
   ['gpt-4.1-mini', [0.40, 0.10, 1.60]],
   ['gpt-4.1', [2, 0.50, 8]],
   ['gpt-4o', [2.5, 1.25, 10]],
+  ['gpt-5-mini', [0.25, 0.025, 2]],
+  ['gpt-5-nano', [0.05, 0.005, 0.40]],
+  ['gpt-5.1', [1.25, 0.125, 10]],
 ];
 
 /**
@@ -190,6 +193,8 @@ CLASSIFICATION DU TYPE DE BIEN — RÈGLES SPÉCIFIQUES À KINSHASA
    - Si l'annonce mentionne des dimensions de terrain ("5,30m sur 18m", "15/20m"), une propriété clôturée ("clôturé", "portail"), ou "Maison Type Locataire" / un nombre de "Portes", classe property_type comme "parcelle".
    - NE classe JAMAIS une annonce comme "appartement" uniquement parce qu'une superficie (m²) ou plusieurs pièces/portes sont mentionnées — ce sont des signaux de parcelle, pas d'appartement.
    - Sous-types autorisés (champ parcelle_subtype, rempli UNIQUEMENT si property_type = "parcelle", sinon null) : "maison_type_locataire" (maison à portes multiples, locative), "villa", "terrain_nu" (terrain non bâti). Laisse null si le message ne permet pas de trancher.
+   - "Toute la parcelle" / "TP" (la parcelle entière louée ou vendue d'un seul tenant, même avec une maison dessus) : property_type = "parcelle", jamais "maison".
+   - Une parcelle vendue entière OU en morcellements (lots découpés dans la même parcelle) est UNE SEULE annonce : price = le prix de la parcelle entière. Ne crée pas une entrée units par morcellement. Les dimensions et prix des morcellements vont dans features, avec les mots de l'agent.
 
 1bis. CONCESSION
    - Si le message emploie le mot "concession" pour le bien lui-même (une grande propriété clôturée vendue ou louée d'un seul tenant, souvent plusieurs bâtiments, jardin, mesurée en ares ou en hectares), classe property_type comme "concession", jamais "parcelle" ni "terrain". parcelle_subtype reste null. "Concession" au sens d'un droit (concession minière, forestière, funéraire) n'est pas un bien immobilier à louer : n'en déduis rien.
@@ -967,6 +972,13 @@ function normaliseParcelleClassification(extracted, rawText) {
   const count = text.match(/\b(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s*(?:familles?|menages?|portes)\b/);
   const sharedHouse = /\bmaisons? basses?\b/.test(text) || Boolean(count) || typeLocataire;
   const type = extracted.property_type;
+  // "Toute la parcelle" / "TP" is the whole plot, let or sold in one piece
+  // (2026-11-26: gpt-5.1 typed three of them "maison"). Its sub-type is not
+  // guessed.
+  if (type === 'maison' && !sharedHouse && /\b(?:toute la parcelle|parcelle entiere|tp)\b/.test(text)) {
+    extracted.property_type = 'parcelle';
+    return extracted;
+  }
   if (!sharedHouse || !(type === 'maison' || (type === 'immeuble' && typeLocataire))) return extracted;
   extracted.property_type = 'parcelle';
   extracted.parcelle_subtype = 'maison_type_locataire';
@@ -1009,6 +1021,51 @@ function normaliseWholeSale(extracted, rawText) {
 }
 
 /**
+ * A plot sold whole or in lots is one listing (2026-11-26: gpt-5.1 made
+ * "70.000$ … Meme morcellement 6m/13 38.000$, 5.50m/13m 35.000$" three
+ * listings, duplicates of one plot). When the message speaks of morcellement,
+ * sale units of a plot in the same commune and quartier fold into the dearest
+ * one — the whole plot. Other properties in the same message are kept; if only
+ * the plot is left, it becomes the listing itself.
+ *
+ * Mutates and returns `extracted`.
+ */
+const PLOT_TYPES = ['parcelle', 'terrain', 'maison', 'villa'];
+function normaliseMorcellements(extracted, rawText) {
+  if (!extracted || !Array.isArray(extracted.units) || extracted.units.length < 2) return extracted;
+  const text = String(rawText || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!/\bmorcel/.test(text)) return extracted;
+  const kept = [];
+  for (const unit of extracted.units) {
+    const commune = unit.commune || extracted.commune;
+    const lot = commune
+      && (unit.transaction_type || extracted.transaction_type) === 'vente'
+      && PLOT_TYPES.includes(unit.property_type || extracted.property_type);
+    const key = lot ? `${String(commune).toLowerCase()}|${String(unit.quartier || extracted.quartier || '').toLowerCase()}` : null;
+    const same = key && kept.find((k) => k.key === key);
+    if (!same) {
+      kept.push({ unit, key });
+    } else if ((Number(unit.price) || 0) > (Number(same.unit.price) || 0)) {
+      same.unit = unit;
+    }
+  }
+  if (kept.length === extracted.units.length) return extracted;
+  if (kept.length > 1) {
+    extracted.units = kept.map((k) => k.unit);
+    return extracted;
+  }
+  const plot = kept[0].unit;
+  for (const [field, value] of Object.entries(plot)) {
+    if (field === 'quantity' || field === 'summary_fr') continue;
+    if (value !== null && value !== undefined) extracted[field] = value;
+  }
+  extracted.is_multi_unit = false;
+  extracted.is_multi_property = false;
+  extracted.units = [];
+  return extracted;
+}
+
+/**
  * One intake completion, validated. Throws on anything that cannot be used.
  * @returns {Promise<{completion: Object, parsed: Object}>}
  */
@@ -1033,15 +1090,21 @@ async function completeIntake(model, messages) {
 }
 
 /** The gpt-4o read (Structured Outputs). */
-async function completeIntakeOpenAI(model, messages, { kind = 'intake' } = {}) {
+async function completeIntakeOpenAI(modelName, messages, { kind = 'intake' } = {}) {
+  // "gpt-5-mini@low" names a reasoning model and its thinking level (evals and
+  // trials, 2026-11-26). Reasoning models refuse temperature, and their
+  // thinking tokens are billed as output.
+  const [model, effort] = String(modelName).split('@');
+  const reasoning = /^(gpt-5|gpt-6|o\d)/.test(model);
   const completion = await getClient().chat.completions.create({
     model,
     // gpt-4.1 keeps the cached prompt for 24 h (gpt-4o ignores the option —
     // measured 2026-11-23: empty after 30 minutes with or without it).
-    ...(/^gpt-4\.1/.test(String(model)) ? { prompt_cache_retention: '24h' } : {}),
+    ...(/^gpt-4\.1/.test(model) ? { prompt_cache_retention: '24h' } : {}),
     // Extraction, not creative writing — keep it deterministic.
-    temperature: 0,
-    max_completion_tokens: INTAKE_MAX_OUTPUT_TOKENS,
+    ...(reasoning ? (effort ? { reasoning_effort: effort } : {}) : { temperature: 0 }),
+    // Reasoning models spend part of this on thinking before the answer.
+    max_completion_tokens: reasoning ? INTAKE_MAX_OUTPUT_TOKENS * 3 : INTAKE_MAX_OUTPUT_TOKENS,
     // The system prompt and schema (~13k tokens) are identical on every call;
     // one key keeps them on the same cache shard (cached input is half price).
     prompt_cache_key: 'lukka-intake',
@@ -1166,6 +1229,7 @@ async function parseMessage(text, {
   normaliseNegotiablePrice(parsed.extracted_data, text);
   normaliseParcelleClassification(parsed.extracted_data, text);
   normaliseWholeSale(parsed.extracted_data, text);
+  normaliseMorcellements(parsed.extracted_data, text);
   normaliseCommercialExtraction(parsed.extracted_data);
 
   // The trial (INTAKE_SHADOW=claude): gpt-4o answered; Claude reads the same
@@ -1184,6 +1248,7 @@ async function parseMessage(text, {
         normaliseNegotiablePrice(extracted, text);
         normaliseParcelleClassification(extracted, text);
         normaliseWholeSale(extracted, text);
+        normaliseMorcellements(extracted, text);
         normaliseCommercialExtraction(extracted);
         return extracted;
       },
@@ -1915,6 +1980,7 @@ module.exports = {
   normaliseNegotiablePrice,
   normaliseParcelleClassification,
   normaliseWholeSale,
+  normaliseMorcellements,
   normaliseCommercialExtraction,
   INTAKE_HISTORY_LIMIT,
   toImagePart,

@@ -373,6 +373,16 @@ async function runSalesCommissions({ fetchImpl = fetch } = {}) {
 registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => runSalesCommissions() });
 
 /**
+ * Everyone on the Pilot plan until PILOT_UNTIL (services/pilotExtension.js,
+ * owner 2026-11-27): hourly, extends active Pilot memberships and gives one
+ * to any newly verified agent with no plan. Stops by itself after the date.
+ */
+{
+  // eslint-disable-next-line global-require
+  registerJob(require('./pilotExtension').pilotExtensionJob);
+}
+
+/**
  * The launch morning run (services/growthDaily.js): the agents' referral
  * credits on web, then yesterday's summary to the owners' phones.
  */

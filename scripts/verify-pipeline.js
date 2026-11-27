@@ -7214,7 +7214,7 @@ console.log('\n2. services/openai.js');
     const names = sched.JOBS.map((j) => j.name);
     assert.deepStrictEqual(names, [
       'search-alerts', 'viewing-contact-check', 'viewing-sla', 'viewing-proposal-followup', 'viewing-checkin', 'viewing-agent-done', 'chat-notify', 'ops-health-alerts', 'listing-stats-rollup', 'draft-auto-submit', 'trusted-auto-approve', 'agent-daily-digest',
-      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'listing-sync-retry', 'media-retry', 'sqlite-backup',
+      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'pilot-extension', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'listing-sync-retry', 'media-retry', 'sqlite-backup',
     ]);
   });
 
@@ -21276,6 +21276,73 @@ console.log('\n2. services/openai.js');
       const h = dbService.getEngineHealth();
       assert.ok(Array.isArray(h.sends.refusedByCode30m));
       assert.strictEqual(typeof h.sends.outbound20m, 'number');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // §141 Everyone on the Pilot plan until 28 February 2027 (2026-11-27)
+  // ---------------------------------------------------------------------------
+  // Owner: extend every membership, including agents who join later, to
+  // 28 Feb. services/pilotExtension.js, hourly job `pilot-extension`.
+  console.log('\n§141 Pilot until PILOT_UNTIL: active Pilots extended, uncovered verified agents granted one per agency');
+  {
+    const pe141 = require('../services/pilotExtension');
+    const savedUntil = process.env.PILOT_UNTIL;
+    check('PILOT_UNTIL defaults to 2027-02-28 and is read at call time', () => {
+      delete process.env.PILOT_UNTIL;
+      assert.strictEqual(pe141.pilotUntil(), '2027-02-28');
+      process.env.PILOT_UNTIL = '2027-03-31';
+      assert.strictEqual(pe141.pilotUntil(), '2027-03-31');
+      process.env.PILOT_UNTIL = 'soon';
+      assert.strictEqual(pe141.pilotUntil(), '2027-02-28');
+      if (savedUntil === undefined) delete process.env.PILOT_UNTIL; else process.env.PILOT_UNTIL = savedUntil;
+    });
+    check('the day is Kinshasa\'s: 23:30 UTC on the 28th is already 1 March', () => {
+      assert.strictEqual(pe141.kinshasaDay(new Date('2027-02-28T23:30:00Z')), '2027-03-01');
+      assert.strictEqual(pe141.kinshasaDay(new Date('2027-02-28T12:00:00Z')), '2027-02-28');
+    });
+    check('only Pilot memberships still active and ending earlier are moved; other plans never', () => {
+      assert.match(pe141.EXTEND_SQL, /package_id = \$1 AND status = 1/);
+      assert.match(pe141.EXTEND_SQL, /expire_date > NOW\(\) AND expire_date < \$2::date/);
+    });
+    check('uncovered = verified, not deleted, not demo/test, agency without ANY active membership', () => {
+      const sql = pe141.UNCOVERED_SQL;
+      assert.match(sql, /phone_verified_at IS NOT NULL/);
+      assert.match(sql, /a\.deleted_at IS NULL/);
+      assert.match(sql, /NOT LIKE '2430000%'/);
+      assert.match(sql, /is_test/);
+      assert.match(sql, /v\.deleted_at IS NULL/);
+      assert.match(sql, /NOT EXISTS \(\s*SELECT 1 FROM memberships m\s*WHERE m\.vendor_id = a\.vendor_id AND m\.status = 1 AND m\.expire_date > NOW\(\)\)/);
+    });
+    await checkAsync('one membership per agency, an agency row for an agent without one, dry run rolls back', async () => {
+      const calls = [];
+      const fakeClient = {
+        query: async (sql, params = []) => {
+          calls.push({ sql, params });
+          if (/FROM packages/.test(sql)) return { rows: [{ id: 34 }] };
+          if (/^\s*UPDATE memberships/.test(sql)) return { rowCount: 2, rows: [] };
+          if (/FROM agents a/.test(sql)) return { rows: [{ id: 1, vendor_id: 500, username: 'a' }, { id: 2, vendor_id: 500, username: 'b' }, { id: 3, vendor_id: null, username: 'c' }] };
+          if (/INSERT INTO vendors/.test(sql)) return { rows: [{ id: 900 }] };
+          return { rows: [], rowCount: 1 };
+        },
+        release: () => {},
+      };
+      const result = await pe141.extendPilot({ dryRun: true, pool: { connect: async () => fakeClient } });
+      assert.deepStrictEqual(
+        { extended: result.extended, granted: result.granted, vendorsCreated: result.vendorsCreated },
+        { extended: 2, granted: 2, vendorsCreated: 1 },
+      );
+      const inserts = calls.filter((c) => /INSERT INTO memberships/.test(c.sql));
+      assert.deepStrictEqual(inserts.map((c) => c.params[1]), [500, 900]);
+      assert.ok(inserts.every((c) => c.params[0] === 34));
+      assert.match(calls.find((c) => /UPDATE agents SET vendor_id/.test(c.sql)).sql, /vendor_id IS NULL/);
+      assert.strictEqual(calls[calls.length - 1].sql, 'ROLLBACK');
+    });
+    check('PILOT_EXTENSION=off stops the job', () => {
+      const saved = process.env.PILOT_EXTENSION;
+      process.env.PILOT_EXTENSION = 'off';
+      assert.strictEqual(pe141.pilotExtensionDue(new Date('2026-12-01T10:00:00Z')), false);
+      if (saved === undefined) delete process.env.PILOT_EXTENSION; else process.env.PILOT_EXTENSION = saved;
     });
   }
 

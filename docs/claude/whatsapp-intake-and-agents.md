@@ -514,6 +514,22 @@ While web's Abonnements tab is hidden (`cms_settings` 'site.features'
 .agentSubscriptions, default off — web/CLAUDE.md, 2026-10-18) the refusal
 points at /contact instead of the redirecting /compte/agent/abonnement.
 
+### Everyone on Pilot until 28 February 2027 (2026-11-27)
+
+Owner: every agent, including those who join later, stays on the free Pilot
+plan (150 listings) until 28 Feb 2027; paid plans start after.
+`services/pilotExtension.js`, hourly job `pilot-extension` (stops by itself
+after `PILOT_UNTIL`, default 2027-02-28; `PILOT_EXTENSION=off` disables):
+moves every active Pilot membership ending earlier to that date, and gives a
+Pilot membership to each agency of a verified, non-deleted, non-demo agent with
+no active membership — creating the agency (`vendors`) row first when the agent
+has none. Other plans are never touched. Vendor and membership ids are
+`MAX(id) + 1` under a table lock (their identity sequences lag; the default
+collides). Run once on 2026-11-27 with `node scripts/extend-pilot.js --write`
+(dry run without `--write`): 48 extended, 39 granted, 38 agency rows created;
+87 Pilot memberships, all to 2027-02-28. A Pilot the team assigns by hand from
+the console is still 60 days and is moved to the date within the hour. §141.
+
 ### Console soft delete (2026-10-18)
 
 web's bulk "Supprimer la sélection" sets `deleted_at` + `status = 0` on

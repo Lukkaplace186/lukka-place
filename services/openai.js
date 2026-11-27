@@ -1315,8 +1315,9 @@ RÈGLES ESSENTIELLES
 6. Utilise create_enquiry dès qu'une demande devient sérieuse (le client veut être recontacté, veut plus d'informations sur un bien précis).
 7. Utilise request_viewing quand le client demande explicitement une visite.
 8. Ton professionnel, chaleureux, vouvoiement. Formatage WhatsApp (*gras*) avec parcimonie, maximum 2 emojis, reste sous 900 caractères.
-9. N'invente jamais un numéro de téléphone d'agent ni un lien — les seuls liens que tu envoies sont ceux que renvoie search_properties (url d'un bien, search_url).
-10. Après chaque recherche, termine ta réponse par le search_url renvoyé, sur sa propre ligne : « Voir toutes les annonces correspondantes : <search_url> » — surtout quand il y a peu ou pas de résultat, pour que le client parcoure lui-même. Quand tu présentes un bien, donne son url.`;
+9. N'invente jamais un numéro de téléphone d'agent ni un lien — les seuls liens que tu envoies sont ceux que renvoie search_properties (url d'un bien, search_url, alert_url).
+10. Après chaque recherche, termine ta réponse par le search_url renvoyé, sur sa propre ligne : « Voir toutes les annonces correspondantes : <search_url> » — surtout quand il y a peu ou pas de résultat, pour que le client parcoure lui-même. Quand tu présentes un bien, donne son url.
+11. Quand la recherche ne trouve rien d'exact (total = 0 ou widened=true), ajoute aussi l'alert_url, sur sa propre ligne : « Créez votre compte gratuit et une alerte : nous vous envoyons sur WhatsApp chaque nouveau bien qui correspond, dès sa publication : <alert_url> ». Ainsi le client repart toujours avec au moins un lien.`;
 
 const BUYER_TOOLS = [
   {
@@ -1440,7 +1441,7 @@ const SITE_PROPERTY_TYPES = new Set(['appartement', 'maison']);
  * Only filters the page reads (app/(site)/listings/(search)/(results)), only
  * values the customer gave — never a guessed one.
  */
-function searchResultsUrl(args = {}, commune = null) {
+function searchFilterParams(args = {}, commune = null) {
   const q = new URLSearchParams();
   if (args.transaction_type === 'location' || args.transaction_type === 'vente') q.set('transaction_type', args.transaction_type);
   if (commune) q.set('commune', commune);
@@ -1450,8 +1451,32 @@ function searchResultsUrl(args = {}, commune = null) {
   if (Number(args.price_max) > 0) q.set('price_max', String(Math.round(Number(args.price_max))));
   if (Number(args.bedrooms) > 0) q.set('beds_min', String(Math.round(Number(args.bedrooms))));
   if (args.city && args.city !== 'Kinshasa' && !commune) q.set('ville', String(args.city));
+  return q;
+}
+
+function searchResultsUrl(args = {}, commune = null) {
+  const q = searchFilterParams(args, commune);
   q.set('utm_source', 'whatsapp_assistant');
   return `${PUBLIC_SITE()}/listings?${q.toString()}`;
+}
+
+/**
+ * Sign up and get this search as a WhatsApp alert (owner, 2026-11-26: when
+ * nothing matches, always send a link that captures the customer). The
+ * site's own "M'alerter" round trip: /compte/inscription (entree=alert,
+ * from=save → straight to the account card), then back to the same search
+ * with lkp_auth_return=alert, where SaveSearchButton (the phone's pill)
+ * saves the alert once the session is real. The return URL carries only the
+ * search filters — the saved alert copies its query.
+ */
+function alertSignupUrl(args = {}, commune = null) {
+  const back = searchFilterParams(args, commune);
+  back.set('lkp_auth_return', 'alert');
+  const q = new URLSearchParams();
+  q.set('next', `/listings?${back.toString()}`);
+  q.set('entree', 'alert');
+  q.set('from', 'save');
+  return `${PUBLIC_SITE()}/compte/inscription?${q.toString()}`;
 }
 
 async function executeSearchProperties(args = {}) {
@@ -1480,6 +1505,7 @@ async function executeSearchProperties(args = {}) {
     // same commune; 'city' = nothing in the commune.
     widened_to: result.widenedTo || null,
     search_url: searchResultsUrl(args, commune || null),
+    alert_url: alertSignupUrl(args, commune || null),
     properties: result.data.map((p) => ({
       id: p.id,
       url: `${PUBLIC_SITE()}/listings/${p.id}`,
@@ -2046,6 +2072,7 @@ module.exports = {
   executeBuyerTool,
   executeSearchProperties,
   searchResultsUrl,
+  alertSignupUrl,
   executeGetProperty,
   executeGetLocation,
   executeCreateEnquiry,

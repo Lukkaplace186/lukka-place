@@ -12169,6 +12169,18 @@ console.log('\n2. services/openai.js');
       });
       check('the assistant may send the links the search returns, and ends a search with search_url', () => {
         assert.match(ai140.BUYER_SYSTEM_PROMPT || '', /search_url/);
+        assert.match(ai140.BUYER_SYSTEM_PROMPT || '', /total = 0 ou widened=true\), ajoute aussi l'alert_url/);
+      });
+      check('alert_url is the site\'s sign-up → alert round trip, carrying only the search filters', () => {
+        const u = new URL(ai140.alertSignupUrl({ transaction_type: 'location', quartier: 'Salongo', bedrooms: 1 }, 'Limete'));
+        assert.strictEqual(u.origin + u.pathname, 'https://lukkaplace.com/compte/inscription');
+        assert.deepStrictEqual([u.searchParams.get('entree'), u.searchParams.get('from')], ['alert', 'save']);
+        const back = new URL(u.searchParams.get('next'), 'https://lukkaplace.com');
+        assert.strictEqual(back.pathname, '/listings');
+        assert.deepStrictEqual(Object.fromEntries(back.searchParams), {
+          transaction_type: 'location', commune: 'Limete', quartier: 'Salongo', beds_min: '1', lkp_auth_return: 'alert',
+        }, 'no utm_source: the saved alert copies this query');
+        assert.ok(u.searchParams.get('next').startsWith('/listings?'), 'a same-site path the sign-up accepts');
       });
 
       const CUST140 = '243970014000';

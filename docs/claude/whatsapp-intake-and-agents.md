@@ -187,6 +187,19 @@ filtered /listings link by hand. Now:
   evening: "Limete, Salongo, 1 chambre" had jumped to Lingwala / Kintambo
   while Limete had 68 one-bedroom rentals under 400 $. The tool returns
   `widened_to` and the assistant says which (rule 4).
+- **No exact match → an alert sign-up link too** (owner, 2026-11-26: "always
+  send some sort of link… so we actively capture data and new customers").
+  `search_properties` also returns `alert_url` (`alertSignupUrl`): the site's
+  own "M'alerter" round trip — /compte/inscription?entree=alert&from=save
+  &next=/listings?<the same filters>&lkp_auth_return=alert; after sign-up
+  the phone's `SaveSearchButton variant="pill"` saves the alert on the real
+  session. The return query carries only filters (no utm), because the saved
+  alert copies it. Rule 11: when total = 0 or widened, the reply adds
+  « Créez votre compte gratuit et une alerte… : <alert_url> » under the
+  search_url. Not verified end to end with a real account (that would create
+  one on production); the round trip is the site's existing one. Sign-ups
+  count under entree=alert — a 'whatsapp' entry would need a web change
+  (lib/signupFunnelRules.js SIGNUP_ENTRIES).
 
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de

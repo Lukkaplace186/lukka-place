@@ -1315,9 +1315,11 @@ RÈGLES ESSENTIELLES
 6. Utilise create_enquiry dès qu'une demande devient sérieuse (le client veut être recontacté, veut plus d'informations sur un bien précis).
 7. Utilise request_viewing quand le client demande explicitement une visite.
 8. Ton professionnel, chaleureux, vouvoiement. Formatage WhatsApp (*gras*) avec parcimonie, maximum 2 emojis, reste sous 900 caractères.
-9. N'invente jamais un numéro de téléphone d'agent ni un lien — les seuls liens que tu envoies sont ceux que renvoie search_properties (url d'un bien, search_url, alert_url).
+9. N'invente jamais un numéro de téléphone d'agent ni un lien — les seuls liens que tu envoies sont ceux que renvoient search_properties (url d'un bien, search_url, alert_url) et get_site_link.
 10. Après chaque recherche, termine ta réponse par le search_url renvoyé, sur sa propre ligne : « Voir toutes les annonces correspondantes : <search_url> » — surtout quand il y a peu ou pas de résultat, pour que le client parcoure lui-même. Quand tu présentes un bien, donne son url.
-11. Quand la recherche ne trouve rien d'exact (total = 0 ou widened=true), ajoute aussi l'alert_url, sur sa propre ligne : « Créez votre compte gratuit et une alerte : nous vous envoyons sur WhatsApp chaque nouveau bien qui correspond, dès sa publication : <alert_url> ». Ainsi le client repart toujours avec au moins un lien.`;
+11. Quand la recherche ne trouve rien d'exact (total = 0 ou widened=true), ajoute aussi l'alert_url, sur sa propre ligne : « Créez votre compte gratuit et une alerte : nous vous envoyons sur WhatsApp chaque nouveau bien qui correspond, dès sa publication : <alert_url> ». Ainsi le client repart toujours avec au moins un lien.
+12. Une réponse SANS recherche (salutation, « c'est quoi Lukka Place », question sur les frais, la garantie, les visites, « c'est disponible ? » sans savoir quel bien…) se termine aussi par UN lien, obtenu avec get_site_link, sur sa propre ligne avec une phrase qui dit ce qu'il apporte. Choix : le client veut qu'on cherche pour lui ou donne un besoin vague → trouver_pour_moi (en priorité : il y laisse son besoin et son numéro, des agences le contactent) ; des critères sont déjà connus → alerte ; découverte ou annonce vue sans lien → toutes_les_annonces (et demande le lien de l'annonce) ; frais, documents, visites, sécurité → guides ; prix d'un loyer → prix. Un seul lien par message. Pas de lien pour un simple « merci » / « ok ». Si get_site_link renvoie already_sent=true, n'envoie pas ce lien à nouveau.
+13. Écris chaque lien en clair, tel quel, jamais au format [texte](lien) : WhatsApp ne l'affiche pas. Sur les frais, la garantie ou les visites, ne donne pas de chiffre général (nombre de mois, prix d'une visite) : dis que cela dépend du bien et renvoie vers le guide.`;
 
 const BUYER_TOOLS = [
   {
@@ -1423,6 +1425,26 @@ const BUYER_TOOLS = [
         type: 'object',
         properties: { reason: { type: 'string', description: 'Raison courte du transfert, en français.' } },
         required: ['reason'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_site_link',
+      description:
+        "Donne le lien Lukka Place à joindre à une réponse SANS recherche (salutation, question générale, frais, « c'est disponible ? »…). Le seul moyen d'obtenir ces liens ; préremplis avec ce que le client a déjà dit.",
+      parameters: {
+        type: 'object',
+        properties: {
+          purpose: {
+            type: 'string',
+            enum: ['trouver_pour_moi', 'alerte', 'toutes_les_annonces', 'guides', 'prix'],
+            description: "trouver_pour_moi = le client veut qu'on cherche pour lui / donne un besoin vague ; alerte = des critères sont déjà connus dans la conversation ; toutes_les_annonces = découverte, « c'est quoi Lukka Place », annonce vue sans lien ; guides = frais, garantie, documents, visites, sécurité ; prix = combien coûte un loyer / un bien.",
+          },
+        },
+        required: ['purpose'],
         additionalProperties: false,
       },
     },
@@ -1722,8 +1744,52 @@ async function alertDeskOfHandoff({ lead, context, reason }) {
   return true;
 }
 
+/** Links given per conversation, and when — one process, so memory is enough. */
+const SITE_LINKS_GIVEN = new Map();
+const SITE_LINK_REPEAT_MS = 30 * 60 * 1000;
+
+/**
+ * A fixed Lukka Place page for a reply with no search (owner, 2026-11-27:
+ * "always send some sort of link… so we actively capture data and new
+ * customers"). The model picks a purpose, never a URL. Pages that take the
+ * search filters are prefilled from what the customer already said
+ * (context.requirements): /trouver-pour-moi reads the same names as a
+ * /listings search (web lib/guestRequestRules.js guestRequestPrefill).
+ */
+function executeGetSiteLink(args = {}, context = {}) {
+  const req = context.requirements || {};
+  const known = {
+    transaction_type: req.transaction_type, property_type: req.property_type,
+    quartier: req.quartier, price_min: req.price_min, price_max: req.price_max, bedrooms: req.bedrooms,
+  };
+  const commune = req.commune ? resolveCommune(req.commune) || req.commune : null;
+  const tagged = (path, params = new URLSearchParams()) => {
+    params.set('utm_source', 'whatsapp_assistant');
+    return `${PUBLIC_SITE()}${path}?${params.toString()}`;
+  };
+  let purpose = args.purpose;
+  const hasCriteria = Boolean(commune || known.transaction_type || known.price_max || known.bedrooms || known.property_type);
+  // An alert needs something to watch: with nothing known, the request page
+  // asks for it instead.
+  if (purpose === 'alerte' && !hasCriteria) purpose = 'trouver_pour_moi';
+  let url;
+  if (purpose === 'trouver_pour_moi') url = tagged('/trouver-pour-moi', searchFilterParams(known, commune));
+  else if (purpose === 'alerte') url = alertSignupUrl(known, commune);
+  else if (purpose === 'toutes_les_annonces') url = tagged('/listings', new URLSearchParams({ ville: 'toutes' }));
+  else if (purpose === 'guides') url = tagged('/guides');
+  else if (purpose === 'prix') url = tagged('/combien-coute');
+  else return { error: 'unknown_purpose' };
+
+  const key = `${context.conversationId ?? context.waId ?? ''}|${purpose}`;
+  const last = SITE_LINKS_GIVEN.get(key);
+  const alreadySent = Boolean(last && Date.now() - last < SITE_LINK_REPEAT_MS);
+  if (!alreadySent) SITE_LINKS_GIVEN.set(key, Date.now());
+  return { purpose, url, already_sent: alreadySent };
+}
+
 const BUYER_TOOL_EXECUTORS = {
   search_properties: (args) => executeSearchProperties(args),
+  get_site_link: (args, context) => executeGetSiteLink(args, context),
   get_property: (args) => executeGetProperty(args),
   get_location: (args) => executeGetLocation(args),
   create_enquiry: (args, context) => executeCreateEnquiry(args, context),
@@ -1760,6 +1826,56 @@ const BUYER_ASSISTANT_FALLBACK_REPLY =
 
 const BUYER_MAX_TOOL_ITERATIONS = 4;
 const BUYER_HISTORY_LIMIT = 20;
+
+// Stops at a quote too: tool results are matched inside their JSON.
+const URL_PATTERN = /https?:\/\/[^\s<>()\]"']+[^\s<>()\].,;:!?»"']/g;
+const FALLBACK_LINK_LINES = {
+  alerte: 'Recevez sur WhatsApp chaque nouveau bien qui correspond à votre recherche, dès sa publication :',
+  trouver_pour_moi: 'Dites-nous ce que vous cherchez, des agences vous contactent :',
+  toutes_les_annonces: 'Voir toutes les annonces sur Lukka Place :',
+};
+
+/**
+ * The links in a reply, made safe and always present (owner, 2026-11-27).
+ * Measured on 13 real customer questions the same day: the model used
+ * get_site_link in 6, invented "https://www.lukkaplace.com" twice (once
+ * after a bare "merci") and wrote links as [texte](lien), which WhatsApp
+ * shows raw. So, after the model:
+ *  - [texte](lien) becomes the link alone;
+ *  - a line carrying a link no tool returned (this turn or earlier in the
+ *    conversation) is dropped;
+ *  - a reply left with no link gets one, chosen here, not by the model:
+ *    an alert when the customer's criteria are known, else Trouver pour moi
+ *    (else all listings when both went out in the last 30 min) — never after
+ *    a bare thanks/ok or once a person has taken over.
+ */
+function finaliseBuyerLinks({ reply, toolCalls = [], history = [], userMessage = '', context = {} }) {
+  const allowed = new Set([
+    ...JSON.stringify(toolCalls.map((c) => c.result)).match(URL_PATTERN) || [],
+    ...history.filter((m) => m.direction !== 'inbound').flatMap((m) => String(m.text || '').match(URL_PATTERN) || []),
+  ]);
+  let text = String(reply || '').replace(/\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '$2');
+  text = text
+    .split('\n')
+    .filter((line) => (line.match(URL_PATTERN) || []).every((u) => allowed.has(u)))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  const handedOff = toolCalls.some((c) => c.name === 'handoff_to_agent');
+  // eslint-disable-next-line global-require
+  const quick = require('./quickReplies').matchQuickReply(userMessage);
+  if ((text.match(URL_PATTERN) || []).length || handedOff || quick?.kind === 'ack') return text;
+
+  const req = context.requirements || {};
+  const hasCriteria = Boolean(req.commune || req.transaction_type || req.price_max || req.bedrooms || req.property_type);
+  for (const purpose of hasCriteria ? ['alerte', 'trouver_pour_moi', 'toutes_les_annonces'] : ['trouver_pour_moi', 'toutes_les_annonces']) {
+    const link = executeGetSiteLink({ purpose }, context);
+    if (!link.url || link.already_sent) continue;
+    return `${text}\n\n${FALLBACK_LINK_LINES[link.purpose]}\n${link.url}`.trim();
+  }
+  return text;
+}
 
 /**
  * Run one turn of the buyer-search conversation: send the customer's message
@@ -1836,6 +1952,10 @@ async function runBuyerTurn({
       toolCalls.push({ name: call.function?.name, arguments: call.function?.arguments, result });
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
     }
+  }
+
+  if (reply !== null) {
+    reply = finaliseBuyerLinks({ reply, toolCalls, history, userMessage, context });
   }
 
   return {
@@ -2073,6 +2193,9 @@ module.exports = {
   executeSearchProperties,
   searchResultsUrl,
   alertSignupUrl,
+  executeGetSiteLink,
+  finaliseBuyerLinks,
+  _resetSiteLinksForTests: () => SITE_LINKS_GIVEN.clear(),
   executeGetProperty,
   executeGetLocation,
   executeCreateEnquiry,

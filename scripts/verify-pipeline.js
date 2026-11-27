@@ -144,6 +144,17 @@ function stubPackage(name, exports) {
 const openaiCalls = [];
 let nextCompletion = null;
 
+/**
+ * The buyer assistant's reply without the link finaliseBuyerLinks adds when
+ * the model gave none (2026-11-27) — for tests about routing, not wording.
+ */
+function stripFallbackLink(body) {
+  return String(body ?? '').replace(
+    /\n\n(?:Dites-nous ce que vous cherchez, des agences vous contactent :|Recevez sur WhatsApp chaque nouveau bien[^\n]*|Voir toutes les annonces sur Lukka Place :)\nhttps:\/\/\S+$/,
+    '',
+  );
+}
+
 function cannedCompletion(overrides = {}) {
   const payload = {
     extracted_data: {
@@ -4401,11 +4412,11 @@ console.log('\n2. services/openai.js');
 
   console.log('\n13. services/openai.js buyer assistant (tool-calling)');
 
-  check('BUYER_TOOLS defines exactly the six product-spec tools', () => {
+  check('BUYER_TOOLS defines exactly the six product-spec tools, plus get_site_link (2026-11-27)', () => {
     const names = openaiService.BUYER_TOOLS.map((t) => t.function.name);
     assert.deepStrictEqual(names, [
       'search_properties', 'get_property', 'get_location',
-      'create_enquiry', 'request_viewing', 'handoff_to_agent',
+      'create_enquiry', 'request_viewing', 'handoff_to_agent', 'get_site_link',
     ]);
     for (const tool of openaiService.BUYER_TOOLS) {
       assert.strictEqual(tool.type, 'function');
@@ -4550,7 +4561,7 @@ console.log('\n2. services/openai.js');
     userMessage: 'Je cherche un appartement à Gombe',
   });
   check('a turn with no tool calls returns the model text directly after exactly one API call', () => {
-    assert.strictEqual(simpleTurn.reply, 'Bonjour ! Quel budget souhaitez-vous prévoir ?');
+    assert.strictEqual(stripFallbackLink(simpleTurn.reply), 'Bonjour ! Quel budget souhaitez-vous prévoir ?');
     assert.strictEqual(simpleTurn.iterations, 1);
     assert.deepStrictEqual(simpleTurn.toolCalls, []);
   });
@@ -4579,7 +4590,7 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(toolTurn.iterations, 2);
     assert.strictEqual(toolTurn.toolCalls.length, 1);
     assert.strictEqual(toolTurn.toolCalls[0].name, 'search_properties');
-    assert.strictEqual(toolTurn.reply, 'Rien à Gombe pour le moment, voulez-vous élargir la recherche ?');
+    assert.strictEqual(stripFallbackLink(toolTurn.reply), 'Rien à Gombe pour le moment, voulez-vous élargir la recherche ?');
   });
   check('the tool result actually reflects the real (unconfigured-DB) search_unavailable outcome, not a guess', () => {
     assert.deepStrictEqual(toolTurn.toolCalls[0].result, { error: 'search_unavailable' });
@@ -4689,7 +4700,7 @@ console.log('\n2. services/openai.js');
   check('sends exactly one WhatsApp reply, and it is the buyer assistant\'s own text — never the generic agent-intake reply', () => {
     assert.strictEqual(httpCalls.length, 1);
     assert.strictEqual(httpCalls[0].data.to, '243920000001');
-    assert.strictEqual(httpCalls[0].data.text.body, 'Je vérifie ce que nous avons à Gombe pour 2 chambres...');
+    assert.strictEqual(stripFallbackLink(httpCalls[0].data.text.body), 'Je vérifie ce que nous avons à Gombe pour 2 chambres...');
     assert.notStrictEqual(httpCalls[0].data.text.body, 'GENERIC_AGENT_REPLY_MUST_NOT_BE_SENT_TO_A_BUYER');
   });
 
@@ -12182,6 +12193,57 @@ console.log('\n2. services/openai.js');
         }, 'no utm_source: the saved alert copies this query');
         assert.ok(u.searchParams.get('next').startsWith('/listings?'), 'a same-site path the sign-up accepts');
       });
+      check('get_site_link: a fixed page per purpose, prefilled from what the customer said, never repeated within 30 min', () => {
+        ai140._resetSiteLinksForTests();
+        const ctx = { conversationId: 9140, requirements: { transaction_type: 'location', commune: 'limete', price_max: 300, bedrooms: 2, property_type: 'appartement' } };
+        const find = ai140.executeGetSiteLink({ purpose: 'trouver_pour_moi' }, ctx);
+        const fu = new URL(find.url);
+        assert.strictEqual(fu.pathname, '/trouver-pour-moi');
+        assert.deepStrictEqual(Object.fromEntries(fu.searchParams), {
+          transaction_type: 'location', commune: 'Limete', property_type: 'appartement', price_max: '300', beds_min: '2', utm_source: 'whatsapp_assistant',
+        }, 'the request page reads the same names as a /listings search');
+        assert.strictEqual(find.already_sent, false);
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'trouver_pour_moi' }, ctx).already_sent, true, 'the same link twice in 30 min is flagged');
+        assert.match(ai140.executeGetSiteLink({ purpose: 'alerte' }, ctx).url, /^https:\/\/lukkaplace\.com\/compte\/inscription\?next=%2Flistings/);
+        const empty = ai140.executeGetSiteLink({ purpose: 'alerte' }, { conversationId: 9141, requirements: {} });
+        assert.strictEqual(empty.purpose, 'trouver_pour_moi', 'nothing to watch: the request page asks instead');
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'toutes_les_annonces' }, { conversationId: 9142 }).url, 'https://lukkaplace.com/listings?ville=toutes&utm_source=whatsapp_assistant');
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'guides' }, { conversationId: 9142 }).url, 'https://lukkaplace.com/guides?utm_source=whatsapp_assistant');
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'prix' }, { conversationId: 9142 }).url, 'https://lukkaplace.com/combien-coute?utm_source=whatsapp_assistant');
+        assert.deepStrictEqual(ai140.executeGetSiteLink({ purpose: 'https://evil.example' }, {}), { error: 'unknown_purpose' });
+        assert.match(ai140.BUYER_SYSTEM_PROMPT, /12\. Une réponse SANS recherche/);
+      });
+      check('finaliseBuyerLinks: plain links only, invented ones dropped, one added when none is left', () => {
+        ai140._resetSiteLinksForTests();
+        const guide = 'https://lukkaplace.com/guides?utm_source=whatsapp_assistant';
+        const calls = [{ name: 'get_site_link', result: { purpose: 'guides', url: guide, already_sent: false } }];
+        const a = ai140.finaliseBuyerLinks({ reply: `Voir nos guides ici : [Consultez nos guides](${guide}).`, toolCalls: calls, userMessage: 'La visite est gratuite ?', context: { conversationId: 'f1' } });
+        assert.strictEqual(a, `Voir nos guides ici : ${guide}.`, 'markdown becomes the link alone; nothing added');
+
+        const b = ai140.finaliseBuyerLinks({
+          reply: "Je suis l'assistant de Lukka Place.\n\nPour découvrir nos annonces : [Lukka Place](https://www.lukkaplace.com)",
+          userMessage: "À qui j'ai l'honneur ?", context: { conversationId: 'f2', requirements: {} },
+        });
+        assert.doesNotMatch(b, /www\.lukkaplace\.com/, 'an invented link is dropped');
+        assert.match(b, /Dites-nous ce que vous cherchez, des agences vous contactent :\nhttps:\/\/lukkaplace\.com\/trouver-pour-moi\?utm_source=whatsapp_assistant$/);
+
+        const c = ai140.finaliseBuyerLinks({ reply: 'Bonjour !', userMessage: 'Bonjour', context: { conversationId: 'f3', requirements: { commune: 'Limete', price_max: 300 } } });
+        assert.match(c, /Recevez sur WhatsApp chaque nouveau bien[^\n]*\nhttps:\/\/lukkaplace\.com\/compte\/inscription\?next=/, 'criteria known → the alert link');
+
+        assert.strictEqual(ai140.finaliseBuyerLinks({ reply: 'Avec plaisir !', userMessage: 'merci', context: { conversationId: 'f4' } }), 'Avec plaisir !', 'nothing after a bare thanks');
+        assert.strictEqual(ai140.finaliseBuyerLinks({ reply: 'Un agent vous répond.', toolCalls: [{ name: 'handoff_to_agent', result: { handed_off: true } }], userMessage: 'je veux parler à quelqu\'un', context: { conversationId: 'f5' } }), 'Un agent vous répond.', 'nothing once a person takes over');
+
+        const earlier = 'https://lukkaplace.com/listings/1522';
+        assert.strictEqual(ai140.finaliseBuyerLinks({ reply: `Le voici : ${earlier}`, history: [{ direction: 'outbound', text: `1. Parcelle ${earlier}` }], userMessage: 'le premier ?', context: { conversationId: 'f6' } }), `Le voici : ${earlier}`, 'a link sent earlier in the conversation may be repeated');
+
+        // The same fallback again within 30 min moves to the next page, then stops.
+        const d1 = ai140.finaliseBuyerLinks({ reply: 'Bonjour !', userMessage: 'Bonjour', context: { conversationId: 'f7', requirements: {} } });
+        const d2 = ai140.finaliseBuyerLinks({ reply: 'Re-bonjour !', userMessage: 'Bonjour', context: { conversationId: 'f7', requirements: {} } });
+        const d3 = ai140.finaliseBuyerLinks({ reply: 'Encore là !', userMessage: 'Bonjour', context: { conversationId: 'f7', requirements: {} } });
+        assert.match(d1, /trouver-pour-moi/);
+        assert.match(d2, /listings\?ville=toutes/);
+        assert.strictEqual(d3, 'Encore là !');
+      });
 
       const CUST140 = '243970014000';
       const conv140 = dbService.createConversation(CUST140);
@@ -17033,7 +17095,7 @@ console.log('\n2. services/openai.js');
       await settle(600);
       check('1 — "je contacte parce que j\'ai vu…" goes to the customer assistant, never becomes a name', () => {
         assert.strictEqual(sent96(C1).length, 1);
-        assert.strictEqual(sent96(C1)[0].data.text.body, 'ASSISTANT_96_C1');
+        assert.strictEqual(stripFallbackLink(sent96(C1)[0].data.text.body), 'ASSISTANT_96_C1');
         assert.ok(!onboarding.getSession(C1), 'no onboarding session');
         assert.strictEqual(rows96(C1), 0);
         assert.strictEqual(openaiCalls.length, calls1 + 1, 'only the assistant turn, no extraction');
@@ -17065,7 +17127,7 @@ console.log('\n2. services/openai.js');
         await settle(600);
       }
       check('2 — a customer with a confirmed visit: every question answered by the customer assistant', () => {
-        const bodies = sent96(C2).map((c) => c.data.text?.body);
+        const bodies = sent96(C2).map((c) => stripFallbackLink(c.data.text?.body));
         assert.deepStrictEqual(bodies, [
           'ASSISTANT_96_wamid.C96_21',
           'ASSISTANT_96_wamid.C96_22',
@@ -17140,7 +17202,7 @@ console.log('\n2. services/openai.js');
         assert.strictEqual(dbService.getListing(draft6.id).status, 'customer_message');
         assert.ok(!dbService.findLatestPendingListing(C6));
         assert.ok(!onboarding.getSession(C6));
-        assert.deepStrictEqual(sent96(C6).map((c) => c.data.text?.body), ['ASSISTANT_96_C6']);
+        assert.deepStrictEqual(sent96(C6).map((c) => stripFallbackLink(c.data.text?.body)), ['ASSISTANT_96_C6']);
       });
 
       // --- An agent's draft with text: a sentence is asked again, nothing is closed.

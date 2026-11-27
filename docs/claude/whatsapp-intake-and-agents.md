@@ -200,6 +200,26 @@ filtered /listings link by hand. Now:
   one on production); the round trip is the site's existing one. Sign-ups
   count under entree=alert — a 'whatsapp' entry would need a web change
   (lib/signupFunnelRules.js SIGNUP_ENTRIES).
+- **Every reply carries one link** (owner, 2026-11-27). Tool
+  `get_site_link` (`executeGetSiteLink`): the model picks a purpose, never a
+  URL — trouver_pour_moi (/trouver-pour-moi, prefilled with the known
+  criteria: it reads the /listings names), alerte (the sign-up + alert link
+  from the conversation's criteria; with none it becomes trouver_pour_moi),
+  toutes_les_annonces (/listings?ville=toutes), guides (/guides), prix
+  (/combien-coute); utm_source=whatsapp_assistant; the same purpose in a
+  conversation within 30 min comes back `already_sent`. Rules 12–13 say when,
+  and forbid [texte](lien) and general figures on fees, deposit or visits.
+- **The model is not trusted with links alone** — `finaliseBuyerLinks` runs
+  on every reply: [texte](lien) → the link; a line with a link no tool
+  returned (this turn, or an outbound message earlier in the conversation) is
+  dropped; a reply left with none gets one — alert when criteria are known,
+  else Trouver pour moi, else all listings, skipping any sent in the last
+  30 min — but never after a bare thanks/ok (quickReplies ack) or a handoff.
+  Measured on 13 real customer questions (2026-11-27): the model alone used
+  the tool in 6, invented "https://www.lukkaplace.com" twice and wrote
+  markdown links; with this step 12/13 carried one valid link ("merci": none),
+  no invented link, no markdown. Tests about routing compare
+  `stripFallbackLink(body)`.
 
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de

@@ -240,9 +240,49 @@ function settled(map, timeoutMs = 800) {
   });
 }
 
-function showView(map, { center, zoom }) {
+/**
+ * How far the phone map's floating controls reach into the map, in pixels:
+ * the search and chips from the top (ListingsSplitView data-map-chrome), the
+ * "Voir N biens" / "Liste" pills from the bottom (MobileMapBar data-map-bar).
+ * 0 where they are not shown (desktop) or slid away while the map moves.
+ * (2026-11-28, owner: the header covered pins on the first view.)
+ */
+function chromeInsets(map) {
+  const div = map?.getDiv?.();
+  const layer = div?.closest?.('[data-map-layer]');
+  if (!div || !layer) return { top: 0, bottom: 0 };
+  const box = div.getBoundingClientRect();
+  const top = layer.querySelector('[data-map-chrome]')?.getBoundingClientRect();
+  const bar = layer.querySelector('[data-map-bar]')?.getBoundingClientRect();
+  const inset = (value) => Math.min(Math.max(0, Math.round(value)), box.height * 0.3);
+  return {
+    top: top?.height ? inset(top.bottom - box.top) : 0,
+    bottom: bar?.height ? inset(box.bottom - bar.top) : 0,
+  };
+}
+
+/** A view moved so its centre sits in the middle of the uncovered map, not under the controls. */
+function clearOfChrome(map, view) {
+  const { top, bottom } = chromeInsets(map);
+  const shift = (top - bottom) / 2;
+  if (!view?.center || !Number.isFinite(view.zoom) || !shift) return view;
+  const lat = typeof view.center.lat === 'function' ? view.center.lat() : view.center.lat;
+  const lng = typeof view.center.lng === 'function' ? view.center.lng() : view.center.lng;
+  // Web Mercator: metres per screen pixel at this latitude and zoom.
+  const metresPerPixel = (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** view.zoom;
+  return { ...view, center: { lat: lat + (shift * metresPerPixel) / 111320, lng } };
+}
+
+function showView(map, view) {
+  const { center, zoom } = clearOfChrome(map, view);
   map.setCenter(center);
   map.setZoom(zoom);
+}
+
+/** fitBounds padding that keeps the fitted area clear of the phone's controls. */
+function fitPadding(map, base) {
+  const { top, bottom } = chromeInsets(map);
+  return { top: base + top, right: base, bottom: base + bottom, left: base };
 }
 
 function fitTo(map, bounds, { exact = false, home = KINSHASA_DEFAULT_VIEW } = {}) {
@@ -265,7 +305,7 @@ function fitTo(map, bounds, { exact = false, home = KINSHASA_DEFAULT_VIEW } = {}
   }
   map.fitBounds(
     new google.maps.LatLngBounds({ lat: bounds.south, lng: bounds.west }, { lat: bounds.north, lng: bounds.east }),
-    32,
+    fitPadding(map, 32),
   );
   google.maps.event.addListenerOnce(map, 'idle', () => {
     if (map.getZoom() > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM);
@@ -769,7 +809,7 @@ export default function ListingsMap({
         const view = cityResultsView(ville, extent, { width: div?.clientWidth, height: div?.clientHeight })
           || homeViewRef.current;
         if (firstRun) showView(map, view);
-        else if (!(await flyTo(map, view)) || cancelledHome) return;
+        else if (!(await flyTo(map, clearOfChrome(map, view))) || cancelledHome) return;
         // The flight's last pan is not awaited by flyTo: count and fetch only
         // on the view the map really settled on.
         await settled(map);
@@ -795,7 +835,7 @@ export default function ListingsMap({
         // city rather than blinking. The first view of the page opens in
         // place — there is nowhere to fly from.
         if (firstRun) showView(mapRef.current, placeView);
-        else if (!(await flyTo(mapRef.current, placeView)) || cancelled) return;
+        else if (!(await flyTo(mapRef.current, clearOfChrome(mapRef.current, placeView))) || cancelled) return;
         await settled(mapRef.current);
         if (cancelled) return;
         req.positioning = false;
@@ -968,7 +1008,7 @@ export default function ListingsMap({
         // events, so the map stays draggable right up to it.
         // Below the floating search bar on a phone.
         // Below the phone's liquid-glass search panel (ListingsSplitView).
-        <div className="pointer-events-none absolute inset-x-0 top-[8rem] z-20 flex flex-col items-center gap-2 px-3 lg:top-3">
+        <div className="pointer-events-none absolute inset-x-0 top-[6.5rem] z-20 flex flex-col items-center gap-2 px-3 lg:top-3">
           <p
             aria-live="polite"
             className={`u-tabular rounded-full bg-surface px-3.5 py-1.5 text-[0.75rem] font-semibold leading-5 text-ink shadow-[0_2px_8px_rgba(0,0,0,0.12)] transition-opacity ${

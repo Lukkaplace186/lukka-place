@@ -327,9 +327,12 @@ export default function ListingsSplitView({
             <div
               data-map-glass
               data-away={glassAway ? 'true' : 'false'}
-              className="lkp-glass-wrap pointer-events-none absolute inset-x-0 top-0 z-30 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden"
+              className="lkp-glass-wrap pointer-events-none absolute inset-x-0 top-0 z-30 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden"
             >
-              <div className="u-liquid-glass pointer-events-auto rounded-[22px] px-2.5 pb-2 pt-2.5">
+              {/* No panel behind the controls since 2026-11-28: they float
+                  on their own (MobileMapChrome). data-map-chrome is what the
+                  map measures to keep its first view clear of them. */}
+              <div data-map-chrome>
                 <MobileMapChrome params={params} propertyTypes={propertyTypes} />
               </div>
             </div>

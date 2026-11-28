@@ -1457,6 +1457,16 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .u-liquid-glass { background: rgb(255 255 255 / 0.94); }
 }
+/* Phone map controls since 2026-11-28 (owner: the glass panel "eats too much
+   space"): no panel behind them any more. ☰, search, filters and each chip
+   float on their own, so the map shows between them; each is a near-opaque
+   white pill with a soft two-step shadow, readable over a crowd of price
+   tags, and no backdrop blur (one per control would cost frames on a phone). */
+.lkp-map-control {
+  background: rgb(255 255 255 / 0.94);
+  border: 1px solid rgb(15 23 42 / 0.06);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1), 0 3px 10px -2px rgb(15 23 42 / 0.16);
+}
 /* One header on the phone map (2026-11-17, owner: the logo bar and the glass
    panel together took too much of the screen). While the map is open on a
    phone, the site's logo bar steps aside; the glass panel carries ☰ (it

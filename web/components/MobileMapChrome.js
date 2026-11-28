@@ -34,11 +34,13 @@ import { useT } from '@/lib/i18n/client';
 export default function MobileMapChrome({ params, propertyTypes = [] }) {
   const t = useT();
   return (
-    // The phone map's whole header since 2026-11-17: ☰, search, filters and
-    // the chips on one liquid-glass panel (ListingsSplitView); the site's logo
-    // bar steps aside while the map is open. Fields are lighter glass panes.
+    // The phone map's whole header since 2026-11-17 (the site's logo bar steps
+    // aside while the map is open). Compact since 2026-11-28 (owner: "eating
+    // too much space"): one 40px row and one 32px row of chips, each control
+    // floating on its own (.lkp-map-control) with the map visible between
+    // them — 86px instead of the 113px glass panel.
     <div className="lg:hidden">
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5">
       {/* The site's logo bar steps aside while the phone map is open
           (app/globals.css, [data-site-header]); its menu lives here. */}
       <button
@@ -46,9 +48,9 @@ export default function MobileMapChrome({ params, propertyTypes = [] }) {
         data-site-menu-button
         onClick={() => openSiteMenu()}
         aria-label={t('nav.openMenu')}
-        className="u-press u-liquid-glass-field pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink"
+        className="u-press u-hit lkp-map-control pointer-events-auto relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink"
       >
-        <Menu strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5" />
+        <Menu strokeWidth={ICON_STROKE_WIDTH} className="h-[18px] w-[18px]" />
       </button>
       <LocationAutocomplete
         preserveParams
@@ -57,16 +59,16 @@ export default function MobileMapChrome({ params, propertyTypes = [] }) {
         ariaLabel="Rechercher sur la carte"
         showIcon
         showClear
-        rowClassName="flex min-w-0 flex-1 items-center gap-2"
+        rowClassName="flex h-10 min-w-0 flex-1 items-center gap-2"
         inputClassName="min-w-0 flex-1 bg-transparent text-[0.875rem] text-ink placeholder:text-ink-25 focus:outline-none"
-        className="u-liquid-glass-field pointer-events-auto min-w-0 flex-1 rounded-full px-4 py-2.5"
+        className="lkp-map-control pointer-events-auto min-w-0 flex-1 rounded-[20px] px-3.5"
       />
 
       <button
         type="button"
         onClick={() => openFiltersDrawer()}
         aria-label={t('listings.filters.moreFilters')}
-        className="u-press u-liquid-glass-field pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-70"
+        className="u-press u-hit lkp-map-control pointer-events-auto relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-70"
       >
         <SlidersHorizontal strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
       </button>

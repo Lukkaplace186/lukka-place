@@ -62,3 +62,17 @@ Masina, a building pin opening a white panel with no way out.
   whole row = link, FR/EN keys `listings.map.building.*`); desktop keeps the
   side panel. It was a full-height panel whose title and close button sat
   under the search panel (z-30, later in the DOM).
+
+## Compact phone map controls (2026-11-28)
+
+Owner: the glass panel over the phone map "eats too much space" and covers
+pins on the first view. The 113px liquid-glass panel is gone: ☰ / search /
+filters are one 40px row and Louer·Acheter / Prix / Chambres one 32px row,
+each control floating on its own (`.lkp-map-control`, near-opaque white,
+two-step shadow, no blur) with the map visible between them — 87px in all.
+`ListingsMap` measures the controls (`[data-map-chrome]`, MobileMapBar's
+`[data-map-bar]`) and centres every first view, flight and fit in the
+uncovered part of the map (`clearOfChrome`, `fitPadding`). Measured on the
+live map before the change: 423 price tags on one phone screen, 99%
+overlapping another, 30 under the header; 322 of 1,038 Kinshasa pins (31%)
+are commune estimates, not points. Test: `web/tests/unit/commune-scatter.test.js`.

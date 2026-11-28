@@ -21223,6 +21223,69 @@ console.log('\n2. services/openai.js');
   }
 
   // ---------------------------------------------------------------------------
+  // §142 The gpt-5 family gets its own draft section (2026-11-28)
+  // ---------------------------------------------------------------------------
+  // gpt-5.1 followed "le message porte sur ce brouillon" to the letter: full
+  // new listings sent with a draft open were read as corrections of it.
+  console.log('\n§142 gpt-5 reads a draft with an explicit decision; gpt-4o keeps its text');
+  {
+    const ai142 = openaiService;
+    const saved142 = process.env.INTAKE_GPT5_PROMPT;
+    try {
+      delete process.env.INTAKE_GPT5_PROMPT;
+      check('gpt-4o and gpt-4.1 keep SYSTEM_PROMPT byte for byte; gpt-5.1 gets the gpt-5 text', () => {
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4o'), ai142.SYSTEM_PROMPT);
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4.1'), ai142.SYSTEM_PROMPT);
+        const p = ai142.intakeSystemPromptFor('gpt-5.1@none');
+        assert.notStrictEqual(p, ai142.SYSTEM_PROMPT);
+        assert.match(p, /DÉCIDE D'ABORD DE QUOI PARLE LE MESSAGE/);
+        assert.match(p, /NOUVELLE ANNONCE[\s\S]*ne reprends AUCUNE valeur du brouillon/);
+        assert.doesNotMatch(p, /presque toujours une modification/, 'no sentence leans towards "correction"');
+        assert.doesNotMatch(p, /il porte sur ce brouillon\./);
+      });
+      check('the draft note: gpt-4o\'s is unchanged; gpt-5\'s lists the four possibilities', () => {
+        assert.match(ai142.draftContextNote('gpt-4o', { price: 600 }), /^BROUILLON EN COURS — annonce déjà enregistrée[\s\S]*porte sur ce brouillon/);
+        assert.match(ai142.draftContextNote('gpt-5.1@none', { price: 600 }), /corriger ce brouillon, poser une question, le confirmer, ou être une NOUVELLE annonce/);
+      });
+      check('the background trial rebuilds gpt-4o\'s messages for gpt-5; INTAKE_GPT5_PROMPT=off gives the base text', () => {
+        const msgs = [
+          { role: 'system', content: ai142.SYSTEM_PROMPT },
+          { role: 'system', content: ai142.draftContextNote('gpt-4o', { commune: 'Kintambo', price: 600 }) },
+          { role: 'user', content: [{ type: 'text', text: 'x' }] },
+        ];
+        const adapted = ai142.adaptIntakeMessages('gpt-5.1@none', msgs);
+        assert.strictEqual(adapted[0].content, ai142.gpt5SystemPrompt());
+        assert.match(adapted[1].content, /^CONTEXTE — [\s\S]*"commune":"Kintambo"/);
+        assert.strictEqual(adapted[2], msgs[2]);
+        assert.strictEqual(ai142.adaptIntakeMessages('gpt-4o', msgs), msgs);
+        process.env.INTAKE_GPT5_PROMPT = 'off';
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-5.1@none'), ai142.SYSTEM_PROMPT);
+        delete process.env.INTAKE_GPT5_PROMPT;
+      });
+      await checkAsync('the request: gpt-5.1 asks the 24 h cache under its own key, thinking level, no temperature; gpt-4o unchanged', async () => {
+        nextCompletion = cannedCompletion();
+        await ai142.parseMessage('Studio à louer Gombe 400$', { model: 'gpt-5.1@none' });
+        const g5 = openaiCalls.at(-1);
+        assert.deepStrictEqual(
+          [g5.model, g5.reasoning_effort, g5.temperature, g5.prompt_cache_retention, g5.prompt_cache_key],
+          ['gpt-5.1', 'none', undefined, '24h', 'lukka-intake-gpt5'],
+        );
+        assert.strictEqual(g5.messages[0].content, ai142.gpt5SystemPrompt());
+        nextCompletion = cannedCompletion();
+        await ai142.parseMessage('Studio à louer Gombe 400$', { model: 'gpt-4o' });
+        const g4 = openaiCalls.at(-1);
+        assert.deepStrictEqual(
+          [g4.model, g4.reasoning_effort, g4.temperature, g4.prompt_cache_retention, g4.prompt_cache_key],
+          ['gpt-4o', undefined, 0, undefined, 'lukka-intake'],
+        );
+        assert.strictEqual(g4.messages[0].content, ai142.SYSTEM_PROMPT);
+      });
+    } finally {
+      if (saved142 === undefined) delete process.env.INTAKE_GPT5_PROMPT; else process.env.INTAKE_GPT5_PROMPT = saved142;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // §138 WhatsApp refusals and a Chakra that stops forwarding raise ops alerts (2026-11-26)
   // ---------------------------------------------------------------------------
   // Meta's billing failed (131042) and every send was refused for six hours

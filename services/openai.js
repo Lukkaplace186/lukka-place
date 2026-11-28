@@ -321,6 +321,95 @@ RÈGLES POUR whatsapp_reply
 - N'inclus JAMAIS de données que tu n'as pas réellement extraites du message.`;
 
 /**
+ * The gpt-5 family reads the draft section differently (2026-11-28).
+ *
+ * The 3-day gpt-5.1 trial disagreed with gpt-4o on 56 messages; read by hand,
+ * gpt-4o was right on ~25, gpt-5.1 on ~9. Nearly every gpt-5.1 error came with
+ * an open draft: full new listings read as corrections of it (#446, #461,
+ * #492, #504), communes left out, prices carried over from it. The draft
+ * section was written against gpt-4o: "le message est presque toujours une
+ * modification du brouillon", "il porte sur ce brouillon", "renvoie le
+ * brouillon COMPLET". gpt-4o treats those as a lean and still spots a new
+ * listing; gpt-5.1 follows them to the letter. For the gpt-5 family only, the
+ * section starts with an explicit decision — new listing / correction /
+ * question — and a new listing is read from the message alone. gpt-4o keeps
+ * SYSTEM_PROMPT unchanged. INTAKE_GPT5_PROMPT=off gives gpt-5 the base text.
+ */
+const GPT5_PROMPT_PATCHES = [
+  [
+    "- Si un BROUILLON EN COURS t'est fourni, ne traite JAMAIS le message comme du bruit : il porte sur ce brouillon.",
+    "- Si un BROUILLON EN COURS t'est fourni, ne traite JAMAIS le message comme du bruit : décide d'abord s'il corrige ce brouillon, s'il pose une question, ou s'il est une NOUVELLE annonce (section BROUILLON EN COURS ci-dessous).",
+  ],
+  [
+    `- Le message est presque toujours une modification du brouillon (prix, chambres, commune, garantie, référence...), une confirmation, ou une question à son sujet.
+- Mets is_listing à false, SAUF si le message décrit clairement un bien DIFFÉRENT et supplémentaire (une seconde annonce). Une reformulation, un ajout ou une correction du même bien => is_listing false.
+- Dans extracted_data, renvoie le brouillon COMPLET après fusion`,
+    `- DÉCIDE D'ABORD DE QUOI PARLE LE MESSAGE, puis applique UNE seule des trois règles :
+  1. NOUVELLE ANNONCE — le message décrit à lui seul un bien comme une annonce qu'on publierait (un type de bien avec un lieu, un prix ou une composition), même si un brouillon existe. C'est le cas en particulier quand sa commune, son quartier, son prix, son type de bien ou ses chambres diffèrent du brouillon. Alors is_listing = true, is_correction = false, et extracted_data ne contient QUE ce que dit le message : ne reprends AUCUNE valeur du brouillon (ni commune, ni prix, ni chambres, ni conditions d'entrée).
+  2. CORRECTION — le message est court et change un ou quelques champs du brouillon, qu'il soit écrit comme une affirmation ou comme une question (« non 1100$ », « 3 chambres », « on peut mettre 1200$ ? », « c'est 3 chambres non ? », « vous pouvez enlever la commission ? », « c'est à Ngaliema »). Alors is_listing = false, is_correction = true, et les règles de fusion ci-dessous. Une question qui propose ou conteste une valeur d'un champ du brouillon (« … non ? », « … plutôt ? », « on peut mettre … ? », « au lieu de … ? », « vous avez mis X alors que c'est Y ? ») est une CORRECTION : applique la valeur proposée.
+  3. QUESTION OU AUTRE — une question sur le service ou la publication (« c'est quand que ce sera publié ? », un lien qui ne marche pas), un numéro de contact, « la vidéo », « autres », un remerciement : is_listing = false, is_correction = false, is_confirmed = false, et aucun champ ne change (renvoie le brouillon tel quel). Seul un accord explicite (« OK », « oui publiez », « c'est bon ») met is_confirmed à true.
+- Pour une CORRECTION, dans extracted_data, renvoie le brouillon COMPLET après fusion`,
+  ],
+  [
+    'Les mêmes règles s\'appliquent : le message est presque toujours une modification de cette annonce. Mets alors is_correction à true.',
+    'Les mêmes règles s\'appliquent : décide d\'abord s\'il s\'agit d\'une NOUVELLE annonce, d\'une CORRECTION de celle-ci ou d\'une QUESTION. Une correction de cette annonce met is_correction à true.',
+  ],
+];
+
+let gpt5Prompt = null;
+/** SYSTEM_PROMPT with the gpt-5 draft section; throws if a patch no longer matches. */
+function gpt5SystemPrompt() {
+  if (gpt5Prompt) return gpt5Prompt;
+  let text = SYSTEM_PROMPT;
+  for (const [from, to] of GPT5_PROMPT_PATCHES) {
+    if (!text.includes(from)) throw new Error(`gpt-5 prompt patch no longer matches SYSTEM_PROMPT: ${from.slice(0, 80)}`);
+    text = text.replace(from, to);
+  }
+  text += `\n\nCOMMUNE (rappel)\n- Une commune nommée dans le message (« à Kintambo », « commune de Kalamu », « Kintambo Jamaïque », « Limete industriel ») va TOUJOURS dans commune ; le nom qui l'accompagne va dans quartier. Ne laisse jamais commune vide quand le message la nomme.`;
+  gpt5Prompt = text;
+  return text;
+}
+
+/** The reasoning models get their own text; gpt-4o and gpt-4.1 the base. */
+function usesGpt5Prompt(modelName) {
+  const env = String(process.env.INTAKE_GPT5_PROMPT || '').trim().toLowerCase();
+  return env !== 'off' && /^(gpt-5|gpt-6|o\d)/.test(String(modelName || '').split('@')[0]);
+}
+
+function intakeSystemPromptFor(modelName) {
+  return usesGpt5Prompt(modelName) ? gpt5SystemPrompt() : SYSTEM_PROMPT;
+}
+
+function draftContextNote(modelName, draft) {
+  if (usesGpt5Prompt(modelName)) {
+    return 'CONTEXTE — cet agent a déjà une annonce en attente de son "OK" (brouillon) :\n'
+      + `${JSON.stringify(draft)}\n`
+      + 'Le message ci-dessous peut corriger ce brouillon, poser une question, le confirmer, ou être une NOUVELLE annonce : '
+      + 'décide d\'abord lequel (section BROUILLON EN COURS — BOUCLE DE CORRECTION).';
+  }
+  return 'BROUILLON EN COURS — annonce déjà enregistrée pour cet agent, en attente de son "OK" :\n'
+    + `${JSON.stringify(draft)}\n`
+    + 'Le message ci-dessous porte sur ce brouillon : applique la section '
+    + 'BROUILLON EN COURS — BOUCLE DE CORRECTION.';
+}
+
+/**
+ * The background trial gets gpt-4o's messages; rebuild the two system parts
+ * for the trial model (the draft is recovered from gpt-4o's context note).
+ */
+function adaptIntakeMessages(modelName, messages) {
+  if (!usesGpt5Prompt(modelName)) return messages;
+  return messages.map((m, i) => {
+    if (i === 0 && m.role === 'system' && m.content === SYSTEM_PROMPT) return { ...m, content: gpt5SystemPrompt() };
+    if (m.role === 'system' && typeof m.content === 'string' && m.content.startsWith('BROUILLON EN COURS — annonce déjà enregistrée')) {
+      const json = m.content.split('\n')[1];
+      try { return { ...m, content: draftContextNote(modelName, JSON.parse(json)) }; } catch { return m; }
+    }
+    return m;
+  });
+}
+
+/**
  * Structured Outputs schema.
  *
  * `strict: true` has two hard requirements that are easy to get wrong and that
@@ -1098,16 +1187,19 @@ async function completeIntakeOpenAI(modelName, messages, { kind = 'intake' } = {
   const reasoning = /^(gpt-5|gpt-6|o\d)/.test(model);
   const completion = await getClient().chat.completions.create({
     model,
-    // gpt-4.1 keeps the cached prompt for 24 h (gpt-4o ignores the option —
-    // measured 2026-11-23: empty after 30 minutes with or without it).
-    ...(/^gpt-4\.1/.test(model) ? { prompt_cache_retention: '24h' } : {}),
+    // gpt-4.1 and gpt-5.x keep the cached prompt for 24 h (gpt-4o ignores the
+    // option — measured 2026-11-23: empty after 30 minutes with or without it).
+    // Without it the gpt-5.1 trial missed the cache on 46 % of reads
+    // (2.23 ¢ each against 0.81 ¢ on a hit — 2026-11-28).
+    ...(/^(gpt-4\.1|gpt-5)/.test(model) ? { prompt_cache_retention: '24h' } : {}),
     // Extraction, not creative writing — keep it deterministic.
     ...(reasoning ? (effort ? { reasoning_effort: effort } : {}) : { temperature: 0 }),
     // Reasoning models spend part of this on thinking before the answer.
     max_completion_tokens: reasoning ? INTAKE_MAX_OUTPUT_TOKENS * 3 : INTAKE_MAX_OUTPUT_TOKENS,
     // The system prompt and schema (~13k tokens) are identical on every call;
     // one key keeps them on the same cache shard (cached input is half price).
-    prompt_cache_key: 'lukka-intake',
+    // The gpt-5 family reads its own prompt text, so its own key.
+    prompt_cache_key: usesGpt5Prompt(modelName) ? 'lukka-intake-gpt5' : 'lukka-intake',
     response_format: RESPONSE_FORMAT,
     messages,
   });
@@ -1200,17 +1292,10 @@ async function parseMessage(text, {
 
   // Without a pending draft this stays exactly [system, user] — a first-contact
   // extraction must not pay for, or be influenced by, an empty context block.
-  const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
+  const messages = [{ role: 'system', content: intakeSystemPromptFor(model || MODEL) }];
 
   if (draft) {
-    messages.push({
-      role: 'system',
-      content:
-        'BROUILLON EN COURS — annonce déjà enregistrée pour cet agent, en attente de son "OK" :\n' +
-        `${JSON.stringify(draft)}\n` +
-        'Le message ci-dessous porte sur ce brouillon : applique la section ' +
-        'BROUILLON EN COURS — BOUCLE DE CORRECTION.',
-    });
+    messages.push({ role: 'system', content: draftContextNote(model || MODEL, draft) });
 
     for (const turn of Array.isArray(history) ? history.slice(-INTAKE_HISTORY_LIMIT) : []) {
       const role = turn?.role === 'assistant' ? 'assistant' : 'user';
@@ -1238,11 +1323,28 @@ async function parseMessage(text, {
   // Only the normal production read (no model named) starts a trial read — a
   // test run naming its models never does (2026-11-23).
   if (completion.provider !== 'claude' && !model) {
+    // Both readings go through production's location step before they are
+    // compared (2026-11-28): routes/webhook.js runs inferListingLocation on
+    // every read — "Kintambo Jamaïque" in the quartier gives commune
+    // Kintambo, "Kauka" becomes "Kauka I" — so a difference it erases is not
+    // a difference an agent would see.
+    const locateForComparison = (extracted) => {
+      try {
+        // eslint-disable-next-line global-require
+        const located = require('./locations').inferListingLocation({
+          commune: extracted.commune, quartier: extracted.quartier, reference: extracted.reference, city: extracted.city,
+        });
+        if (located.commune) extracted.commune = located.commune;
+        extracted.quartier = located.quartier ?? extracted.quartier;
+        if (located.locationTidied) extracted.reference = located.reference;
+      } catch { /* the comparison falls back to the raw reading */ }
+      return extracted;
+    };
     // eslint-disable-next-line global-require
     require('./claudeIntake').shadowCompare(
       messages,
       RESPONSE_FORMAT,
-      JSON.parse(JSON.stringify(parsed.extracted_data)),
+      locateForComparison(JSON.parse(JSON.stringify(parsed.extracted_data))),
       (extracted) => {
         normaliseEntryCosts(extracted, text);
         normaliseNegotiablePrice(extracted, text);
@@ -1250,13 +1352,13 @@ async function parseMessage(text, {
         normaliseWholeSale(extracted, text);
         normaliseMorcellements(extracted, text);
         normaliseCommercialExtraction(extracted);
-        return extracted;
+        return locateForComparison(extracted);
       },
       text,
       {
         // INTAKE_SHADOW=gpt-4.1 (2026-11-23): the trial reads with an OpenAI model.
         openaiRead: async (shadowModel, shadowMessages) => {
-          const read = await completeIntakeOpenAI(shadowModel, shadowMessages, { kind: 'intake-shadow' });
+          const read = await completeIntakeOpenAI(shadowModel, adaptIntakeMessages(shadowModel, shadowMessages), { kind: 'intake-shadow' });
           read.completion.usage = { ...read.completion.usage, usd: callCost(read.completion.model, read.completion.usage).usd };
           return read;
         },
@@ -2193,6 +2295,10 @@ module.exports = {
   executeSearchProperties,
   searchResultsUrl,
   alertSignupUrl,
+  intakeSystemPromptFor,
+  draftContextNote,
+  adaptIntakeMessages,
+  gpt5SystemPrompt,
   executeGetSiteLink,
   finaliseBuyerLinks,
   _resetSiteLinksForTests: () => SITE_LINKS_GIVEN.clear(),

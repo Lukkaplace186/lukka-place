@@ -588,3 +588,38 @@ decided in code after the model (`services/openai.js`, called in
 - **The gpt-5.1 trial** (owner, 2026-11-26): the gpt-4.1 trial was stopped a
   few hours early and `INTAKE_SHADOW=gpt-5.1@none` started, 3 days
   (`INTAKE_SHADOW_UNTIL`). `scripts/intake-shadow-report.js --model gpt-5.1`.
+- **What the live trial showed, and why** (2026-11-28, 136 messages): 1.43 ¢
+  a message (≈35 % under gpt-4o, not the 65 % of the warm-cache test), the
+  same reading on every field 51 %. The 56 text disagreements were read by
+  hand (with the draft the agent had open, rebuilt from SQLite): gpt-4o right
+  on ~25, gpt-5.1 on ~9. Nearly all gpt-5.1 errors came with an open draft —
+  full new listings read as corrections (#446, #461, #492, #504), communes
+  left out, a price carried over. Cause: the draft section and the context
+  note were written against gpt-4o ("le message ci-dessous porte sur ce
+  brouillon", "presque toujours une modification", "renvoie le brouillon
+  COMPLET"); gpt-4o treats them as a lean, gpt-5.1 obeys them.
+- **The gpt-5 family's own draft section** (`gpt5SystemPrompt`,
+  `GPT5_PROMPT_PATCHES`, `draftContextNote`, `adaptIntakeMessages`): exact
+  sentence swaps on SYSTEM_PROMPT (a patch that stops matching throws), so
+  everything else stays shared. It starts with a decision — NOUVELLE ANNONCE
+  (read from the message alone, no value from the draft) / CORRECTION
+  (affirmation or question) / QUESTION OU AUTRE (nothing changes; only an
+  explicit OK confirms) — plus a commune reminder. gpt-4o and gpt-4.1 keep
+  SYSTEM_PROMPT byte for byte; the trial's messages are rebuilt for gpt-5.
+  `INTAKE_GPT5_PROMPT=off` gives gpt-5 the base text. §142.
+- **Setup checked before a second trial** (2026-11-28):
+  - The first trial missed the prompt cache on 46 % of gpt-5.1 reads (2.23 ¢
+    each, 0.81 ¢ on a hit): gpt-5.x now asks `prompt_cache_retention: '24h'`
+    like gpt-4.1, under its own `prompt_cache_key` ('lukka-intake-gpt5',
+    its prompt differs). Live check: accepted, second call 98 % cached
+    (0.56 ¢).
+  - The trial compared readings before production's location step;
+    both readings now go through `inferListingLocation` first
+    (`locateForComparison`), so "Kintambo Jamaïque" in the quartier counts
+    as commune Kintambo for both, as it does on the card.
+  - Same schema, normalisers, photos, history and draft context as
+    gpt-4o; only the system prompt and the draft note differ. Not compared:
+    the reply text, and production's boundary re-read (gpt-4o only).
+  - Scored on 46 hand-labelled cases the same day: gpt-4o 45, gpt-5.1
+    with its own text 39–40 (no thinking) / 38–42 (low thinking), base text
+    36; runs vary by ±2–4.

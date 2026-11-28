@@ -45,33 +45,17 @@ const NON_FILTER_PARAMS = new Set(['page', 'sort', 'view', 'extent', ...MAP_BOUN
  */
 export const KINSHASA_DEFAULT_VIEW = { center: { lat: -4.355, lng: 15.3 }, zoom: 13 };
 
+/**
+ * Where /listings' map opens when no place is searched (2026-11-28, owner):
+ * the whole of Kinshasa, "a marketplace seen from above", so a visitor sees
+ * homes across every commune, never a guessed area or their GPS position.
+ * Zoom 12; the map centres it below the floating search (ListingsMap
+ * clearOfChrome). KINSHASA_DEFAULT_VIEW stays the projects map's view.
+ */
+export const KINSHASA_CITY_VIEW = { center: { lat: -4.3276, lng: 15.3136 }, zoom: 12 };
+
 /** A searched commune opens this close — the whole commune, not the city. */
 export const COMMUNE_VIEW_ZOOM = 14;
-
-/**
- * The place of the last search made on this phone (lib/searchHistory.js
- * entries, newest first), for the map's first view when the URL names no
- * place (2026-11-28, owner): "continue where you left off" instead of the
- * whole city. Only a commune in the city being shown; null otherwise.
- *
- * @param {Array<{href: string}>} entries
- * @param {string|null} ville the city of the current search (null = Kinshasa)
- */
-export function lastSearchedPlace(entries, ville = null) {
-  const latest = Array.isArray(entries) ? entries[0] : null;
-  if (!latest?.href) return null;
-  let query;
-  try {
-    query = new URL(latest.href, 'https://lukkaplace.com').searchParams;
-  } catch {
-    return null;
-  }
-  const commune = query.get('commune');
-  if (!commune || query.get('radius') === 'citywide') return null;
-  const sameCity = (findCity(query.get('ville'))?.name || DEFAULT_CITY) === (findCity(ville)?.name || DEFAULT_CITY);
-  if (!sameCity) return null;
-  return { commune, quartier: query.get('quartier') || null, near: null };
-}
 /** A searched quartier opens a step closer than its commune. */
 export const QUARTIER_VIEW_ZOOM = 15;
 /**

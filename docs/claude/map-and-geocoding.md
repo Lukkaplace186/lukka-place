@@ -99,3 +99,15 @@ Live-map simulation at iPhone size (headless Edge): today 416 tags on
 screen, 410 overlapping, 165 % of the screen; new opening view 171 tags,
 47 %; after one pile tap 39 tags, 11 overlapping, 16 %.
 Tests: `web/tests/unit/map-zone.test.js`, `map-markers-sql.test.js`.
+
+**Superseded the same day (owner, 2026-11-28):** the map opens on the whole
+city, "a marketplace seen from above", never a guessed area: the last-search
+and busiest-area opening and `?hotspot=1` are removed. No place searched →
+`KINSHASA_CITY_VIEW` (-4.3276, 15.3136, zoom 12; lib/mapViewport.js), centred
+below the floating controls. At zoom ≤ 13 (`DECLUTTER_MAX_ZOOM`) tags are
+spaced: `declutter` (lib/mapPinLayer.js) shows no two overlapping tags and no
+two points closer than 34 px, priority selected → buildings → lowest price;
+the rest are hidden (`data-hidden`) until zoomed in and stay in the count and
+the cards. A drawn zone turns it off. Searched places open at 14 / 15, where
+every tag shows. Simulated on the live map: 643 tags / 172 % of the screen at
+zoom 12 → about 30 spaced tags, 0 overlapping, 10 %.

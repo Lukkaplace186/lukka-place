@@ -1688,45 +1688,6 @@ export async function getMapMarkers(options = {}, bounds = null) {
   return { markers, approximate, unlocated, unlocatedIds, truncated };
 }
 
-/** Grid cell for the busiest area: ~2.8 km, about a phone map's width at zoom 14. */
-export const HOTSPOT_CELL_DEG = 0.025;
-
-/**
- * Where the most listings matching `options` stand (2026-11-28, owner: the
- * phone map opened on the whole city, ~420 price tags on one screen): the
- * centre of the HOTSPOT_CELL_DEG grid cell holding the most stored points,
- * inside the searched city's envelope. The map opens there one zoom closer
- * when no place is searched (components/ListingsMap.js). Stored coordinates
- * only: a commune estimate is not a place. `center: null` when none.
- *
- * @returns {Promise<{center: {lat:number, lng:number}|null, count: number}>}
- */
-export async function getMapHotspot(options = {}) {
-  const { whereClause, params } = buildFilters(options);
-  const searchedCity = searchCityOf(options);
-  const env = (searchedCity !== DEFAULT_CITY && cityEnvelope(searchedCity)) || KINSHASA_PROVINCE_ENVELOPE;
-  const values = [...params, env.south, env.north, env.west, env.east, HOTSPOT_CELL_DEG];
-  const [s, n, w, e, cell] = [values.length - 4, values.length - 3, values.length - 2, values.length - 1, values.length];
-  const { rows } = await getPool().query(
-    `WITH pts AS (
-       SELECT ${LAT_EXPR} AS lat, ${LNG_EXPR} AS lng ${MARKER_FROM}
-        WHERE ${whereClause}
-          AND ${LAT_EXPR} BETWEEN $${s} AND $${n} AND ${LNG_EXPR} BETWEEN $${w} AND $${e}
-     )
-     SELECT AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS count
-       FROM pts
-      GROUP BY FLOOR(lat / $${cell}), FLOOR(lng / $${cell})
-      ORDER BY COUNT(*) DESC, AVG(lat), AVG(lng)
-      LIMIT 1`,
-    values,
-  );
-  const row = rows[0];
-  const center = row && Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lng))
-    ? { lat: Number(row.lat), lng: Number(row.lng) }
-    : null;
-  return { center, count: Number.parseInt(row?.count, 10) || 0 };
-}
-
 /**
  * The area the map should open on when a search names no place: the box
  * around every listing matching `options` (location filters included — this

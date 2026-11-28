@@ -92,15 +92,3 @@ test('getMapExtent is null when nothing matching can be placed', async () => {
   assert.equal(extent, null);
   assert.equal(total, 2);
 });
-
-test('getMapHotspot keeps the approval gate and the city envelope, and returns the busiest cell (2026-11-28)', async () => {
-  enqueue([{ lat: '-4.339', lng: '15.264', count: '89' }]);
-  const hot = await listings.getMapHotspot({ transactionType: 'location' });
-  assert.equal(calls.length, 1);
-  assert.ok(calls[0].sql.includes(APPROVED));
-  assert.match(calls[0].sql, /GROUP BY FLOOR\(lat \/ \$\d+\), FLOOR\(lng \/ \$\d+\)/);
-  assert.deepEqual(calls[0].values.slice(-5), [-5.1, -3.9, 15.0, 16.6, listings.HOTSPOT_CELL_DEG]);
-  assert.deepEqual(hot, { center: { lat: -4.339, lng: 15.264 }, count: 89 });
-  enqueue([]);
-  assert.deepEqual(await listings.getMapHotspot({}), { center: null, count: 0 });
-});

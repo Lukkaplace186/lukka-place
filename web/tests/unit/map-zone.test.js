@@ -218,20 +218,6 @@ test('the map draws pins through keepPinInZone while a zone is on', () => {
   assert.match(src, /zone \? keepPinInZone\(zone, \{ lat: r\.lat, lng: r\.lng \}, spread\) : spread/);
 });
 
-test('the phone map opens on the last searched commune, else the busiest area, one zoom closer (2026-11-28)', async () => {
-  const { lastSearchedPlace, COMMUNE_VIEW_ZOOM } = await import('@/lib/mapViewport');
-  assert.deepEqual(lastSearchedPlace([{ href: '/listings?commune=Gombe&quartier=Golf&transaction_type=location' }]), { commune: 'Gombe', quartier: 'Golf', near: null });
-  assert.equal(lastSearchedPlace([{ href: '/listings?transaction_type=location' }]), null, 'no commune, no place');
-  assert.equal(lastSearchedPlace([{ href: '/listings?commune=Gombe&radius=citywide' }]), null);
-  assert.equal(lastSearchedPlace([{ href: '/listings?ville=Lubumbashi&commune=Kampemba' }]), null, 'another city is not this map');
-  assert.equal(lastSearchedPlace([]), null);
-  assert.equal(COMMUNE_VIEW_ZOOM, 14);
-  const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
-  assert.match(map, /const recent = firstRun \? lastSearchedPlace\(readRecentSearches\(\), ville\) : null;/, 'only the first view resumes a search');
-  assert.match(map, /if \(hotspot\) view = \{ center: hotspot, zoom: COMMUNE_VIEW_ZOOM \};/);
-  assert.match(readFileSync(path.join(process.cwd(), 'app/api/listings/map/route.js'), 'utf8'), /searchParams\.get\('hotspot'\) === '1'/);
-});
-
 test('zoomed out, tags are slimmer; a tap on a pile zooms into it (2026-11-28)', async () => {
   const { inPile, SLIM_TAG_MAX_ZOOM, PILE_ZOOM_LIMIT } = await import('@/lib/mapPinLayer');
   const tag = { left: 0, top: 0, right: 40, bottom: 20 };
@@ -245,4 +231,37 @@ test('zoomed out, tags are slimmer; a tap on a pile zooms into it (2026-11-28)',
   const layer = readFileSync(path.join(process.cwd(), 'lib/mapPinLayer.js'), 'utf8');
   assert.match(layer, /if \(handlers\.onPile && this\.#buried\(entry\)\) handlers\.onPile\(entry\.pin\);/);
   assert.match(readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8'), /map\.setZoom\(Math\.min\(\(map\.getZoom\(\) \?\? 13\) \+ PILE_ZOOM_STEP, PILE_ZOOM_LIMIT\)\)/);
+});
+
+test('the map opens on the whole city when no place is searched (2026-11-28, owner)', async () => {
+  const { KINSHASA_CITY_VIEW, KINSHASA_DEFAULT_VIEW } = await import('@/lib/mapViewport');
+  assert.deepEqual(KINSHASA_CITY_VIEW, { center: { lat: -4.3276, lng: 15.3136 }, zoom: 12 });
+  assert.equal(KINSHASA_DEFAULT_VIEW.zoom, 13, 'the projects map keeps its view');
+  const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(map, /\|\| \(homeViewRef\.current === KINSHASA_DEFAULT_VIEW \? KINSHASA_CITY_VIEW : homeViewRef\.current\)/);
+  assert.doesNotMatch(map, /hotspot|lastSearchedPlace/, 'no guessed area');
+  assert.match(map, /if \(!mapReady \|\| autoLocatedRef\.current \|\| pres !== '1'\) return;/, 'GPS only from "Biens près de moi"');
+});
+
+test('city view: tags never overlap and points stay 34px apart; buildings and low prices first', async () => {
+  const { declutter, DECLUTTER_MAX_ZOOM, DECLUTTER_MIN_GAP } = await import('@/lib/mapPinLayer');
+  assert.equal(DECLUTTER_MAX_ZOOM, 13);
+  assert.equal(DECLUTTER_MIN_GAP, 34);
+  const tag = (key, x, y, extra = {}) => ({ key, x, y, w: 40, h: 19, ...extra });
+  // Three tags on one spot: the building wins, then the lowest price.
+  assert.deepEqual([...declutter([tag('a', 100, 100, { price: 900 }), tag('b', 105, 100, { price: 400 }), tag('c', 110, 100, { building: true, price: 1500 })])], ['c']);
+  assert.deepEqual([...declutter([tag('a', 100, 100, { price: 900 }), tag('b', 105, 100, { price: 400 })])], ['b']);
+  // Far apart: both shown.
+  assert.equal(declutter([tag('a', 100, 100), tag('b', 200, 100)]).size, 2);
+  // Not overlapping but points closer than 34px (side by side, 33px): one.
+  assert.equal(declutter([tag('a', 100, 100, { w: 20 }), tag('b', 133, 100, { w: 20 })]).size, 1);
+  // The selected home is always shown.
+  assert.ok(declutter([tag('a', 100, 100, { price: 100 }), tag('b', 101, 100, { price: 900, active: true })]).has('b'));
+  // Price unknown goes last; the same input always gives the same tags.
+  assert.deepEqual([...declutter([tag('a', 100, 100, { price: null }), tag('b', 102, 100, { price: 700 })])], ['b']);
+  const layer = readFileSync(path.join(process.cwd(), 'lib/mapPinLayer.js'), 'utf8');
+  assert.match(layer, /const on = this\.declutterOn && Number\.isFinite\(zoom\) && zoom <= DECLUTTER_MAX_ZOOM;/);
+  const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(map, /layerRef\.current\?\.setDeclutter\(!zone\);/, 'a drawn zone shows every home');
+  assert.match(readFileSync(path.join(process.cwd(), 'app/globals.css'), 'utf8'), /\.lkp-pin\[data-hidden='true'\] \{ visibility: hidden; pointer-events: none; \}/);
 });

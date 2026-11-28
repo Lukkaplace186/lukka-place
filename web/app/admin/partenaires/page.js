@@ -4,7 +4,7 @@ import { can } from '@/lib/adminRoles';
 import { getAdminSession } from '@/lib/adminSession';
 import { buildHref, firstParam, parsePage } from '@/lib/adminPagination';
 import { CLICK_PERIODS, parseClickPeriod } from '@/lib/analytics';
-import { listPartnerFunnels } from '@/lib/partnersAdmin';
+import { countPartnerStatuses, listPartnerFunnels } from '@/lib/partnersAdmin';
 import { frNumber } from '@/lib/format';
 import { Chip, ErrorNote } from '../LeadRoutingUI';
 import Pagination from '../table/Pagination';
@@ -12,6 +12,7 @@ import { EmptyRow, TD_DENSE, TH_STICKY, TR_DENSE, TableFrame } from '../table/Ta
 import { BUTTON, BUTTON_PRIMARY, INPUT } from '../sales/styles';
 import { createPartnerAction } from './actions';
 import { FeeFields, flashFor, formatCost } from './partnerUi';
+import { PartnerBulkAllButtons, PartnerBulkBar, PartnerSelectAll, PartnerSelectBox, PartnerSelectionProvider } from './PartnerSelection';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,18 @@ const TYPES = [
 ];
 
 const TH_NUM = `${TH_STICKY} text-right`;
+
+/**
+ * The status chip of a code (lib/partnerRules.js partnerCodeState): its own
+ * switch, or — switched on but still not counting — why.
+ */
+const STATE_CHIP = {
+  active: { tone: 'success', labelKey: 'admin.partners.state.active' },
+  inactive: { tone: 'neutral', labelKey: 'admin.partners.state.inactive' },
+  campaign_off: { tone: 'warning', labelKey: 'admin.partners.state.campaignOff' },
+  agency_unmarked: { tone: 'warning', labelKey: 'admin.partners.state.agencyUnmarked' },
+  account_off: { tone: 'warning', labelKey: 'admin.partners.state.accountOff' },
+};
 const TD_NUM = `${TD_DENSE} u-tabular text-right`;
 
 /**
@@ -61,8 +74,12 @@ export default async function AdminPartnersPage({ searchParams }) {
 
   let result = null;
   let loadError = null;
+  let counts = null;
   try {
-    result = await listPartnerFunnels({ kind: type.kind, q: q || null, days: period.days, limit, offset });
+    [result, counts] = await Promise.all([
+      listPartnerFunnels({ kind: type.kind, q: q || null, days: period.days, limit, offset }),
+      canManage ? countPartnerStatuses({ kind: type.kind, q: q || null }) : null,
+    ]);
   } catch (err) {
     loadError = err.message;
   }
@@ -166,12 +183,23 @@ export default async function AdminPartnersPage({ searchParams }) {
       {result && !result.available ? <ErrorNote>{t('admin.partners.unavailable')}</ErrorNote> : null}
 
       {result?.available ? (
+        <MaybeSelection canManage={canManage} rows={rows} scope={{ kind: type.kind, q: q || null }} counts={counts}>
+        {canManage ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="u-micro text-ink-45">
+              {t('admin.partners.bulk.summary', { active: counts?.active ?? 0, inactive: counts?.inactive ?? 0 })}
+            </p>
+            <PartnerBulkAllButtons />
+          </div>
+        ) : null}
+        {canManage ? <PartnerBulkBar /> : null}
         <TableFrame
           minWidth="68rem"
           footer={<Pagination pathname={PATH} params={params} total={result.total} page={page} pageSize={pageSize} />}
         >
           <thead>
             <tr>
+              {canManage ? <th className={`${TH_STICKY} w-10`}><PartnerSelectAll /></th> : null}
               <th className={TH_STICKY}>{t('admin.partners.col.partner')}</th>
               <th className={TH_NUM}>{t('admin.partners.col.clicks')}</th>
               <th className={TH_NUM}>{t('admin.partners.col.visitors')}</th>
@@ -185,10 +213,15 @@ export default async function AdminPartnersPage({ searchParams }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <EmptyRow colSpan={9}>{type.kind === 'agent' ? t('admin.partners.emptyAgents') : t('admin.partners.empty')}</EmptyRow>
+              <EmptyRow colSpan={canManage ? 10 : 9}>{type.kind === 'agent' ? t('admin.partners.emptyAgents') : t('admin.partners.empty')}</EmptyRow>
             ) : null}
             {rows.map((row) => (
               <tr key={row.id} className={TR_DENSE}>
+                {canManage ? (
+                  <td className={`${TD_DENSE} w-10`}>
+                    <PartnerSelectBox id={row.id} name={row.code} />
+                  </td>
+                ) : null}
                 <td className={TD_DENSE}>
                   <Link href={`${PATH}/${row.id}`} className="font-semibold text-blue-deep hover:underline">
                     {row.kind === 'agent' ? row.agencyName || row.name : row.name}
@@ -196,7 +229,9 @@ export default async function AdminPartnersPage({ searchParams }) {
                   <div className="flex flex-wrap items-center gap-1.5 text-ink-45">
                     <span className="u-ref">{row.code}</span>
                     {row.handle ? <span>{row.handle}</span> : null}
-                    {row.status !== 'active' ? <Chip tone="neutral">{t('admin.partners.inactive')}</Chip> : null}
+                    <Chip tone={(STATE_CHIP[row.state] || STATE_CHIP.active).tone}>
+                      {t((STATE_CHIP[row.state] || STATE_CHIP.active).labelKey)}
+                    </Chip>
                   </div>
                 </td>
                 <td className={TD_NUM}>{frNumber(row.clicks)}</td>
@@ -211,9 +246,20 @@ export default async function AdminPartnersPage({ searchParams }) {
             ))}
           </tbody>
         </TableFrame>
+        </MaybeSelection>
       ) : null}
 
       <p className="u-micro max-w-[80ch] text-ink-45">{t('admin.partners.definitions')}</p>
     </div>
+  );
+}
+
+/** The selection context only for partners.manage; everyone else gets the plain table. */
+function MaybeSelection({ canManage, rows, scope, counts, children }) {
+  if (!canManage) return <div className="flex flex-col gap-3">{children}</div>;
+  return (
+    <PartnerSelectionProvider rows={rows.map((row) => ({ id: row.id, status: row.status }))} scope={scope} counts={counts}>
+      <div className="flex flex-col gap-3">{children}</div>
+    </PartnerSelectionProvider>
   );
 }

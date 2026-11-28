@@ -207,3 +207,27 @@ export function partnerLinks(code, { siteUrl = 'https://lukkaplace.com', listing
     qr: `${base}?src=qr`,
   };
 }
+
+/**
+ * What a code's status chip on /admin/partenaires says. `inactive` is the
+ * code's own switch (partners.status, one by one or in bulk); an active code
+ * can still not count, and the chip says why rather than claiming it works:
+ * `campaign_off` (an agent's code while the agents' campaign is stopped,
+ * /admin/campagne), `agency_unmarked` (an agency's code while the agency is
+ * not marked partner or is deleted), `account_off` (the agent's account is
+ * suspended or deleted). Same conditions as lib/partners.js
+ * FIND_PARTNER_BY_CODE_SQL. Null facts (before a migration) read as live.
+ *
+ * @returns {'active'|'inactive'|'campaign_off'|'agency_unmarked'|'account_off'}
+ */
+export function partnerCodeState({ kind, status, kindLive = true, accountLive = true }) {
+  if (status !== 'active') return 'inactive';
+  if (accountLive === false) return 'account_off';
+  if (kindLive === false) return kind === 'agency' ? 'agency_unmarked' : 'campaign_off';
+  return 'active';
+}
+
+/** The partner kinds the bulk switch may act on: one tab at a time. */
+export function bulkPartnerKind(kind) {
+  return PARTNER_KINDS.includes(kind) ? kind : null;
+}

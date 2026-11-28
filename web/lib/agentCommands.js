@@ -5,7 +5,7 @@ import { agentContactPhone, buildListingSocialCopy, listingPublicUrl, shareBlock
 import { recordListingShares } from './listingShares';
 import { formatPrice } from './format';
 import { SITE_URL } from './constants';
-import { ensureAgentPartnerCode } from './partners';
+import { ensureAgentShareCode } from './partners';
 
 /**
  * The replies to an agent's WhatsApp commands (`!mesbiens`, `!share 310`),
@@ -73,7 +73,7 @@ export async function runAgentCommand({ agentId, command, listingId = null }) {
   if (command === 'mesbiens') {
     const [{ rows }, refCode] = await Promise.all([
       getPool().query(AGENT_LIVE_LISTINGS_SQL, [agentId, MES_BIENS_MAX + 1]),
-      ensureAgentPartnerCode(agentId),
+      ensureAgentShareCode(agentId),
     ]);
     return { ok: true, text: mesBiensText(rows.slice(0, MES_BIENS_MAX), rows.length, { refCode }) };
   }
@@ -93,7 +93,7 @@ export async function runAgentCommand({ agentId, command, listingId = null }) {
       typeText: frenchTypeText(listing),
       contactPhone: agentContactPhone(listing),
       contactName: agentBrandFields(listing).name,
-      url: listingPublicUrl(listing.id, { source: COMMAND_SOURCE, ref: await ensureAgentPartnerCode(agentId) }),
+      url: listingPublicUrl(listing.id, { source: COMMAND_SOURCE, ref: await ensureAgentShareCode(agentId) }),
     });
     const recorded = (await recordListingShares(agentId, { ids: [listing.id], channel: 'wa_command', format: 'text' })) > 0;
     return { ok: true, text: caption, recorded };

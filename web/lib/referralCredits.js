@@ -48,6 +48,11 @@ export const CREDIT_CANDIDATES_SQL = `
      -- code wait, and are credited only if the campaign is restarted. An
      -- agency's code earns while the agency is marked partner, switch or not.
      AND ${AGENT_CODES_LIVE_SQL}
+     -- A code switched off on /admin/partenaires (one by one or in bulk,
+     -- partners.status) earns nothing new: its sign-ups wait, like the
+     -- campaign switch above, and are credited if it is switched back on
+     -- within the window. Credits already written are untouched.
+     AND p.status = 'active'
      AND NOT EXISTS (SELECT 1 FROM partner_credits pc WHERE pc.conversion_id = c.id)
      AND cu.created_at >= NOW() - make_interval(days => $1::int)
    ORDER BY c.id

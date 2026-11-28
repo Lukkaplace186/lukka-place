@@ -209,6 +209,26 @@ Conflating any two of these is the bug that keeps recurring:
   before. `/admin/partenaires` has an "Agences partenaires" tab; no fee form
   for an agency (it earns credits). `tests/unit/agency-partner-codes.test.js`,
   verify-pipeline §118.
+- **Partner codes: bulk on / off (2026-11-28, owner).** `/admin/partenaires`
+  has, for `partners.manage` (owner), "Tout désactiver (N)" / "Tout activer
+  (N)" over the whole tab and search (all pages, counts from
+  `countPartnerStatuses`), checkboxes with a bulk bar, and a dialog stating
+  how many codes change (`PartnerSelection.js`, `bulkActions.js`,
+  `bulkSetPartnerStatus`). It writes `partners.status` only — the same switch
+  as the partner page — and audits `partner.activate/deactivate` per code
+  that actually moved. A switched-off code: resolves to nobody (web
+  `FIND_PARTNER_BY_CODE_SQL`, engine `customerOnboarding.js`, both already
+  `status = 'active'`), is left out of agents' NEW links, QR, captions and
+  the referral announcement (`ensureAgentShareCode`; the "Mes parrainages"
+  card and credit summary keep `ensureAgentPartnerCode`), and its pending
+  sign-ups wait in the credit run (`CREDIT_CANDIDATES_SQL` `p.status =
+  'active'`, like the campaign switch). Nothing is deleted; switching back on
+  restores it. **The agency partner mark is deliberately not touched**: it is
+  the commercial deal (agents.manage), drives `/admin/listings`' partner
+  chips, and re-marking on "Tout activer" would undo a deliberate unmark.
+  Each row's chip says Actif / Désactivé, or why an active code still does
+  not count (agents' campaign stopped, agency not partner, agent account
+  suspended — `partnerCodeState`). `tests/unit/partner-bulk-status.test.js`.
 - **Duplicate detection** flags same-normalised-phone and same-email groups
   only, never name similarity. The phone normaliser folds DRC shorthand onto
   `243…` and leaves every other country's digits alone — an unconditional

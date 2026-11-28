@@ -1,6 +1,7 @@
 import 'server-only';
 import { getPool } from './db';
-import { costPerAccount, normalisePartnerCode, partnerCodeStems, suggestPartnerCode } from './partnerRules';
+import { costPerAccount, normalisePartnerCode, partnerCodeState, partnerCodeStems, suggestPartnerCode } from './partnerRules';
+import { AGENT_CODES_LIVE_SQL } from './partners';
 
 /**
  * /admin/partenaires reads and writes: each partner's funnel and the accounts
@@ -74,6 +75,11 @@ export const PARTNER_FUNNEL_SQL = `
          COALESCE(conv.accounts, 0) AS accounts,
          COALESCE(conv.verified, 0) AS verified,
          COALESCE(conv.verified_all, 0) AS verified_all,
+         -- Why an active code may still not count (the row's status chip):
+         -- the agents' campaign switch or the agency's partner mark, and the
+         -- agent's account. Same conditions as FIND_PARTNER_BY_CODE_SQL.
+         ${AGENT_CODES_LIVE_SQL} AS kind_live,
+         (p.agent_id IS NULL OR (a.deleted_at IS NULL AND a.status = 1)) AS account_live,
          COUNT(*) OVER () AS total
     FROM partners p
     LEFT JOIN agents a ON a.id = p.agent_id
@@ -115,6 +121,7 @@ function funnelRow(row) {
     verified: Number(row.verified),
     verifiedAll: Number(row.verified_all),
   };
+  out.state = partnerCodeState({ kind: row.kind, status: row.status, kindLive: row.kind_live, accountLive: row.account_live });
   out.costPerAccount = costPerAccount(out.fee, out.verifiedAll);
   return out;
 }
@@ -280,6 +287,58 @@ export async function setPartnerStatus(id, status) {
     [id, status === 'inactive' ? 'inactive' : 'active'],
   );
   return rowCount > 0;
+}
+
+/**
+ * How many codes of one tab (and search) are on and off, for the
+ * "Tout désactiver (N)" / "Tout activer (N)" buttons and their dialog.
+ */
+export const PARTNER_STATUS_COUNTS_SQL = `
+  SELECT COUNT(*) FILTER (WHERE p.status = 'active')::int AS active,
+         COUNT(*) FILTER (WHERE p.status <> 'active')::int AS inactive
+    FROM partners p
+   WHERE p.kind = $1
+     AND ($2::text IS NULL OR p.code ILIKE $2 OR p.name ILIKE $2 OR COALESCE(p.handle, '') ILIKE $2)
+`;
+
+/** @returns {Promise<{active: number, inactive: number}|null>} null before the migration */
+export async function countPartnerStatuses({ kind, q = null }) {
+  try {
+    const { rows } = await getPool().query(PARTNER_STATUS_COUNTS_SQL, [kind, likeTerm(q)]);
+    return { active: Number(rows[0]?.active || 0), inactive: Number(rows[0]?.inactive || 0) };
+  } catch (err) {
+    if (MISSING.has(err?.code)) return null;
+    throw err;
+  }
+}
+
+/**
+ * Switches many codes on or off at once: the same `partners.status` the
+ * per-code switch writes, nothing else (no code, conversion, click or credit
+ * is touched, and an agency's partner mark stays as it is). Only rows whose
+ * status actually changes are written and returned, so the audit names
+ * exactly the codes that moved.
+ *
+ * Scope is always one kind (the tab): either the ticked `ids` within it, or
+ * every code of that kind matching the search (`ids` null).
+ */
+export const BULK_PARTNER_STATUS_SQL = `
+  UPDATE partners p
+     SET status = $1, updated_at = NOW()
+   WHERE p.status <> $1
+     AND p.kind = $2
+     AND ($3::bigint[] IS NULL OR p.id = ANY($3::bigint[]))
+     AND ($4::text IS NULL OR p.code ILIKE $4 OR p.name ILIKE $4 OR COALESCE(p.handle, '') ILIKE $4)
+  RETURNING p.id, p.code
+`;
+
+/** @returns {Promise<{id: number, code: string}[]>} the codes that changed */
+export async function bulkSetPartnerStatus({ kind, ids = null, q = null }, status) {
+  const target = status === 'inactive' ? 'inactive' : 'active';
+  const list = ids == null ? null : [...new Set(ids.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (list && list.length === 0) return [];
+  const { rows } = await getPool().query(BULK_PARTNER_STATUS_SQL, [target, kind, list, list ? null : likeTerm(q)]);
+  return rows.map((row) => ({ id: Number(row.id), code: row.code }));
 }
 
 export { normalisePartnerCode };

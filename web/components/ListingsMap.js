@@ -827,9 +827,10 @@ export default function ListingsMap({
         const framed = view === KINSHASA_CITY_VIEW
           ? cityViewFor(view, div?.clientHeight, chromeInsets(map).top)
           : clearOfChrome(map, view);
-        // The city view's half step (12.5): the raster map rounds zooms
-        // unless fractional zoom is on. It goes off again at the visitor's
-        // first zoom (zoom_changed below), so a pinch rests on whole steps.
+        // A half-step view (the city view was 12.5 for a while): the raster
+        // map rounds zooms unless fractional zoom is on. It goes off again at
+        // the visitor's first zoom (zoom_changed below), so a pinch rests on
+        // whole steps.
         if (!Number.isInteger(framed.zoom)) map.setOptions({ isFractionalZoomEnabled: true });
         if (firstRun) {
           map.setCenter(framed.center);

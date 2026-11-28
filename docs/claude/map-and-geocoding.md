@@ -125,3 +125,11 @@ Then (owner, "zoom in a bit more so we see less of the river"): zoom 12.5,
 vs 546). The raster map rounds zooms unless `isFractionalZoomEnabled`;
 ListingsMap turns it on for the city view only and off at the visitor's
 first zoom, so pinches rest on whole, sharp steps.
+
+Then back to zoom 12, centred on the listings (owner, "show as many Voir
+biens as possible"): `top` -4.292, lng 15.284. Every listing is south of
+-4.300, so with the bank under the bar Brazzaville is behind it at any zoom
+(a sliver can show between the floating controls). Measured on an iPhone-
+height map: zoom 12 holds 703/727 rentals and 304/321 sales; 12.5 606 / 244;
+13 462 / 151; 11.5 all, but as one solid block of tags. The fractional-zoom
+switch stays for any non-integer view.

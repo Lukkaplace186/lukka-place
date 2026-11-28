@@ -51,14 +51,16 @@ export const KINSHASA_DEFAULT_VIEW = { center: { lat: -4.355, lng: 15.3 }, zoom:
  * homes across every commune, never a guessed area or their GPS position.
  * Framed from the top (owner's screenshot, 2026-11-28): the river bank,
  * latitude `top`, sits right under the floating search bar on any screen
- * height, so the city fills the phone below it (cityViewFor). Zoom 12.5
- * ("zoom in a bit more so we see less of the river"): 13 cut Ngaliema and
- * Masina off a phone. A half step needs the map's fractional zoom, which
- * ListingsMap turns on for this view only and off at the visitor's first
- * zoom. `center` is the same view on an 812px phone, for a map that cannot
- * measure itself. KINSHASA_DEFAULT_VIEW stays the projects map's view.
+ * height, so the city fills the phone below it and Brazzaville (all north of
+ * the river; the northernmost listing is at -4.300) is behind the bar
+ * (cityViewFor). Zoom 12, centred on the listings (lng 15.284, they lean to
+ * Ngaliema): on an iPhone it holds 97% of rentals and 95% of sales; 12.5
+ * held 83% / 76%, 13 64% / 47% (owner chose 12 to show as many "Voir N
+ * biens" as possible). `center` is the same view on an 812px phone, for a
+ * map that cannot measure itself. KINSHASA_DEFAULT_VIEW stays the projects
+ * map's view.
  */
-export const KINSHASA_CITY_VIEW = { top: -4.292, center: { lat: -4.3671, lng: 15.3136 }, zoom: 12.5 };
+export const KINSHASA_CITY_VIEW = { top: -4.292, center: { lat: -4.3981, lng: 15.284 }, zoom: 12 };
 
 /**
  * The city view for a map `height` px tall whose floating controls cover its

@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCircle2, MoreHorizontal, Pencil, Play, Trash2, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, CircleSlash, Handshake, MoreHorizontal, Pencil, Play, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { useToast } from '@/components/Toast';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -21,11 +21,14 @@ import TeamSocialShare from './TeamSocialShare';
 import { AgentCell, ChecksCell, ListingCell, PriceCell, WhenCell, shortDate } from './ModerationCells';
 import PhotoViewer from './PhotoViewer';
 import RejectReasons from './RejectReasons';
+import { closeLabelKey, useMarketActions } from './MarketActions';
 
 const BUTTON =
   'u-press u-micro-strong inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-ink transition-colors hover:border-blue disabled:opacity-50';
 const ICON_BUTTON =
   'u-press inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-70 transition-colors hover:border-blue hover:text-ink disabled:opacity-50';
+const BULK_BUTTON =
+  'u-press u-micro-strong inline-flex h-8 items-center gap-1.5 rounded-md bg-white/15 px-2.5 hover:bg-white/25 disabled:opacity-50';
 const APPROVE_BUTTON =
   'u-press u-micro-strong inline-flex h-8 items-center gap-1 rounded-md border border-success/40 bg-success-tint px-2.5 text-success transition-colors hover:border-success disabled:opacity-50';
 
@@ -59,7 +62,7 @@ function SocialPostsCell({ posts, t }) {
  * agent is told. Table from `md`, one card per listing on a phone.
  */
 export default function ModerationTable({
-  rows, status, canModerate, canDelete = false, footer, renderedAt, socialPosts = null, sources = null, split = false,
+  rows, status, canModerate, canDelete = false, canEditMarket = false, footer, renderedAt, socialPosts = null, sources = null, split = false,
 }) {
   const t = useT();
   const router = useRouter();
@@ -75,8 +78,12 @@ export default function ModerationTable({
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const decidable = status === 'pending' || status === 'rejected';
   const canDecide = canModerate && decidable;
+  // Loué / Vendu / Plus disponible on the live tab, and the way back (or a
+  // late Loué / Vendu) on the suspended one (MarketActions.js).
+  const marketTab = canEditMarket && (status === 'approved' || status === 'suspended');
+  const market = useMarketActions({ onDone: () => setSelected(new Set()) });
   // Delete works on every tab; approve / reject only where a decision is open.
-  const selectable = canDecide || canDelete;
+  const selectable = canDecide || canDelete || marketTab;
   const bulkDelete = useBulkDelete('listing', { onDeleted: () => setSelected(new Set()) });
   // The live tab carries the team's social post per row and where it already went.
   const live = status === 'approved';
@@ -88,6 +95,11 @@ export default function ModerationTable({
     return [{ key: 'check', rows: check }, { key: 'ready', rows: ready }];
   }, [split, status, rows, renderedAt]);
   const textLine = (row) => agentTextLine(sources?.[row.id], row);
+  // One purpose across the selection names the dialog "Marquer loué" or "Marquer vendu".
+  const selectedPurpose = useMemo(() => {
+    const purposes = new Set(rows.filter((row) => selected.has(row.id)).map((row) => row.purpose || null));
+    return purposes.size === 1 ? [...purposes][0] : null;
+  }, [rows, selected]);
 
   function toggle(id) {
     setSelected((current) => {
@@ -175,6 +187,24 @@ export default function ModerationTable({
                 {t('admin.moderation.open')}
               </Link>
             </DropdownMenuItem>
+            {marketTab && row.listingStatus !== 'closed' ? (
+              <DropdownMenuItem onSelect={() => market.requestClose([row.id], row.purpose)} disabled={market.pending}>
+                <Handshake strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+                {t(closeLabelKey(row.purpose))}
+              </DropdownMenuItem>
+            ) : null}
+            {marketTab && status === 'approved' ? (
+              <DropdownMenuItem onSelect={() => market.run([row.id], 'unavailable')} disabled={market.pending}>
+                <CircleSlash strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+                {t('admin.listingMarket.markUnavailable')}
+              </DropdownMenuItem>
+            ) : null}
+            {marketTab && status === 'suspended' ? (
+              <DropdownMenuItem onSelect={() => market.run([row.id], 'back_on_market')} disabled={market.pending}>
+                <RotateCcw strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+                {t('admin.listingMarket.backOnMarket')}
+              </DropdownMenuItem>
+            ) : null}
             {canDelete ? (
               <DropdownMenuItem onSelect={() => bulkDelete.request([row.id])} className="text-danger" disabled={bulkDelete.pending}>
                 <Trash2 strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
@@ -202,6 +232,7 @@ export default function ModerationTable({
   return (
     <div className="flex flex-col gap-2">
       {bulkDelete.dialog}
+      {market.dialog}
       {selectable && selected.size > 0 ? (
         <div className="u-card sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card bg-ink px-4 py-2 text-white">
           <span className="u-micro-strong">{t('admin.agents.selectedCount', { count: selected.size })}</span>
@@ -215,6 +246,24 @@ export default function ModerationTable({
             <button type="button" disabled={pending} onClick={() => setRejecting([...selected])} className="u-press u-micro-strong inline-flex h-8 items-center gap-1.5 rounded-md bg-white/15 px-2.5 hover:bg-white/25">
               <XCircle strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
               {t('admin.moderation.rejectSelected')}
+            </button>
+          ) : null}
+          {marketTab ? (
+            <button type="button" disabled={market.pending} onClick={() => market.requestClose([...selected], selectedPurpose)} className={BULK_BUTTON}>
+              <Handshake strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+              {t(closeLabelKey(selectedPurpose))}
+            </button>
+          ) : null}
+          {marketTab && status === 'approved' ? (
+            <button type="button" disabled={market.pending} onClick={() => market.run([...selected], 'unavailable')} className={BULK_BUTTON}>
+              <CircleSlash strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+              {t('admin.listingMarket.markUnavailable')}
+            </button>
+          ) : null}
+          {marketTab && status === 'suspended' ? (
+            <button type="button" disabled={market.pending} onClick={() => market.run([...selected], 'back_on_market')} className={BULK_BUTTON}>
+              <RotateCcw strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+              {t('admin.listingMarket.backOnMarket')}
             </button>
           ) : null}
           {canDelete ? <BulkDeleteButton disabled={pending || bulkDelete.pending} onClick={() => bulkDelete.request(selected)} /> : null}

@@ -244,7 +244,7 @@ function buildBase({ status, q, commune, purpose, agentId, social, notIn, partne
   return `
     WITH base AS (
       SELECT p.id, p.created_at, p.updated_at, p.price, p.price_period, p.purpose, p.currency, p.featured_image,
-             p.reference, p.agent_id, p.approve_status, p.status, p.quartier, p.beds,
+             p.reference, p.agent_id, p.approve_status, p.status, p.listing_status, p.quartier, p.beds,
              p.moderation_reason_code, p.moderation_note, p.moderated_at, p.moderated_by, p.verified_at,
              pc.title, pc.description,
              ${COMMUNE_OF_P} AS commune,
@@ -375,6 +375,8 @@ function toRow(row, medians) {
     descriptionSnippet: row.description_snippet || null,
     approveStatus: row.approve_status,
     status: row.status,
+    // Market state, for Loué / Vendu / Plus disponible (lib/adminListings.js adminMarketState).
+    listingStatus: row.listing_status || null,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
     moderatedAt: row.moderated_at ? new Date(row.moderated_at).toISOString() : null,

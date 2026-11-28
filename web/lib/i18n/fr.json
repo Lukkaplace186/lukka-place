@@ -4968,6 +4968,47 @@
       "noneMasc": "— Aucun —",
       "unassigned": "non attribué"
     },
+    "listingMarket": {
+      "title": "Marché",
+      "markLet": "Marquer loué",
+      "markSold": "Marquer vendu",
+      "markLetOrSold": "Marquer loué / vendu",
+      "markUnavailable": "Plus disponible",
+      "backOnMarket": "Remettre sur le marché",
+      "closeBodyOne": "L’annonce quitte le site, comme lorsqu’un agent indique la transaction. Rien n’est envoyé à l’agent.",
+      "closeBodyMany": "Les {count} annonces quittent le site, chacune comme louée ou vendue selon sa transaction. Rien n’est envoyé aux agents.",
+      "finalPriceOptional": "Prix final en USD (facultatif)",
+      "closeNote": "La date est obligatoire. Laissez le prix vide si personne ne l’a donné : aucun prix n’est inventé.",
+      "closeNoteMany": "La date s’applique à toutes les annonces choisies. Aucun prix n’est enregistré pour une sélection.",
+      "confirmClose": "Enregistrer",
+      "doneCount": "{count} annonce(s) mise(s) à jour.",
+      "skippedCount": "{count} ignorée(s) : {first}",
+      "closedOn": "le {date}",
+      "finalPrice": "prix final {price} $",
+      "noFinalPrice": "prix final non indiqué",
+      "offMarketNote": "Hors du site : plus disponible, suspendue ou archivée par l’agent (l’historique dit laquelle).",
+      "reopenNote": "Remettre sur le marché efface la date et le prix de la transaction (ils restent dans l’historique) et remet l’annonce en ligne.",
+      "state": {
+        "onMarket": "Sur le marché",
+        "underOffer": "Sous offre",
+        "let": "Loué",
+        "sold": "Vendu",
+        "closed": "Loué / vendu",
+        "offMarket": "Hors ligne"
+      },
+      "errors": {
+        "notFound": "Annonce #{id} introuvable.",
+        "notApproved": "Annonce #{id} : pas encore approuvée. Le statut du marché concerne les annonces approuvées.",
+        "noPurpose": "Annonce #{id} : indiquez d’abord s’il s’agit d’une location ou d’une vente.",
+        "alreadyClosed": "Annonce #{id} : déjà louée ou vendue. Remettez-la d’abord sur le marché.",
+        "alreadyOffMarket": "Annonce #{id} : déjà hors ligne.",
+        "alreadyOnMarket": "Annonce #{id} : déjà sur le marché.",
+        "badDate": "Annonce #{id} : date invalide (ni dans le futur, ni avant la publication).",
+        "stale": "Annonce #{id} : elle a changé entre-temps. Rechargez la page.",
+        "tooMany": "Au plus {max} annonces à la fois.",
+        "useMarketPanel": "Pour marquer louée / vendue ou remettre sur le marché, utilisez le panneau « Marché »."
+      }
+    },
     "moderation": {
       "reference": "Réf.",
       "phone": "Téléphone",

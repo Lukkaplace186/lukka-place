@@ -244,6 +244,7 @@ export default async function AdminListingsPage({ searchParams }) {
         status={status}
         canModerate={can(session?.role, 'listings.moderate')}
         canDelete={can(session?.role, 'listings.delete')}
+        canEditMarket={can(session?.role, 'listings.edit')}
         renderedAt={renderedAt}
         socialPosts={socialPosts}
         sources={sources}

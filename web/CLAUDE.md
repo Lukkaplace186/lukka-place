@@ -129,6 +129,30 @@ Conflating any two of these is the bug that keeps recurring:
   achieved-vs-asking delta, i.e. the entire commercial value of the dataset.
   Consumers who want live supply only filter the new `currently_listed` column.
   `tests/unit/data-export.test.js` asserts this on the SQL text, not on rows.
+- **The team sets the market state for agents who don't** (2026-11-28,
+  `lib/adminListings.js` `adminSetMarketStatus`, `adminSetMarketStatusAction`
+  in `app/admin/listings/[id]/actions.js`, UI `app/admin/listings/MarketActions.js`):
+  the "Marché" card on `/admin/listings/[id]`, the row menu and the selection
+  bar on the approved and suspended tabs. `listings.edit`, one audit row per
+  listing (`listing.market.let|sold|unavailable|back_on_market`, with the
+  values before), nobody is messaged, approved listings only.
+  - **Loué / Vendu** is the agent's close, same SET clause as `STATUS_WRITES.closed`
+    (`tests/unit/admin-listing-market.test.js` compares them): `closed`,
+    `sold_at` required (empty by default — the team often learns weeks later),
+    `sold_price` only when given (`price_source = 'ADMIN_DASHBOARD'`, a
+    selection never carries a price), `status = 0` + `archived_at`. Let vs sold
+    is the listing's `purpose`, like every analytic; no purpose, no close.
+  - **Plus disponible is the agent's "Retiré"** (`status = 0` + `archived_at`,
+    `listing_status` untouched), not a close without a sale: a `closed` row is
+    a deal to agent performance, milestones and commune reports. In the data it
+    is the same as "Suspendre"; the audit log says which.
+  - **Remettre sur le marché** undoes either: a close goes back to `active`
+    with its sold figures cleared and `status = 1` (like the agent's "Remettre
+    en ligne"); a hidden listing returns to `status = 1`.
+  - The metadata editor no longer enters or leaves `closed` (it used to close
+    with no date and leave the listing public); it only corrects a recorded
+    close, date required. `getListingForAdmin` returns `sold_at` as
+    `YYYY-MM-DD` (`dateOnly`; node-pg makes a `date` a local-midnight Date).
 
 ## Admin console
 

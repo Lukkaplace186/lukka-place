@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { displayableAgencyName } from '@/lib/agentIdentity';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
-import { getListingForAdmin, getCategoriesForAdmin } from '@/lib/adminListings';
+import { adminMarketState, getListingForAdmin, getCategoriesForAdmin } from '@/lib/adminListings';
 import { getLocationHierarchyWithFallback } from '@/lib/locations';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import AdminListingEditor from './AdminListingEditor';
 import ListingModerationPanel from './ListingModerationPanel';
+import ListingMarketPanel from './ListingMarketPanel';
 import DeleteListingButton from '../DeleteListingButton';
 import ListingAgentCard from './ListingAgentCard';
 import TeamSocialCardButton from './TeamSocialCardButton';
@@ -165,6 +166,16 @@ export default async function AdminListingEditPage({ params }) {
               info={moderation}
               canModerate={can(session?.role, 'listings.moderate')}
               canEdit={can(session?.role, 'listings.edit')}
+            />
+          ) : null}
+          {/* Loué / Vendu / Plus disponible, for an approved listing (lib/adminListings.js adminSetMarketStatus). */}
+          {can(session?.role, 'listings.edit') && Number(listing.approve_status) === 1 ? (
+            <ListingMarketPanel
+              listingId={listing.id}
+              purpose={listing.purpose || null}
+              state={adminMarketState(listing)}
+              soldAt={listing.sold_at}
+              soldPrice={listing.sold_price == null ? null : Number(listing.sold_price)}
             />
           ) : null}
           <EntityTimeline entityType="listing" entityId={listing.id} history={history} notes={[]} canWrite={false} />

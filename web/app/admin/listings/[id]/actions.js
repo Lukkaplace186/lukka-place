@@ -4,7 +4,10 @@ import { PriceSyncError } from '@/lib/enginePrice';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/adminSession';
 import { recordAudit } from '@/lib/adminAudit';
-import { adminUpdateListing, adminSetListingVisible, adminSetListingDetails, getListingForAdmin } from '@/lib/adminListings';
+import {
+  adminSetMarketStatus, adminUpdateListing, adminSetListingVisible, adminSetListingDetails, getListingForAdmin,
+} from '@/lib/adminListings';
+import { validClosingDate } from '@/lib/statusCheck';
 import { listingDetailsFromForm } from '@/lib/listingDetails';
 import { setListingGallery } from '@/lib/agentListings';
 import { geocodeListing } from '@/lib/adminApi';
@@ -94,6 +97,22 @@ export async function adminUpdateListingAction(propertyId, validCommunes, validC
     if (Number.isNaN(areaValue)) return { ok: false, error: t('errors.invalidArea') };
 
     const before = await getListingForAdmin(propertyId);
+    // Entering or leaving 'closed' is the market panel's job
+    // (adminSetMarketStatusAction): it also takes the listing off public search
+    // or puts it back, as an agent close does. Here a close is only corrected,
+    // and a correction keeps a real date (the date is what makes it a close).
+    if (before && listingStatus) {
+      const wasClosed = before.listing_status === 'closed';
+      if (wasClosed !== (listingStatus === 'closed')) {
+        return { ok: false, error: t('admin.listingMarket.errors.useMarketPanel') };
+      }
+      if (wasClosed) {
+        const createdOn = before.created_at ? new Date(before.created_at).toISOString() : null;
+        if (!soldAt) return { ok: false, error: t('errors.transactionDateRequired') };
+        if (!validClosingDate(soldAt, createdOn)) return { ok: false, error: t('admin.listingMarket.errors.badDate', { id: before.id }) };
+        if (soldPrice != null && soldPrice <= 0) return { ok: false, error: t('errors.invalidFinalPrice') };
+      }
+    }
     const patch = {
       title: text(formData, 'title', 150),
       description: text(formData, 'description', 4000),
@@ -196,6 +215,92 @@ export async function adminSetListingVisibleAction(propertyId, visible) {
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message || "L'action a échoué." };
+  }
+}
+
+const MARKET_BULK_LIMIT = 100;
+
+/** lib/adminListings.js adminSetMarketStatus's refusal → the moderator's message. */
+function marketRefusal(t, id, reason) {
+  const key = {
+    not_found: 'admin.listingMarket.errors.notFound',
+    not_approved: 'admin.listingMarket.errors.notApproved',
+    no_purpose: 'admin.listingMarket.errors.noPurpose',
+    already_closed: 'admin.listingMarket.errors.alreadyClosed',
+    already_off_market: 'admin.listingMarket.errors.alreadyOffMarket',
+    already_on_market: 'admin.listingMarket.errors.alreadyOnMarket',
+    bad_date: 'admin.listingMarket.errors.badDate',
+    stale: 'admin.listingMarket.errors.stale',
+  }[reason] || 'errors.actionFailed';
+  return t(key, { id });
+}
+
+/** The audit verb: let and sold are told apart by the listing's purpose, as everywhere. */
+const MARKET_AUDIT_ACTION = {
+  let: 'listing.market.let',
+  sold: 'listing.market.sold',
+  off_market: 'listing.market.unavailable',
+  on_market: 'listing.market.back_on_market',
+};
+
+function revalidateMarket(ids) {
+  revalidatePath('/admin/listings');
+  for (const id of ids.slice(0, 20)) {
+    revalidatePath(`/admin/listings/${id}`);
+    revalidatePath(`/listings/${id}`);
+  }
+  revalidatePath('/listings');
+  revalidatePath('/admin/dashboard');
+}
+
+/**
+ * Loué / Vendu / Plus disponible / Remettre sur le marché, for one listing or
+ * a selection (lib/adminListings.js adminSetMarketStatus has the rules).
+ * `listings.edit`, like the editor's own market-status override. Each listing
+ * changed is one audit row carrying what it was before, so an undo that
+ * clears a recorded close still leaves its date and price on file. Nobody is
+ * messaged.
+ *
+ * @param {{ids: number[], action: 'closed'|'unavailable'|'back_on_market', soldAt?: string, soldPrice?: string}} input
+ *   soldPrice is offered for a single listing only; a bulk close records none.
+ * @returns {Promise<{ok: boolean, error?: string, done: {id: number, state: string}[], skipped: {id: number, reason: string}[]}>}
+ */
+export async function adminSetMarketStatusAction({ ids, action, soldAt = null, soldPrice = null } = {}) {
+  const t = await getT();
+  try {
+    const session = await requireAdmin('listings.edit');
+    const clean = [...new Set((Array.isArray(ids) ? ids : [ids]).map((id) => Number.parseInt(id, 10)).filter(Number.isFinite))];
+    if (!clean.length) return { ok: false, error: t('errors.listingNotFound'), done: [], skipped: [] };
+    if (clean.length > MARKET_BULK_LIMIT) {
+      return { ok: false, error: t('admin.listingMarket.errors.tooMany', { max: MARKET_BULK_LIMIT }), done: [], skipped: [] };
+    }
+    const single = clean.length === 1;
+    const done = [];
+    const skipped = [];
+    for (const id of clean) {
+      const result = await adminSetMarketStatus(id, { action, soldAt, soldPrice: single ? soldPrice : null });
+      if (!result.ok) {
+        if (result.reason === 'bad_action') return { ok: false, error: t('errors.actionFailed'), done, skipped };
+        skipped.push({ id, reason: marketRefusal(t, id, result.reason) });
+        continue;
+      }
+      done.push({ id, state: result.state });
+      await recordAudit(session, {
+        action: MARKET_AUDIT_ACTION[result.state],
+        entityType: 'listing',
+        entityId: id,
+        details: {
+          before: result.before,
+          ...(action === 'closed' ? { sold_at: soldAt, sold_price_given: single && soldPrice != null && String(soldPrice).trim() !== '' } : {}),
+          ...(clean.length > 1 ? { bulk: clean.length } : {}),
+        },
+      });
+    }
+    if (done.length) revalidateMarket(done.map((row) => row.id));
+    return { ok: true, done, skipped };
+  } catch (err) {
+    console.error(`[admin/listings] market status ${action} failed: ${err.message}`);
+    return { ok: false, error: err.message || t('errors.actionFailed'), done: [], skipped: [] };
   }
 }
 

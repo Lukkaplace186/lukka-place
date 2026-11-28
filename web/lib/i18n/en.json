@@ -4968,6 +4968,47 @@
       "noneMasc": "— None —",
       "unassigned": "unassigned"
     },
+    "listingMarket": {
+      "title": "Market",
+      "markLet": "Mark as Let",
+      "markSold": "Mark as Sold",
+      "markLetOrSold": "Mark as Let / Sold",
+      "markUnavailable": "No Longer Available",
+      "backOnMarket": "Put Back on the Market",
+      "closeBodyOne": "The listing leaves the site, as when an agent reports the deal. Nothing is sent to the agent.",
+      "closeBodyMany": "The {count} listings leave the site, each as let or sold according to its transaction. Nothing is sent to the agents.",
+      "finalPriceOptional": "Final price in USD (optional)",
+      "closeNote": "The date is required. Leave the price empty if nobody gave one: no price is invented.",
+      "closeNoteMany": "The date applies to every selected listing. No price is recorded for a selection.",
+      "confirmClose": "Save",
+      "doneCount": "{count} listing(s) updated.",
+      "skippedCount": "{count} skipped: {first}",
+      "closedOn": "on {date}",
+      "finalPrice": "final price ${price}",
+      "noFinalPrice": "final price not given",
+      "offMarketNote": "Off the site: no longer available, suspended or archived by the agent (the history says which).",
+      "reopenNote": "Putting it back on the market clears the deal's date and price (they stay in the history) and puts the listing back online.",
+      "state": {
+        "onMarket": "On the market",
+        "underOffer": "Under offer",
+        "let": "Let",
+        "sold": "Sold",
+        "closed": "Let / sold",
+        "offMarket": "Offline"
+      },
+      "errors": {
+        "notFound": "Listing #{id} not found.",
+        "notApproved": "Listing #{id}: not approved yet. Market status applies to approved listings.",
+        "noPurpose": "Listing #{id}: set whether it is to rent or for sale first.",
+        "alreadyClosed": "Listing #{id}: already let or sold. Put it back on the market first.",
+        "alreadyOffMarket": "Listing #{id}: already offline.",
+        "alreadyOnMarket": "Listing #{id}: already on the market.",
+        "badDate": "Listing #{id}: invalid date (not in the future, not before publication).",
+        "stale": "Listing #{id}: it changed in the meantime. Reload the page.",
+        "tooMany": "At most {max} listings at a time.",
+        "useMarketPanel": "To mark as let / sold or put back on the market, use the “Market” panel."
+      }
+    },
     "moderation": {
       "reference": "Ref.",
       "phone": "Phone",

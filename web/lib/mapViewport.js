@@ -49,10 +49,12 @@ export const KINSHASA_DEFAULT_VIEW = { center: { lat: -4.355, lng: 15.3 }, zoom:
  * Where /listings' map opens when no place is searched (2026-11-28, owner):
  * the whole of Kinshasa, "a marketplace seen from above", so a visitor sees
  * homes across every commune, never a guessed area or their GPS position.
- * Zoom 12; the map centres it below the floating search (ListingsMap
+ * Zoom 12, centred at -4.358 rather than the -4.3276 first asked for: there
+ * Brazzaville and the river filled the top 40% of a phone (owner chose the
+ * lower centre). The map centres it below the floating search (ListingsMap
  * clearOfChrome). KINSHASA_DEFAULT_VIEW stays the projects map's view.
  */
-export const KINSHASA_CITY_VIEW = { center: { lat: -4.3276, lng: 15.3136 }, zoom: 12 };
+export const KINSHASA_CITY_VIEW = { center: { lat: -4.358, lng: 15.3136 }, zoom: 12 };
 
 /** A searched commune opens this close — the whole commune, not the city. */
 export const COMMUNE_VIEW_ZOOM = 14;

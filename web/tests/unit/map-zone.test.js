@@ -235,7 +235,7 @@ test('zoomed out, tags are slimmer; a tap on a pile zooms into it (2026-11-28)',
 
 test('the map opens on the whole city when no place is searched (2026-11-28, owner)', async () => {
   const { KINSHASA_CITY_VIEW, KINSHASA_DEFAULT_VIEW } = await import('@/lib/mapViewport');
-  assert.deepEqual(KINSHASA_CITY_VIEW, { center: { lat: -4.3276, lng: 15.3136 }, zoom: 12 });
+  assert.deepEqual(KINSHASA_CITY_VIEW, { center: { lat: -4.358, lng: 15.3136 }, zoom: 12 });
   assert.equal(KINSHASA_DEFAULT_VIEW.zoom, 13, 'the projects map keeps its view');
   const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
   assert.match(map, /\|\| \(homeViewRef\.current === KINSHASA_DEFAULT_VIEW \? KINSHASA_CITY_VIEW : homeViewRef\.current\)/);

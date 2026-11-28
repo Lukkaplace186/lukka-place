@@ -103,7 +103,7 @@ Tests: `web/tests/unit/map-zone.test.js`, `map-markers-sql.test.js`.
 **Superseded the same day (owner, 2026-11-28):** the map opens on the whole
 city, "a marketplace seen from above", never a guessed area: the last-search
 and busiest-area opening and `?hotspot=1` are removed. No place searched →
-`KINSHASA_CITY_VIEW` (-4.3276, 15.3136, zoom 12; lib/mapViewport.js), centred
+`KINSHASA_CITY_VIEW` (-4.358, 15.3136, zoom 12 — owner chose this lower centre over -4.3276, where Brazzaville filled the top 40% of a phone; lib/mapViewport.js), centred
 below the floating controls. At zoom ≤ 13 (`DECLUTTER_MAX_ZOOM`) tags are
 spaced: `declutter` (lib/mapPinLayer.js) shows no two overlapping tags and no
 two points closer than 34 px, priority selected → buildings → lowest price;

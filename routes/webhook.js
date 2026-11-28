@@ -2111,9 +2111,14 @@ async function processGroup(messages) {
           fallbackText: modelReply,
         };
       }
-    } else if (pending && supportHandoff.isSupportQuestion(extracted, {
-      hasText, hasMedia: Boolean(photoPaths.length || videoPaths.length),
-    }) && supportHandoff.draftChanges(extracted, pending).length === 0) {
+    } else if (pending && supportHandoff.draftChanges(extracted, pending).length === 0
+      // A "correction" that changes no fact is not one (2026-11-28): gpt-5.1
+      // flagged "mon lien d'activation a expiré…" as a correction 2 runs in 3
+      // while reading it as a question — the flag alone must not keep the
+      // question from the service client.
+      && supportHandoff.isSupportQuestion({ ...extracted, is_correction: false }, {
+        hasText, hasMedia: Boolean(photoPaths.length || videoPaths.length),
+      })) {
       // A question or a complaint while a draft waits (2026-11-26): it is not
       // a correction — the draft is left as it was, and the question goes to
       // the service client in one tap (services/supportHandoff.js). Only when

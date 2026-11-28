@@ -623,3 +623,71 @@ decided in code after the model (`services/openai.js`, called in
   - Scored on 46 hand-labelled cases the same day: gpt-4o 45, gpt-5.1
     with its own text 39–40 (no thinking) / 38–42 (low thinking), base text
     36; runs vary by ±2–4.
+- **2nd trial: `INTAKE_SHADOW=gpt-5.1@low`** (owner, 2026-11-28 09:39 UTC →
+  `INTAKE_SHADOW_UNTIL=2026-12-01T09:38:00Z`): quality first — the remaining
+  gpt-5.1 errors are judgement calls with a draft open, which thinking is
+  for; the strongest gpt-5.1 is the one to measure against gpt-4o. A 20-min
+  @none start (09:19–09:39, 4 reads) is not part of it. Review rows from
+  09:39 on, case by case.
+- **Trial stopped the same day** (owner, 2026-11-28 ~12:25 UTC, cost:
+  November's OpenAI bill reached $92 of a $100 limit — ~$52 gpt-4o intake,
+  ~$5 trials, ~$15–20 test runs). `INTAKE_SHADOW=` empty.
+- **gpt-5.1 without thinking, triple-checked before a switch** (owner chose
+  it as the cheapest, 2026-11-28). Live cost with the new setup 0.95 ¢ a read
+  (0.74 ¢ cached), gpt-4.1 1.43 ¢, gpt-5.1@low 1.71 ¢ (≈1,070 output tokens
+  of thinking), gpt-4o 2.85 ¢. Each doubtful case re-run 3× on both models:
+  - **one real weakness**: a correction asked hesitantly — "est-ce qu'on
+    peut mettre 2 salles de bain ?" (missed 3/3 even after the rule fix),
+    "c'est pas à Bandal plutôt ?" (3/3 → 1/3 after it). gpt-5.1 reads them
+    as permission questions.
+  - **not weaknesses**: the bare "650" (applied 3/3); #522 apartment +
+    studio (gpt-5.1 kept both 3/3, gpt-4o lost the studio 1/3); #511 (the
+    villa has 4 + 2 + 1 = 7 bedrooms — both models say 4; the answer key
+    was wrong).
+  - a question it flags as a correction (#396, 2/3) changes nothing.
+  Fixes: the CORRECTION rule is now a value test ("a value different from
+  the draft = a correction, however it is phrased"), with no prices or room
+  counts as examples (CLAUDE.md: the model copies them); routes/webhook.js
+  ignores a correction flag that changes no fact, so the question still
+  reaches the service client; and **gpt-4o reads again** (`needsSecondRead`)
+  when a gpt-5 reader, with a draft open, sees no change in a message that
+  names a number or a commune (`namesCommune`) — its reading is kept. Real
+  chain check: both weak cases applied 2/2, a plain question stays a single
+  gpt-5.1 read. gpt-4.1 gets the same decision-first text (41 vs 40/46).
+- **Extra "messy listing" rules for gpt-5.1: tested, NOT adopted**
+  (2026-11-28, ~$1.10). Seven rules (messages to fellow agents, "<loyer>×N",
+  "&" for $, C/ Q/ markers, morcellement prices not negotiable, "toute
+  charge", "libération rapide" not a place). With the decision-first text
+  gpt-5.1 already passed 8/10 targeted messy cases WITHOUT them; with them
+  8/10 again (fixed a morcellement negotiable price, broke "liberason rapide"
+  → quartier Libération); on 58 published listings, one Lubumbashi listing
+  stopped being read as a listing and the rest moved within noise. More
+  rules made it less predictable, not more accurate. Entry costs stay with
+  `normaliseEntryCosts` (owner confirmed 2026-11-28: "3+1+1" is mostly 3
+  months deposit + 1 advance + 1 commission — rule 1 there; an unqualified
+  "N mois" / "×N" is (N−1) advance + 1 deposit — rules 0 and 2).
+- **Teaching the model: code, not more rules** (2026-11-28). Certain rules
+  live in the normalisers after every read (any model, no cost, never
+  forgotten); judgement stays with the model. Added: on a morcellement post
+  a lot's price is no negotiable_price unless the agent states a lower price
+  he accepts ("même X peut passer", "dernier prix"…) — `normaliseMorcellements`;
+  both gpt-4o and gpt-5.1 made that mistake (#219, #411). Fine-tuning on our
+  agent-confirmed listings was considered: OpenAI's docs say its fine-tuning
+  platform is winding down and closed to new users (checked 2026-11-28), and
+  nothing shows gpt-5.1 can be fine-tuned.
+- **`INTAKE_MODEL`** (read at call time, default OPENAI_MODEL) picks the
+  listing reader only; the buyer assistant and smart paste keep
+  OPENAI_MODEL. Switching to gpt-5.1: `INTAKE_MODEL=gpt-5.1@none` + restart;
+  back: unset it. Don't run INTAKE_SHADOW at the same time with a gpt-5
+  reader: the trial adapts gpt-4o's messages, not a gpt-5 reader's. §142.
+- **Dropping the quartier lists from the prompt: tested, NOT adopted**
+  (2026-11-28). LOCALISATION is 31 % of SYSTEM_PROMPT; a version keeping
+  every rule and the commune names but no quartier lists cut prompt tokens
+  13,435 → 10,729 (−20 %). On 58 published listings (gold = the agent-
+  confirmed, moderated commune/quartier), after `inferListingLocation`:
+  commune 54 → 50/58, quartier 47 → 46, city 57 → 57. The loss is all on
+  listings whose text never names the commune: 28 → 23/30 ("limite funa",
+  "cité sur 24 Novembre", "CPA" lost their commune; "Nguma" → Maluku).
+  Other cities improved slightly (11 → 12/13). The list stays; a partial
+  cut (drop only the other cities' quartiers, ~7 %) is the only safe
+  candidate.

@@ -12273,6 +12273,20 @@ console.log('\n2. services/openai.js');
       void conv140;
     }
 
+    // §142 (2026-11-28): a "correction" flag on a question that changes no
+    // fact does not keep it from the service client.
+    sh139._resetForTests();
+    httpCalls.length = 0;
+    nextCompletion = question139({ is_correction: true, property_type: 'appartement', price: 600, commune: 'Kintambo', currency: 'USD' });
+    await post139('wamid.Q142.1', 'Bonjour, mon lien d’activation Lukka Place a expiré. Pouvez-vous m’en envoyer un nouveau ?');
+    await settle(400);
+    check('§142 a question flagged as a correction that changes nothing still goes to the service client, draft kept', () => {
+      assert.strictEqual(Number(dbService.getListing(draft139.id).price), 600);
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(linkText139(r[0]).text, /lien d’activation/);
+    });
+
     // §139 continued: a correction asked as a question with the draft open.
     httpCalls.length = 0;
     nextCompletion = question139({ price: 1200 });
@@ -21195,6 +21209,16 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(ai137.normaliseMorcellements({ units: rent }, 'morcellement').units.length, 2);
       assert.strictEqual(ai137.normaliseMorcellements({ units: [lot(null, null, 1), lot(null, null, 2)] }, 'morcellement').units.length, 2);
     });
+    check('on a morcellement post a lot price is not a negotiable price; a stated lower price ("même X peut passer") stays', () => {
+      const lot = ai137.normaliseMorcellements({ price: 110000, negotiable_price: 65000, units: [] },
+        'Morcellement Dimension : 8/16 :110.000$ à discuter 8/10: prix 65 000$ à discuter');
+      assert.deepStrictEqual([lot.price, lot.negotiable_price], [110000, null]);
+      const accepted = ai137.normaliseMorcellements({ price: 110000, negotiable_price: 100000, units: [] },
+        'Parcelle 110.000$ même 100.000$ peut passer, morcellement possible');
+      assert.strictEqual(accepted.negotiable_price, 100000);
+      const plain = ai137.normaliseMorcellements({ price: 110000, negotiable_price: 100000, units: [] }, 'Parcelle 110.000$ à discuter, 100.000$');
+      assert.strictEqual(plain.negotiable_price, 100000, 'no morcellement: untouched');
+    });
     check('"toute la parcelle" / "TP" typed maison becomes a Parcelle with no guessed sub-type; a plain house stays', () => {
       const a = ai137.normaliseParcelleClassification({ property_type: 'maison', parcelle_subtype: null }, 'TOUTE LA PARCELLE TYPE ONL DANS LA COMMUNE DE KINTAMBO');
       assert.deepStrictEqual([a.property_type, a.parcelle_subtype], ['parcelle', null]);
@@ -21233,15 +21257,19 @@ console.log('\n2. services/openai.js');
     const saved142 = process.env.INTAKE_GPT5_PROMPT;
     try {
       delete process.env.INTAKE_GPT5_PROMPT;
-      check('gpt-4o and gpt-4.1 keep SYSTEM_PROMPT byte for byte; gpt-5.1 gets the gpt-5 text', () => {
+      check('gpt-4o keeps SYSTEM_PROMPT byte for byte; gpt-5.1 and gpt-4.1 get the decision-first text', () => {
         assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4o'), ai142.SYSTEM_PROMPT);
-        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4.1'), ai142.SYSTEM_PROMPT);
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4.1'), ai142.gpt5SystemPrompt(), 'gpt-4.1 showed the same draft errors (2026-11-28)');
         const p = ai142.intakeSystemPromptFor('gpt-5.1@none');
         assert.notStrictEqual(p, ai142.SYSTEM_PROMPT);
         assert.match(p, /DÉCIDE D'ABORD DE QUOI PARLE LE MESSAGE/);
         assert.match(p, /NOUVELLE ANNONCE[\s\S]*ne reprends AUCUNE valeur du brouillon/);
+        assert.match(p, /LE TEST : si le message nomme pour un champ une valeur DIFFÉRENTE/);
         assert.doesNotMatch(p, /presque toujours une modification/, 'no sentence leans towards "correction"');
         assert.doesNotMatch(p, /il porte sur ce brouillon\./);
+        // No pasteable values in the decision section (CLAUDE.md: the model copies them onto listings).
+        const decision = p.slice(p.indexOf("DÉCIDE D'ABORD"), p.indexOf('- Pour une CORRECTION'));
+        assert.doesNotMatch(decision, /\d{3,}\s*\$|\$\s*\d{3,}|\b\d+\s+chambres\b/, 'no prices or room counts as examples');
       });
       check('the draft note: gpt-4o\'s is unchanged; gpt-5\'s lists the four possibilities', () => {
         assert.match(ai142.draftContextNote('gpt-4o', { price: 600 }), /^BROUILLON EN COURS — annonce déjà enregistrée[\s\S]*porte sur ce brouillon/);
@@ -21280,6 +21308,63 @@ console.log('\n2. services/openai.js');
         );
         assert.strictEqual(g4.messages[0].content, ai142.SYSTEM_PROMPT);
       });
+
+      // The listing reader's own setting and gpt-4o's second read (2026-11-28).
+      const draft142 = { transaction_type: 'location', property_type: 'appartement', commune: 'Kintambo', quartier: 'Jamaïque', price: 600, currency: 'USD', price_period: 'mois', bedrooms: 2, bathrooms: 1 };
+      const read142 = (fields) => ({
+        model: 'gpt-x', usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        choices: [{ finish_reason: 'stop', message: { refusal: null, content: JSON.stringify({
+          // A real reading with a draft open echoes the draft: no other fact filled.
+          extracted_data: {
+            ...JSON.parse(cannedCompletion().choices[0].message.content).extracted_data,
+            ...Object.fromEntries(require('../services/supportHandoff').DRAFT_FACT_FIELDS.map((f) => [f, null])),
+            ...draft142, is_listing: false, is_confirmed: false, is_correction: false, intent: 'question', ...fields,
+          },
+          whatsapp_reply: 'ok',
+        }) } }],
+      });
+      const savedModel142 = process.env.INTAKE_MODEL;
+      try {
+        check('namesCommune / needsSecondRead: a number or a commune with no change asks for a second read; a plain question does not', () => {
+          assert.strictEqual(ai142.namesCommune("c'est pas à Bandal plutôt ?"), true);
+          assert.strictEqual(ai142.namesCommune("c'est quand que ce sera publié ?"), false);
+          const noChange = { ...draft142, is_listing: false, is_confirmed: false };
+          assert.strictEqual(ai142.needsSecondRead(noChange, draft142, "est-ce qu'on peut mettre 2 salles de bain ?"), true);
+          assert.strictEqual(ai142.needsSecondRead(noChange, draft142, 'comment ajouter des photos ?'), false);
+          assert.strictEqual(ai142.needsSecondRead({ ...noChange, bathrooms: 2 }, draft142, '2 salles de bain'), false, 'a change was read');
+          assert.strictEqual(ai142.needsSecondRead({ ...noChange, is_confirmed: true }, draft142, 'ok 2'), false);
+        });
+        process.env.INTAKE_MODEL = 'gpt-5.1@none';
+        await checkAsync('INTAKE_MODEL picks the reader at call time (OPENAI_MODEL untouched)', async () => {
+          completionQueue.push(read142({ is_listing: true, intent: 'listing' }));
+          await ai142.parseMessage('Studio à louer Gombe 400$');
+          assert.strictEqual(openaiCalls.at(-1).model, 'gpt-5.1');
+          assert.strictEqual(openaiCalls.at(-1).messages[0].content, ai142.gpt5SystemPrompt());
+        });
+        await checkAsync('gpt-5.1 sees no change in "2 salles de bain ?" with a draft open: gpt-4o reads it again and its reading is kept', async () => {
+          const before = openaiCalls.length;
+          completionQueue.push(read142({}), read142({ is_correction: true, intent: 'listing', bathrooms: 2 }));
+          const r = await ai142.parseMessage("est-ce qu'on peut mettre 2 salles de bain ?", { draft: draft142, history: [] });
+          assert.deepStrictEqual(openaiCalls.slice(before).map((c) => c.model), ['gpt-5.1', 'gpt-4o']);
+          assert.strictEqual(openaiCalls.at(-1).messages[0].content, ai142.SYSTEM_PROMPT, 'gpt-4o reads with its own text');
+          assert.match(openaiCalls.at(-1).messages[1].content, /^BROUILLON EN COURS — annonce déjà enregistrée/);
+          assert.strictEqual(r.extracted_data.bathrooms, 2);
+        });
+        await checkAsync('no second read for a plain question, nor when gpt-4o is the reader', async () => {
+          let before = openaiCalls.length;
+          completionQueue.push(read142({}));
+          await ai142.parseMessage("c'est quand que ce sera publié ?", { draft: draft142, history: [] });
+          assert.strictEqual(openaiCalls.length - before, 1);
+          process.env.INTAKE_MODEL = 'gpt-4o';
+          before = openaiCalls.length;
+          completionQueue.push(read142({}));
+          await ai142.parseMessage("est-ce qu'on peut mettre 2 salles de bain ?", { draft: draft142, history: [] });
+          assert.strictEqual(openaiCalls.length - before, 1);
+        });
+      } finally {
+        completionQueue.length = 0;
+        if (savedModel142 === undefined) delete process.env.INTAKE_MODEL; else process.env.INTAKE_MODEL = savedModel142;
+      }
     } finally {
       if (saved142 === undefined) delete process.env.INTAKE_GPT5_PROMPT; else process.env.INTAKE_GPT5_PROMPT = saved142;
     }

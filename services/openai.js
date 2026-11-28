@@ -346,8 +346,8 @@ const GPT5_PROMPT_PATCHES = [
 - Dans extracted_data, renvoie le brouillon COMPLET après fusion`,
     `- DÉCIDE D'ABORD DE QUOI PARLE LE MESSAGE, puis applique UNE seule des trois règles :
   1. NOUVELLE ANNONCE — le message décrit à lui seul un bien comme une annonce qu'on publierait (un type de bien avec un lieu, un prix ou une composition), même si un brouillon existe. C'est le cas en particulier quand sa commune, son quartier, son prix, son type de bien ou ses chambres diffèrent du brouillon. Alors is_listing = true, is_correction = false, et extracted_data ne contient QUE ce que dit le message : ne reprends AUCUNE valeur du brouillon (ni commune, ni prix, ni chambres, ni conditions d'entrée).
-  2. CORRECTION — le message est court et change un ou quelques champs du brouillon, qu'il soit écrit comme une affirmation ou comme une question (« non 1100$ », « 3 chambres », « on peut mettre 1200$ ? », « c'est 3 chambres non ? », « vous pouvez enlever la commission ? », « c'est à Ngaliema »). Alors is_listing = false, is_correction = true, et les règles de fusion ci-dessous. Une question qui propose ou conteste une valeur d'un champ du brouillon (« … non ? », « … plutôt ? », « on peut mettre … ? », « au lieu de … ? », « vous avez mis X alors que c'est Y ? ») est une CORRECTION : applique la valeur proposée.
-  3. QUESTION OU AUTRE — une question sur le service ou la publication (« c'est quand que ce sera publié ? », un lien qui ne marche pas), un numéro de contact, « la vidéo », « autres », un remerciement : is_listing = false, is_correction = false, is_confirmed = false, et aucun champ ne change (renvoie le brouillon tel quel). Seul un accord explicite (« OK », « oui publiez », « c'est bon ») met is_confirmed à true.
+  2. CORRECTION — le message est court et donne une valeur pour un ou quelques champs du brouillon : un prix, un nombre de pièces, une commune, une garantie, un type de bien, une transaction, ou l'absence d'un coût (« pas de commission »). LE TEST : si le message nomme pour un champ une valeur DIFFÉRENTE de celle du brouillon, c'est une CORRECTION — qu'il soit écrit comme une affirmation, comme une question ou avec une hésitation (« … non ? », « … plutôt ? », « est-ce qu'on peut mettre … ? », « vous pouvez enlever … ? », « au lieu de … ? », « vous avez mis X alors que c'est Y ? »). L'agent ne demande pas la permission : il corrige sa fiche. Alors is_listing = false, is_correction = true, applique la valeur proposée, et les règles de fusion ci-dessous.
+  3. QUESTION OU AUTRE — le message ne nomme aucune valeur nouvelle pour un champ du brouillon : une question sur le service ou la publication (quand l'annonce sera en ligne, un lien qui ne marche pas, un compte), un numéro de contact, l'annonce d'une photo ou d'une vidéo, un remerciement. Alors is_listing = false, is_correction = false, is_confirmed = false, et aucun champ ne change (renvoie le brouillon tel quel). Seul un accord explicite de publier met is_confirmed à true.
 - Pour une CORRECTION, dans extracted_data, renvoie le brouillon COMPLET après fusion`,
   ],
   [
@@ -370,10 +370,45 @@ function gpt5SystemPrompt() {
   return text;
 }
 
-/** The reasoning models get their own text; gpt-4o and gpt-4.1 the base. */
+/**
+ * Models that follow instructions to the letter get the decision-first draft
+ * section: the gpt-5 family, and gpt-4.1 (2026-11-28 — its trial showed the
+ * same errors with a draft open: new listings merged into the draft). gpt-4o
+ * keeps the base text.
+ */
 function usesGpt5Prompt(modelName) {
   const env = String(process.env.INTAKE_GPT5_PROMPT || '').trim().toLowerCase();
-  return env !== 'off' && /^(gpt-5|gpt-6|o\d)/.test(String(modelName || '').split('@')[0]);
+  return env !== 'off' && /^(gpt-4\.1|gpt-5|gpt-6|o\d)/.test(String(modelName || '').split('@')[0]);
+}
+
+/** The listing reader's model, read at call time (2026-11-28). */
+function intakeModel() {
+  return String(process.env.INTAKE_MODEL || '').trim() || MODEL;
+}
+
+/** A commune named anywhere in a short message ("c'est pas à Bandal plutôt ?"). */
+function namesCommune(text) {
+  const words = String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9' -]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let n = 1; n <= 2; n += 1) {
+    for (let i = 0; i + n <= words.length; i += 1) {
+      const gram = words.slice(i, i + n).join(' ');
+      if (gram.length >= 4 && resolveCommune(gram)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A gpt-5 reading with a draft open that may have missed a correction: not
+ * a new listing, not an OK, no fact of the draft changed, yet the message
+ * names a number or a commune.
+ */
+function needsSecondRead(extracted, draft, text) {
+  if (!extracted || extracted.is_listing || extracted.is_confirmed) return false;
+  // eslint-disable-next-line global-require
+  if (require('./supportHandoff').draftChanges(extracted, draft).length) return false;
+  return /\d/.test(String(text)) || namesCommune(text);
 }
 
 function intakeSystemPromptFor(modelName) {
@@ -1120,10 +1155,19 @@ function normaliseWholeSale(extracted, rawText) {
  * Mutates and returns `extracted`.
  */
 const PLOT_TYPES = ['parcelle', 'terrain', 'maison', 'villa'];
+// Words with which an agent states a lower price HE accepts for the same
+// property ("même 170$ peut passer", "dernier prix", "négociable à") — the only
+// lower price that belongs in negotiable_price on a morcellement post.
+const ACCEPTED_LOWER_PRICE = /dernier prix|jusqu.?a\b|negociable a\b|prix final|descendre|peut pass|\bmeme\b/;
 function normaliseMorcellements(extracted, rawText) {
-  if (!extracted || !Array.isArray(extracted.units) || extracted.units.length < 2) return extracted;
+  if (!extracted) return extracted;
   const text = String(rawText || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (!/\bmorcel/.test(text)) return extracted;
+  // A lot's price is not a negotiable price (2026-11-28, both gpt-4o and
+  // gpt-5.1: "8/16 : 110.000$ … 8/10 : 65 000$" stored 65 000 as the price the
+  // seller accepts for the whole plot). The lots stay in the agent's words.
+  if (extracted.negotiable_price != null && !ACCEPTED_LOWER_PRICE.test(text)) extracted.negotiable_price = null;
+  if (!Array.isArray(extracted.units) || extracted.units.length < 2) return extracted;
   const kept = [];
   for (const unit of extracted.units) {
     const commune = unit.commune || extracted.commune;
@@ -1290,12 +1334,17 @@ async function parseMessage(text, {
     ...usedImages.map((image) => toImagePart(image, detail)),
   ];
 
+  // The listing reader: a model named by the caller (tests, evals), else
+  // INTAKE_MODEL (read at call time), else OPENAI_MODEL. Only this read —
+  // the buyer assistant and smart paste keep OPENAI_MODEL.
+  const readModel = model || intakeModel();
+
   // Without a pending draft this stays exactly [system, user] — a first-contact
   // extraction must not pay for, or be influenced by, an empty context block.
-  const messages = [{ role: 'system', content: intakeSystemPromptFor(model || MODEL) }];
+  const messages = [{ role: 'system', content: intakeSystemPromptFor(readModel) }];
 
   if (draft) {
-    messages.push({ role: 'system', content: draftContextNote(model || MODEL, draft) });
+    messages.push({ role: 'system', content: draftContextNote(readModel, draft) });
 
     for (const turn of Array.isArray(history) ? history.slice(-INTAKE_HISTORY_LIMIT) : []) {
       const role = turn?.role === 'assistant' ? 'assistant' : 'user';
@@ -1306,7 +1355,29 @@ async function parseMessage(text, {
 
   messages.push({ role: 'user', content: userContent });
 
-  const { completion, parsed } = await completeIntake(model || MODEL, messages);
+  let { completion, parsed } = await completeIntake(readModel, messages);
+
+  // gpt-5.1's one consistent weakness (2026-11-28, 3 runs per case): with a
+  // draft open, a correction asked hesitantly — "est-ce qu'on peut mettre 2
+  // salles de bain ?" (3/3), "c'est pas à Bandal plutôt ?" (1/3 after the
+  // prompt fix) — read as a question that changes nothing. When the reader
+  // is a gpt-5 model, sees no change, and the message names a number or a
+  // commune, gpt-4o reads it again with its own text and its reading is
+  // kept. Production reads only (no model named by the caller).
+  if (!model && draft && hasText && usesGpt5Prompt(readModel)
+    && needsSecondRead(parsed.extracted_data, draft, text)) {
+    try {
+      const baseMessages = messages.map((m, i) => {
+        if (i === 0) return { ...m, content: SYSTEM_PROMPT };
+        if (i === 1 && m.role === 'system') return { ...m, content: draftContextNote('gpt-4o', draft) };
+        return m;
+      });
+      ({ completion, parsed } = await completeIntake('gpt-4o', baseMessages));
+      console.log(`[intake] second read by gpt-4o — ${readModel} saw no change in "${String(text).replace(/\s+/g, ' ').slice(0, 80)}" with a draft open`);
+    } catch (err) {
+      console.warn(`[intake] second read by gpt-4o failed (${err.message}) — ${readModel}'s reading kept`);
+    }
+  }
   const choice = completion.choices[0];
 
   // The raw text wins on entry costs — see normaliseEntryCosts.
@@ -2296,6 +2367,9 @@ module.exports = {
   searchResultsUrl,
   alertSignupUrl,
   intakeSystemPromptFor,
+  intakeModel,
+  needsSecondRead,
+  namesCommune,
   draftContextNote,
   adaptIntakeMessages,
   gpt5SystemPrompt,

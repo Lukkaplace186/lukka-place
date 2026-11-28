@@ -9,7 +9,7 @@ import { ZONE_PARAM, keepPinInZone, parseZone, zoneBounds, zoneToParam } from '@
 import { setOptions, importLibrary } from '@googlemaps/js-api-loader';
 import { placeResolvedListings } from '@/lib/geocoding';
 import { compactPrice, priceZIndex } from '@/lib/mapIcons';
-import { createPinLayer } from '@/lib/mapPinLayer';
+import { PILE_ZOOM_LIMIT, PILE_ZOOM_STEP, createPinLayer } from '@/lib/mapPinLayer';
 import { spreadColocatedPins } from '@/lib/mapPinSpread';
 import { getRecentIds } from '@/lib/recentlyViewed';
 import { groupListingsByBuilding } from '@/lib/buildingGroups';
@@ -21,11 +21,13 @@ import { useCountUp } from '@/lib/useCountUp';
 import { landmarkPoint } from '@/lib/landmarks';
 import {
   FETCH_DEBOUNCE_MS,
+  COMMUNE_VIEW_ZOOM,
   KINSHASA_DEFAULT_VIEW,
   boundsContain,
   cityResultsView,
   defaultViewForCity,
   inCoveredArea,
+  lastSearchedPlace,
   boundsToQuery,
   boundsWithin,
   locationGeocodeQueries,
@@ -38,6 +40,7 @@ import {
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 import { rememberListings } from '@/lib/mapListingCache';
+import { readRecentSearches } from '@/lib/searchHistory';
 
 /**
  * The /listings map, Rightmove / Zillow style: every listing matching the
@@ -197,6 +200,21 @@ async function viewForTarget(geocoder, target) {
     storedNear ? Promise.resolve(storedNear) : geocodePoint(geocoder, queries.near),
   ]);
   return targetView(target, { commune, quartier, near });
+}
+
+/** Where most listings matching the filters stand (GET /api/listings/map?hotspot=1), or null. */
+async function fetchHotspot(filterQuery) {
+  try {
+    const qs = new URLSearchParams(filterQuery);
+    qs.set('hotspot', '1');
+    const response = await fetch(`/api/listings/map?${qs}`);
+    if (!response.ok) return null;
+    const body = await response.json();
+    return Number.isFinite(body?.center?.lat) && Number.isFinite(body?.center?.lng) ? body.center : null;
+  } catch (err) {
+    console.error('[ListingsMap] hotspot fetch failed', err);
+    return null;
+  }
 }
 
 /** Last resort when a named place resolves to nothing at all: the box around what matches it. */
@@ -704,6 +722,11 @@ export default function ListingsMap({
             selectListing(pin.id);
           },
           onHover: (pin) => propsRef.current.onMarkerHover?.(pin && !pin.building ? pin.group.representative.id : null),
+          // A tap on a pile of tags zooms in on it until the tags separate.
+          onPile: (pin) => {
+            map.panTo({ lat: pin.lat, lng: pin.lng });
+            map.setZoom(Math.min((map.getZoom() ?? 13) + PILE_ZOOM_STEP, PILE_ZOOM_LIMIT));
+          },
         });
         layerRef.current.setVisited([...getRecentIds(), ...tappedThisSession]);
 
@@ -806,8 +829,22 @@ export default function ListingsMap({
         const extent = ville ? await fetchExtent(filterQuery, { pad: false }) : null;
         if (cancelledHome) return;
         const div = map.getDiv();
-        const view = cityResultsView(ville, extent, { width: div?.clientWidth, height: div?.clientHeight })
-          || homeViewRef.current;
+        let view = cityResultsView(ville, extent, { width: div?.clientWidth, height: div?.clientHeight });
+        // Kinshasa with no place searched (2026-11-28, owner: ~420 price tags
+        // on one phone screen at the whole-city view): the first view opens
+        // on the commune of the last search made on this phone; otherwise,
+        // and after a place is cleared, on the busiest area for these
+        // filters, at the zoom a searched commune gets.
+        if (!view && homeViewRef.current === KINSHASA_DEFAULT_VIEW) {
+          const recent = firstRun ? lastSearchedPlace(readRecentSearches(), ville) : null;
+          if (recent) view = await viewForTarget(geocoderRef.current, recent);
+          if (!view) {
+            const hotspot = await fetchHotspot(filterQuery);
+            if (hotspot) view = { center: hotspot, zoom: COMMUNE_VIEW_ZOOM };
+          }
+          if (cancelledHome) return;
+        }
+        view = view || homeViewRef.current;
         if (firstRun) showView(map, view);
         else if (!(await flyTo(map, clearOfChrome(map, view))) || cancelledHome) return;
         // The flight's last pan is not awaited by flyTo: count and fetch only

@@ -1431,6 +1431,25 @@
   stroke-linejoin: round;
 }
 .lkp-pin__label:empty { display: none; }
+/* Slimmer tags while the map is zoomed out (zoom <= 14, lib/mapPinLayer.js
+   SLIM_TAG_MAX_ZOOM; 2026-11-28, owner: the city view was ~420 overlapping
+   tags). Same price, same stem tip on the coordinate, about a third less
+   area; full size from zoom 15. */
+.lkp-layer[data-scale='far'] .lkp-pin__body {
+  height: 19px;
+  padding: 0 6px;
+  gap: 2px;
+  border-radius: 5px;
+  font-size: 11px;
+  translate: -50% calc(-100% - 5px);
+  transform-origin: 50% calc(100% + 5px);
+}
+.lkp-layer[data-scale='far'] .lkp-pin__body::before { width: 7px; height: 7px; bottom: -4px; }
+.lkp-layer[data-scale='far'] .lkp-pin__body::after { width: 11px; height: 5px; border-radius: 0 0 5px 5px; }
+.lkp-layer[data-scale='far'] .lkp-pin__check { width: 9px; height: 9px; }
+.lkp-layer[data-scale='far'] .lkp-pin[data-building='true'] .lkp-pin__body { padding-left: 2px; gap: 4px; }
+.lkp-layer[data-scale='far'] .lkp-pin__units { height: 15px; padding: 0 4px 0 3px; font-size: 10px; }
+.lkp-layer[data-scale='far'] .lkp-pin__units svg { width: 9px; height: 9px; }
 
 /* Liquid glass (2026-11-17, owner: "take inspiration from Apple liquid
    glass") — the phone map's top panel (ListingsSplitView): a frosted,

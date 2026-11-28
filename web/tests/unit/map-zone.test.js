@@ -217,3 +217,32 @@ test('the map draws pins through keepPinInZone while a zone is on', () => {
   const src = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
   assert.match(src, /zone \? keepPinInZone\(zone, \{ lat: r\.lat, lng: r\.lng \}, spread\) : spread/);
 });
+
+test('the phone map opens on the last searched commune, else the busiest area, one zoom closer (2026-11-28)', async () => {
+  const { lastSearchedPlace, COMMUNE_VIEW_ZOOM } = await import('@/lib/mapViewport');
+  assert.deepEqual(lastSearchedPlace([{ href: '/listings?commune=Gombe&quartier=Golf&transaction_type=location' }]), { commune: 'Gombe', quartier: 'Golf', near: null });
+  assert.equal(lastSearchedPlace([{ href: '/listings?transaction_type=location' }]), null, 'no commune, no place');
+  assert.equal(lastSearchedPlace([{ href: '/listings?commune=Gombe&radius=citywide' }]), null);
+  assert.equal(lastSearchedPlace([{ href: '/listings?ville=Lubumbashi&commune=Kampemba' }]), null, 'another city is not this map');
+  assert.equal(lastSearchedPlace([]), null);
+  assert.equal(COMMUNE_VIEW_ZOOM, 14);
+  const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(map, /const recent = firstRun \? lastSearchedPlace\(readRecentSearches\(\), ville\) : null;/, 'only the first view resumes a search');
+  assert.match(map, /if \(hotspot\) view = \{ center: hotspot, zoom: COMMUNE_VIEW_ZOOM \};/);
+  assert.match(readFileSync(path.join(process.cwd(), 'app/api/listings/map/route.js'), 'utf8'), /searchParams\.get\('hotspot'\) === '1'/);
+});
+
+test('zoomed out, tags are slimmer; a tap on a pile zooms into it (2026-11-28)', async () => {
+  const { inPile, SLIM_TAG_MAX_ZOOM, PILE_ZOOM_LIMIT } = await import('@/lib/mapPinLayer');
+  const tag = { left: 0, top: 0, right: 40, bottom: 20 };
+  assert.equal(inPile(tag, [{ left: 20, top: 0, right: 60, bottom: 20 }]), true, 'half covered');
+  assert.equal(inPile(tag, [{ left: 35, top: 0, right: 75, bottom: 20 }]), false, 'a corner overlap is still tappable');
+  assert.equal(inPile(tag, []), false);
+  assert.equal(SLIM_TAG_MAX_ZOOM, 14);
+  assert.equal(PILE_ZOOM_LIMIT, 17);
+  const css = readFileSync(path.join(process.cwd(), 'app/globals.css'), 'utf8');
+  assert.match(css, /\.lkp-layer\[data-scale='far'\] \.lkp-pin__body \{[^}]*height: 19px;[^}]*font-size: 11px;/);
+  const layer = readFileSync(path.join(process.cwd(), 'lib/mapPinLayer.js'), 'utf8');
+  assert.match(layer, /if \(handlers\.onPile && this\.#buried\(entry\)\) handlers\.onPile\(entry\.pin\);/);
+  assert.match(readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8'), /map\.setZoom\(Math\.min\(\(map\.getZoom\(\) \?\? 13\) \+ PILE_ZOOM_STEP, PILE_ZOOM_LIMIT\)\)/);
+});

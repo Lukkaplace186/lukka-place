@@ -26,6 +26,28 @@
  * @param {google.maps.Map} map
  * @param {{onClick: (pin) => void, onHover: (pin|null) => void}} handlers
  */
+/** At this zoom and below the tags are drawn slimmer (app/globals.css, .lkp-layer[data-scale='far']). */
+export const SLIM_TAG_MAX_ZOOM = 14;
+/** Below this zoom a tap on a pile of tags zooms into it instead of opening one. */
+export const PILE_ZOOM_LIMIT = 17;
+/** A tag is in a pile when another tag covers at least this share of it. */
+export const PILE_OVERLAP = 0.25;
+/** Zoom steps a tap on a pile adds. */
+export const PILE_ZOOM_STEP = 2;
+
+/**
+ * Whether `rect` is buried in a pile: another of `others` covers at least
+ * PILE_OVERLAP of its area. Pure (plain {left, top, right, bottom}), tested.
+ */
+export function inPile(rect, others) {
+  const area = Math.max(1, (rect.right - rect.left) * (rect.bottom - rect.top));
+  return others.some((o) => {
+    const w = Math.min(rect.right, o.right) - Math.max(rect.left, o.left);
+    const h = Math.min(rect.bottom, o.bottom) - Math.max(rect.top, o.top);
+    return w > 0 && h > 0 && (w * h) / area >= PILE_OVERLAP;
+  });
+}
+
 export function createPinLayer(map, handlers) {
   class PinLayer extends google.maps.OverlayView {
     constructor() {
@@ -58,6 +80,11 @@ export function createPinLayer(map, handlers) {
     draw() {
       const projection = this.getProjection();
       if (!projection) return;
+      // Slimmer tags while the map is zoomed out (2026-11-28, owner: the
+      // city view was ~420 overlapping tags); full size from zoom 15.
+      const zoom = this.getMap()?.getZoom?.();
+      const scale = Number.isFinite(zoom) && zoom <= SLIM_TAG_MAX_ZOOM ? 'far' : 'near';
+      if (this.container && this.container.dataset.scale !== scale) this.container.dataset.scale = scale;
       for (const entry of this.entries.values()) {
         const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(entry.pin.lat, entry.pin.lng));
         if (!point) continue;
@@ -189,7 +216,12 @@ export function createPinLayer(map, handlers) {
       // Clicks stop at the pin (the map's own click closes the preview), but
       // drags do not: on a phone a pan that starts on a pill still pans.
       google.maps.OverlayView.preventMapHitsFrom(el);
-      el.addEventListener('click', () => handlers.onClick(entry.pin));
+      // A tap on a tag buried in a pile zooms into the pile (2026-11-28): the
+      // tag on top was opened before, and the ones under it were out of reach.
+      el.addEventListener('click', () => {
+        if (handlers.onPile && this.#buried(entry)) handlers.onPile(entry.pin);
+        else handlers.onClick(entry.pin);
+      });
       el.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
@@ -251,6 +283,17 @@ export function createPinLayer(map, handlers) {
         entry.unitsEl = badge;
       }
       entry.unitsEl.lastChild.textContent = String(count);
+    }
+
+    #buried(entry) {
+      const zoom = this.getMap()?.getZoom?.();
+      if (!Number.isFinite(zoom) || zoom >= PILE_ZOOM_LIMIT) return false;
+      const rect = entry.body.getBoundingClientRect();
+      const others = [];
+      for (const other of this.entries.values()) {
+        if (other !== entry) others.push(other.body.getBoundingClientRect());
+      }
+      return inPile(rect, others);
     }
 
     #applyState(entry) {

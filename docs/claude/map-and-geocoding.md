@@ -76,3 +76,26 @@ uncovered part of the map (`clearOfChrome`, `fitPadding`). Measured on the
 live map before the change: 423 price tags on one phone screen, 99%
 overlapping another, 30 under the header; 322 of 1,038 Kinshasa pins (31%)
 are commune estimates, not points. Test: `web/tests/unit/commune-scatter.test.js`.
+
+## Opening view, slim tags, pile taps (2026-11-28)
+
+Owner kept a price on every pin (dots refused the same day) and approved
+three changes that keep it:
+
+- **Opening view** (`ListingsMap`, home branch, Kinshasa only): the first
+  view opens on the commune of the last search made on this phone
+  (`lib/searchHistory.js` → `lastSearchedPlace`, lib/mapViewport.js), else
+  — and after a place is cleared — on the busiest area for the filters
+  (`GET /api/listings/map?hotspot=1`, lib/listings.js `getMapHotspot`: the
+  2.8 km grid cell with the most stored points, public gate, city envelope)
+  at `COMMUNE_VIEW_ZOOM` (14). Rent's busiest cell today: Kintambo / Ma
+  Campagne (89 listings). KINSHASA_DEFAULT_VIEW (zoom 13) is the fallback.
+- **Slim tags** at zoom ≤ 14 (`SLIM_TAG_MAX_ZOOM`, lib/mapPinLayer.js sets
+  `.lkp-layer[data-scale]`): 19 px, 11 px type; full size from 15.
+- **Pile taps**: a tap on a tag another tag covers by ≥ 25 % (`inPile`)
+  zooms +2 on it (up to 17) instead of opening whichever tag was on top.
+
+Live-map simulation at iPhone size (headless Edge): today 416 tags on
+screen, 410 overlapping, 165 % of the screen; new opening view 171 tags,
+47 %; after one pile tap 39 tags, 11 overlapping, 16 %.
+Tests: `web/tests/unit/map-zone.test.js`, `map-markers-sql.test.js`.

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getMapExtent, getMapMarkers } from '@/lib/listings';
+import { getMapExtent, getMapHotspot, getMapMarkers } from '@/lib/listings';
 import { parseListingsSearchParams } from '@/lib/searchQuery';
 import { publicVille } from '@/lib/publicCities';
 import { parseBounds } from '@/lib/mapViewport';
@@ -16,6 +16,10 @@ import { parseBounds } from '@/lib/mapViewport';
  *   ?<filters>&extent=1
  *       → { extent, total }
  *         The box around everything matching, for the map's opening view.
+ *   ?<filters>&hotspot=1
+ *       -> { center, count }
+ *         Where most matching listings stand: the phone map opens there,
+ *         one zoom closer, when no place is searched (getMapHotspot).
  *
  * Filters are the exact /listings query params, through the same
  * parseListingsSearchParams the page and /api/listings/count use, so the map
@@ -32,6 +36,10 @@ export async function GET(request) {
 
   if (searchParams.get('extent') === '1') {
     return NextResponse.json(await getMapExtent(filters));
+  }
+
+  if (searchParams.get('hotspot') === '1') {
+    return NextResponse.json(await getMapHotspot(filters));
   }
 
   const { bounds, error } = parseBounds(searchParams);

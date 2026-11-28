@@ -49,15 +49,16 @@ export const KINSHASA_DEFAULT_VIEW = { center: { lat: -4.355, lng: 15.3 }, zoom:
  * Where /listings' map opens when no place is searched (2026-11-28, owner):
  * the whole of Kinshasa, "a marketplace seen from above", so a visitor sees
  * homes across every commune, never a guessed area or their GPS position.
- * Zoom 12, framed from the top (owner's screenshot, 2026-11-28): the river
- * bank, latitude `top`, sits right under the floating search bar on any
- * screen height, so the city fills the phone below it and the river barely
- * shows (cityViewFor). `center` is the same view on a 812px phone, for a map
- * that cannot measure itself. At -4.3276 then -4.358 Brazzaville and the
- * river filled the top of the phone. KINSHASA_DEFAULT_VIEW stays the
- * projects map's view.
+ * Framed from the top (owner's screenshot, 2026-11-28): the river bank,
+ * latitude `top`, sits right under the floating search bar on any screen
+ * height, so the city fills the phone below it (cityViewFor). Zoom 12.5
+ * ("zoom in a bit more so we see less of the river"): 13 cut Ngaliema and
+ * Masina off a phone. A half step needs the map's fractional zoom, which
+ * ListingsMap turns on for this view only and off at the visitor's first
+ * zoom. `center` is the same view on an 812px phone, for a map that cannot
+ * measure itself. KINSHASA_DEFAULT_VIEW stays the projects map's view.
  */
-export const KINSHASA_CITY_VIEW = { top: -4.287, center: { lat: -4.3927, lng: 15.3136 }, zoom: 12 };
+export const KINSHASA_CITY_VIEW = { top: -4.292, center: { lat: -4.3671, lng: 15.3136 }, zoom: 12.5 };
 
 /**
  * The city view for a map `height` px tall whose floating controls cover its

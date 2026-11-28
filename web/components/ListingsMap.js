@@ -709,7 +709,7 @@ export default function ListingsMap({
           // A tap on a pile of tags zooms in on it until the tags separate.
           onPile: (pin) => {
             map.panTo({ lat: pin.lat, lng: pin.lng });
-            map.setZoom(Math.min((map.getZoom() ?? 13) + PILE_ZOOM_STEP, PILE_ZOOM_LIMIT));
+            map.setZoom(Math.min(Math.round(map.getZoom() ?? 13) + PILE_ZOOM_STEP, PILE_ZOOM_LIMIT));
           },
         });
         layerRef.current.setVisited([...getRecentIds(), ...tappedThisSession]);
@@ -731,7 +731,11 @@ export default function ListingsMap({
         // (ListingsSplitView). Our own positioning is not the visitor moving.
         listeners.push(map.addListener('dragstart', () => announceMapMoving(true)));
         listeners.push(map.addListener('zoom_changed', () => {
-          if (!requestRef.current.positioning) announceMapMoving(true);
+          if (requestRef.current.positioning) return;
+          announceMapMoving(true);
+          // After the city view's half step, the visitor's own zooms rest on
+          // whole steps again (sharp tiles and labels).
+          if (map.get('isFractionalZoomEnabled')) map.setOptions({ isFractionalZoomEnabled: false });
         }));
 
         setStatus('ready');
@@ -823,6 +827,10 @@ export default function ListingsMap({
         const framed = view === KINSHASA_CITY_VIEW
           ? cityViewFor(view, div?.clientHeight, chromeInsets(map).top)
           : clearOfChrome(map, view);
+        // The city view's half step (12.5): the raster map rounds zooms
+        // unless fractional zoom is on. It goes off again at the visitor's
+        // first zoom (zoom_changed below), so a pinch rests on whole steps.
+        if (!Number.isInteger(framed.zoom)) map.setOptions({ isFractionalZoomEnabled: true });
         if (firstRun) {
           map.setCenter(framed.center);
           map.setZoom(framed.zoom);

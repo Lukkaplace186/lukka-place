@@ -120,3 +120,8 @@ from the top, from the owner's screenshot: `KINSHASA_CITY_VIEW.top` (-4.287,
 the river bank) sits at the floating search bar's bottom edge on any screen
 height (`cityViewFor`, lib/mapViewport.js), zoom 12, so the city fills the
 phone below the bar.
+Then (owner, "zoom in a bit more so we see less of the river"): zoom 12.5,
+`top` -4.292. Zoom 13 cut Ngaliema and Masina off a phone (375 homes in view
+vs 546). The raster map rounds zooms unless `isFractionalZoomEnabled`;
+ListingsMap turns it on for the city view only and off at the visitor's
+first zoom, so pinches rest on whole, sharp steps.

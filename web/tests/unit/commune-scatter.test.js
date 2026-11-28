@@ -140,7 +140,7 @@ test('the first view and every fit leave room for the phone controls', () => {
 test('the glass panel steps aside while the map moves and comes back when it settles', () => {
   const map = read('components/ListingsMap.js');
   assert.match(map, /addListener\('dragstart', \(\) => announceMapMoving\(true\)\)/);
-  assert.match(map, /if \(!requestRef\.current\.positioning\) announceMapMoving\(true\);/, 'our own positioning does not hide it');
+  assert.match(map, /if \(requestRef\.current\.positioning\) return;\s+announceMapMoving\(true\);/, 'our own positioning does not hide it');
   assert.match(map, /announceMapMoving\(false\);/, 'idle brings it back');
   assert.doesNotMatch(read('components/ListingsSplitView.js'), /from '\.\/ListingsMap'|from '@\/components\/ListingsMap'/, 'the page does not import the map module');
   const split = read('components/ListingsSplitView.js');

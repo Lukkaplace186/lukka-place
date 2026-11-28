@@ -230,19 +230,22 @@ test('zoomed out, tags are slimmer; a tap on a pile zooms into it (2026-11-28)',
   assert.match(css, /\.lkp-layer\[data-scale='far'\] \.lkp-pin__body \{[^}]*height: 19px;[^}]*font-size: 11px;/);
   const layer = readFileSync(path.join(process.cwd(), 'lib/mapPinLayer.js'), 'utf8');
   assert.match(layer, /if \(handlers\.onPile && this\.#buried\(entry\)\) handlers\.onPile\(entry\.pin\);/);
-  assert.match(readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8'), /map\.setZoom\(Math\.min\(\(map\.getZoom\(\) \?\? 13\) \+ PILE_ZOOM_STEP, PILE_ZOOM_LIMIT\)\)/);
+  assert.match(readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8'), /map\.setZoom\(Math\.min\(Math\.round\(map\.getZoom\(\) \?\? 13\) \+ PILE_ZOOM_STEP, PILE_ZOOM_LIMIT\)\)/);
 });
 
 test('the map opens on the whole city when no place is searched (2026-11-28, owner)', async () => {
   const { KINSHASA_CITY_VIEW, KINSHASA_DEFAULT_VIEW } = await import('@/lib/mapViewport');
-  assert.deepEqual(KINSHASA_CITY_VIEW, { top: -4.287, center: { lat: -4.3927, lng: 15.3136 }, zoom: 12 });
+  assert.deepEqual(KINSHASA_CITY_VIEW, { top: -4.292, center: { lat: -4.3671, lng: 15.3136 }, zoom: 12.5 });
   const { cityViewFor } = await import('@/lib/mapViewport');
   // An 812px phone with the controls down to 96px: the measured view.
   const tall = cityViewFor(KINSHASA_CITY_VIEW, 812, 96);
-  assert.ok(Math.abs(tall.center.lat - -4.3927) < 0.002, String(tall.center.lat));
+  assert.ok(Math.abs(tall.center.lat - KINSHASA_CITY_VIEW.center.lat) < 0.002, String(tall.center.lat));
   // A shorter screen (Safari's bars): the centre moves north so the top stays put.
   assert.ok(cityViewFor(KINSHASA_CITY_VIEW, 690, 96).center.lat > tall.center.lat);
-  assert.deepEqual(cityViewFor(KINSHASA_CITY_VIEW, 0, 96), { center: KINSHASA_CITY_VIEW.center, zoom: 12 });
+  assert.deepEqual(cityViewFor(KINSHASA_CITY_VIEW, 0, 96), { center: KINSHASA_CITY_VIEW.center, zoom: 12.5 });
+  const mapSrc = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(mapSrc, /if \(!Number\.isInteger\(framed\.zoom\)\) map\.setOptions\(\{ isFractionalZoomEnabled: true \}\);/);
+  assert.match(mapSrc, /if \(map\.get\('isFractionalZoomEnabled'\)\) map\.setOptions\(\{ isFractionalZoomEnabled: false \}\);/, 'the visitor zooms in whole steps');
   assert.equal(KINSHASA_DEFAULT_VIEW.zoom, 13, 'the projects map keeps its view');
   const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
   assert.match(map, /\|\| \(homeViewRef\.current === KINSHASA_DEFAULT_VIEW \? KINSHASA_CITY_VIEW : homeViewRef\.current\)/);

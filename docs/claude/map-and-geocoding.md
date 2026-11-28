@@ -111,3 +111,12 @@ the rest are hidden (`data-hidden`) until zoomed in and stay in the count and
 the cards. A drawn zone turns it off. Searched places open at 14 / 15, where
 every tag shows. Simulated on the live map: 643 tags / 172 % of the screen at
 zoom 12 → about 30 spaced tags, 0 overlapping, 10 %.
+
+**Reversed again the same morning (owner, 09:04): "put all the listings back
+on, we want chaos and the illusion of endless listings".** The city-view
+spacing (`declutter`) is removed: every home's tag shows at every zoom again
+(slim 19px tags at zoom ≤ 14 and the pile tap stay). The city view is framed
+from the top, from the owner's screenshot: `KINSHASA_CITY_VIEW.top` (-4.287,
+the river bank) sits at the floating search bar's bottom edge on any screen
+height (`cityViewFor`, lib/mapViewport.js), zoom 12, so the city fills the
+phone below the bar.

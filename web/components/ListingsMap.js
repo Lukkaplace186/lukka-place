@@ -25,6 +25,7 @@ import {
   KINSHASA_DEFAULT_VIEW,
   boundsContain,
   cityResultsView,
+  cityViewFor,
   defaultViewForCity,
   inCoveredArea,
   boundsToQuery,
@@ -504,8 +505,6 @@ export default function ListingsMap({
     }
     const positions = spreadColocatedPins(placed.map(({ id, lat, lng }) => ({ id, lat, lng })));
     const zone = zoneRef.current;
-    // A drawn zone shows every home inside it, at any zoom.
-    layerRef.current?.setDeclutter(!zone);
 
     const pins = [];
     for (const { id, group } of placed) {
@@ -525,8 +524,6 @@ export default function ListingsMap({
         building: group.isBuilding,
         units: group.isBuilding ? group.unitCount : 0,
         verified: !group.isBuilding && Boolean(r.verified),
-        // The city view keeps the lowest prices first (mapPinLayer declutter).
-        price: group.isBuilding ? group.priceMin : Number(r.price),
         zIndex: zIndexFor(group),
         group,
       });
@@ -820,8 +817,16 @@ export default function ListingsMap({
         // owner 2026-11-28), never a guessed area or the visitor's position.
         const view = cityResultsView(ville, extent, { width: div?.clientWidth, height: div?.clientHeight })
           || (homeViewRef.current === KINSHASA_DEFAULT_VIEW ? KINSHASA_CITY_VIEW : homeViewRef.current);
-        if (firstRun) showView(map, view);
-        else if (!(await flyTo(map, clearOfChrome(map, view))) || cancelledHome) return;
+        // The city view is framed from the top: the river bank right under
+        // the floating search (cityViewFor); any other view is centred in
+        // the part of the map the controls leave clear.
+        const framed = view === KINSHASA_CITY_VIEW
+          ? cityViewFor(view, div?.clientHeight, chromeInsets(map).top)
+          : clearOfChrome(map, view);
+        if (firstRun) {
+          map.setCenter(framed.center);
+          map.setZoom(framed.zoom);
+        } else if (!(await flyTo(map, framed)) || cancelledHome) return;
         // The flight's last pan is not awaited by flyTo: count and fetch only
         // on the view the map really settled on.
         await settled(map);

@@ -34,56 +34,6 @@ export const PILE_ZOOM_LIMIT = 17;
 export const PILE_OVERLAP = 0.25;
 /** Zoom steps a tap on a pile adds. */
 export const PILE_ZOOM_STEP = 2;
-/** At this zoom and below (the city view) tags are spaced out, never stacked. */
-export const DECLUTTER_MAX_ZOOM = 13;
-/** Minimum distance between two shown tags' points at the city view, in px. */
-export const DECLUTTER_MIN_GAP = 34;
-
-/**
- * Which tags the city view shows (2026-11-28, owner: "the entire city …
- * like a marketplace from above", tags crisp and readable): no two shown
- * tags overlap (2px margin) and no two points are closer than `minGap` px.
- * Priority: the selected tag, then buildings ("3 dès $350", several homes),
- * then the lowest price, then the key, so the same view always shows the
- * same tags. A tag left out is only hidden at this zoom: it appears as the
- * visitor zooms in, and it stays in the count and the cards. Pure.
- *
- * @param {Array<{key: string, x: number, y: number, w: number, h: number,
- *   active?: boolean, building?: boolean, price?: number|null}>} items
- *   x/y = the tag's point (its stem tip), w/h = the tag body's size.
- * @param {{minGap?: number, stem?: number}} options
- * @returns {Set<string>} the keys shown
- */
-export function declutter(items, { minGap = DECLUTTER_MIN_GAP, stem = 5 } = {}) {
-  const price = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : Infinity);
-  const ordered = [...items].sort((a, b) => (Number(Boolean(b.active)) - Number(Boolean(a.active)))
-    || (Number(Boolean(b.building)) - Number(Boolean(a.building)))
-    || (price(a.price) - price(b.price))
-    || String(a.key).localeCompare(String(b.key)));
-  const cell = 64;
-  const grid = new Map();
-  const shown = new Set();
-  const near = (x, y) => {
-    const out = [];
-    const cx = Math.floor(x / cell);
-    const cy = Math.floor(y / cell);
-    for (let i = cx - 2; i <= cx + 2; i += 1) {
-      for (let j = cy - 2; j <= cy + 2; j += 1) out.push(...(grid.get(`${i}:${j}`) || []));
-    }
-    return out;
-  };
-  for (const item of ordered) {
-    const rect = { left: item.x - item.w / 2 - 2, right: item.x + item.w / 2 + 2, top: item.y - stem - item.h - 2, bottom: item.y - stem + 2 };
-    const clash = near(item.x, item.y).some((o) => Math.hypot(o.x - item.x, o.y - item.y) < minGap
-      || (rect.left < o.rect.right && o.rect.left < rect.right && rect.top < o.rect.bottom && o.rect.top < rect.bottom));
-    if (clash && !item.active) continue;
-    shown.add(item.key);
-    const key = `${Math.floor(item.x / cell)}:${Math.floor(item.y / cell)}`;
-    if (!grid.has(key)) grid.set(key, []);
-    grid.get(key).push({ x: item.x, y: item.y, rect });
-  }
-  return shown;
-}
 
 /**
  * Whether `rect` is buried in a pile: another of `others` covers at least
@@ -109,42 +59,8 @@ export function createPinLayer(map, handlers) {
       this.me = null;
       this.meEl = null;
       this.container = null;
-      this.declutterOn = true;
     }
 
-    /** Off while a drawn zone is shown: every home inside it is drawn. */
-    setDeclutter(on) {
-      if (this.declutterOn === Boolean(on)) return;
-      this.declutterOn = Boolean(on);
-      this.draw();
-    }
-
-    #declutter(zoom) {
-      const on = this.declutterOn && Number.isFinite(zoom) && zoom <= DECLUTTER_MAX_ZOOM;
-      let shown = null;
-      if (on) {
-        const scale = this.container?.dataset.scale || 'near';
-        const items = [];
-        for (const entry of this.entries.values()) {
-          if (!Number.isFinite(entry.x)) continue;
-          if (entry.sizeScale !== scale || entry.labelText !== entry.pin.label) {
-            entry.size = { w: entry.body.offsetWidth, h: entry.body.offsetHeight };
-            entry.sizeScale = scale;
-            entry.labelText = entry.pin.label;
-          }
-          items.push({ key: entry.pin.key, x: entry.x, y: entry.y, w: entry.size.w, h: entry.size.h, active: entry.el.dataset.active === 'true', building: Boolean(entry.pin.building), price: entry.pin.price });
-        }
-        shown = declutter(items);
-      }
-      for (const entry of this.entries.values()) {
-        const hidden = Boolean(shown) && !shown.has(entry.pin.key);
-        if ((entry.el.dataset.hidden === 'true') === hidden) continue;
-        entry.el.dataset.hidden = String(hidden);
-        entry.el.tabIndex = hidden ? -1 : 0;
-        if (hidden) entry.el.setAttribute('aria-hidden', 'true');
-        else entry.el.removeAttribute('aria-hidden');
-      }
-    }
 
     onAdd() {
       this.container = document.createElement('div');
@@ -177,7 +93,6 @@ export function createPinLayer(map, handlers) {
         entry.y = point.y;
         entry.el.style.transform = `translate3d(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px, 0)`;
       }
-      this.#declutter(zoom);
       if (this.meEl && this.me) {
         const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(this.me.lat, this.me.lng));
         if (point) this.meEl.style.transform = `translate3d(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px, 0)`;
@@ -231,8 +146,6 @@ export function createPinLayer(map, handlers) {
         // desktop, a swiped card on a phone — so the eye finds it.
         if (!wasActive && entry.el.dataset.active === 'true') this.#bounce(entry.el);
       }
-      // The selected home's tag is always shown, even at the city view.
-      this.#declutter(this.getMap()?.getZoom?.());
     }
 
     #bounce(el) {

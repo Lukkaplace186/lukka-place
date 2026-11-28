@@ -131,7 +131,8 @@ test('the first view and every fit leave room for the phone controls', () => {
   assert.match(map, /layer\.querySelector\('\[data-map-bar\]'\)/);
   assert.match(map, /const \{ center, zoom \} = clearOfChrome\(map, view\);/);
   assert.match(map, /fitPadding\(map, 32\)/);
-  assert.match(map, /flyTo\(map, clearOfChrome\(map, view\)\)/);
+  assert.match(map, /: clearOfChrome\(map, view\);/, 'a home view other than the city view');
+  assert.match(map, /cityViewFor\(view, div\?\.clientHeight, chromeInsets\(map\)\.top\)/, 'the city view starts under the controls');
   assert.match(map, /flyTo\(mapRef\.current, clearOfChrome\(mapRef\.current, placeView\)\)/);
   assert.match(read('components/MobileMapBar.js'), /data-map-bar/);
 });

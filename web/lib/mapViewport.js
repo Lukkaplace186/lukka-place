@@ -49,12 +49,27 @@ export const KINSHASA_DEFAULT_VIEW = { center: { lat: -4.355, lng: 15.3 }, zoom:
  * Where /listings' map opens when no place is searched (2026-11-28, owner):
  * the whole of Kinshasa, "a marketplace seen from above", so a visitor sees
  * homes across every commune, never a guessed area or their GPS position.
- * Zoom 12, centred at -4.358 rather than the -4.3276 first asked for: there
- * Brazzaville and the river filled the top 40% of a phone (owner chose the
- * lower centre). The map centres it below the floating search (ListingsMap
- * clearOfChrome). KINSHASA_DEFAULT_VIEW stays the projects map's view.
+ * Zoom 12, framed from the top (owner's screenshot, 2026-11-28): the river
+ * bank, latitude `top`, sits right under the floating search bar on any
+ * screen height, so the city fills the phone below it and the river barely
+ * shows (cityViewFor). `center` is the same view on a 812px phone, for a map
+ * that cannot measure itself. At -4.3276 then -4.358 Brazzaville and the
+ * river filled the top of the phone. KINSHASA_DEFAULT_VIEW stays the
+ * projects map's view.
  */
-export const KINSHASA_CITY_VIEW = { center: { lat: -4.358, lng: 15.3136 }, zoom: 12 };
+export const KINSHASA_CITY_VIEW = { top: -4.287, center: { lat: -4.3927, lng: 15.3136 }, zoom: 12 };
+
+/**
+ * The city view for a map `height` px tall whose floating controls cover its
+ * top `topInset` px: the centre that puts latitude `view.top` at the
+ * controls' bottom edge. Pure (Web Mercator, metres per pixel at the zoom).
+ */
+export function cityViewFor(view, height, topInset = 0) {
+  if (!Number.isFinite(view?.top) || !(height > 0)) return { center: view.center, zoom: view.zoom };
+  const metresPerPixel = (156543.03392 * Math.cos((view.top * Math.PI) / 180)) / 2 ** view.zoom;
+  const lat = view.top - ((height / 2 - topInset) * metresPerPixel) / 111320;
+  return { center: { lat, lng: view.center.lng }, zoom: view.zoom };
+}
 
 /** A searched commune opens this close — the whole commune, not the city. */
 export const COMMUNE_VIEW_ZOOM = 14;

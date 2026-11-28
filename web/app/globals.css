@@ -1431,9 +1431,6 @@
   stroke-linejoin: round;
 }
 .lkp-pin__label:empty { display: none; }
-/* City view (zoom <= 13, lib/mapPinLayer.js declutter): a tag that would
-   touch another is hidden until the visitor zooms in. */
-.lkp-pin[data-hidden='true'] { visibility: hidden; pointer-events: none; }
 /* Slimmer tags while the map is zoomed out (zoom <= 14, lib/mapPinLayer.js
    SLIM_TAG_MAX_ZOOM; 2026-11-28, owner: the city view was ~420 overlapping
    tags). Same price, same stem tip on the coordinate, about a third less

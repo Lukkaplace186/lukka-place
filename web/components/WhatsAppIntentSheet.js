@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { ArrowLeft, CalendarClock, ChevronRight, CircleHelp, MapPin, MessageCircle, Phone, Video, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import PhoneField from '@/components/PhoneField';
-import Price from '@/components/Price';
-import SafeImage from '@/components/SafeImage';
-import { feedLocationLine, listingImages } from '@/lib/listingView';
 import { resolveWhatsAppRouting } from '@/lib/leadRouting';
 import { trackCallClick, trackLeadClick, trackWhatsAppOutcome, trackWhatsAppSheet } from '@/lib/analyticsClient';
 import { whatsappIntentEnabled } from '@/lib/whatsappIntent';
@@ -32,6 +30,10 @@ const VISIT_OPTIONS = [
   { intent: 'visit', Icon: MapPin, labels: 'listings.waIntent.visitMode.inPerson' },
   { intent: 'video_visit', Icon: Video, labels: 'listings.waIntent.options.video_visit' },
 ];
+
+// The other agencies' listings after « Oui, c'est envoyé » (2026-11-29): own
+// chunk, fetched only when the card shows them.
+const OtherAgenciesList = dynamic(() => import('./OtherAgenciesList'), { ssr: false });
 
 // Same name as EnquiryCard's OPEN_VISIT_EVENT (imported there from here would be a cycle).
 const OPEN_VISIT_EVENT = 'lukka:open-visit';
@@ -440,47 +442,7 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
               </button>
             </div>
             {prompt.stage === 'others' ? (
-              <>
-                <p className="mt-1 text-[0.8125rem] text-ink-45">{t('listings.waIntent.returnPrompt.othersLead')}</p>
-                <ul className="mt-3 flex flex-col gap-2">
-                  {prompt.listings.map((other) => {
-                    const photo = listingImages(other)[0] || null;
-                    const place = feedLocationLine(other);
-                    return (
-                      <li key={other.id}>
-                        <a
-                          href={`/listings/${other.id}`}
-                          onClick={() => trackWhatsAppSheet('others_open', listing, placement)}
-                          className="u-press u-focus-ring flex min-h-16 items-center gap-3 rounded-xl border border-line p-2 transition-colors hover:border-blue"
-                        >
-                          <span className="relative h-14 w-16 shrink-0 overflow-hidden rounded-lg bg-canvas">
-                            {photo ? <SafeImage src={photo} alt="" fill sizes="64px" className="object-cover" /> : null}
-                          </span>
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="u-tabular text-sm font-semibold text-ink">
-                              <Price
-                                amount={other.price}
-                                purpose={other.purpose}
-                                pricePeriod={other.price_period}
-                                currency={other.currency}
-                                priceOriginal={other.price_original}
-                                periodClassName="ml-1 text-xs font-normal text-ink-45"
-                              />
-                            </span>
-                            {other.title ? <span className="truncate text-[0.8125rem] text-ink-70">{other.title}</span> : null}
-                            {place || other.agency_name ? (
-                              <span className="truncate text-xs text-ink-45">
-                                {[place, other.agency_name].filter(Boolean).join(' · ')}
-                              </span>
-                            ) : null}
-                          </span>
-                          <ChevronRight strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4 shrink-0 text-ink-45" aria-hidden="true" />
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
+              <OtherAgenciesList listings={prompt.listings} source={listing} placement={placement} />
             ) : prompt.stage === 'ask' ? (
               <div className="mt-3 flex gap-2">
                 <button type="button" onClick={() => answerPrompt(true)} className="u-press min-h-11 flex-1 rounded-xl bg-green px-3 text-sm font-semibold text-white hover:bg-green-deep">

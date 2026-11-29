@@ -85,3 +85,62 @@ export function similarAlertQuery(listing) {
   if ([...params.keys()].length <= 1) return null;
   return params.toString();
 }
+
+/**
+ * How many close matches the rail draws from before spreading them across
+ * agencies (2026-11-29). The rail shows 6; 30 leaves room for one card per
+ * agency without reaching listings that are no longer similar.
+ */
+export const SIMILAR_CANDIDATE_POOL = 30;
+
+/** The agency a candidate belongs to: its vendor, else its agent, else itself. */
+function agencyKey(row) {
+  if (row.similar_vendor_id != null) return `v:${row.similar_vendor_id}`;
+  if (row.agent_id != null) return `a:${row.agent_id}`;
+  return `l:${row.id}`;
+}
+
+/**
+ * "Biens similaires" spread across agencies (2026-11-29, owner: contacts
+ * were concentrated on a few agencies). On the ten most-contacted listings
+ * the rail showed only five agencies, and up to 4 of its 6 cards came from
+ * the agency whose page it was, so a customer who kept browsing only ever
+ * met those agencies.
+ *
+ * `candidates` arrive closest first and have already passed the similarity
+ * rules (purpose, rent period, price band). The pick keeps that order and
+ * never adds a listing that failed them:
+ *   1. the closest listing of each OTHER agency, one per agency;
+ *   2. if that leaves the rail short, the remaining candidates closest first
+ *      (an agency's second listing, then the page's own agency's).
+ * So the page's own agency still shows when nobody else has a match.
+ *
+ * Pure: no database, no React.
+ */
+export function pickDiverseSimilar(candidates, { sourceVendorId = null, sourceAgentId = null, limit = 6 } = {}) {
+  const rows = Array.isArray(candidates) ? candidates : [];
+  const sourceKey = sourceVendorId != null ? `v:${sourceVendorId}`
+    : sourceAgentId != null ? `a:${sourceAgentId}` : null;
+  const picked = [];
+  const used = new Set();
+  const seenAgencies = new Set();
+  rows.forEach((row, i) => {
+    if (picked.length >= limit) return;
+    const key = agencyKey(row);
+    if (key === sourceKey || seenAgencies.has(key)) return;
+    seenAgencies.add(key);
+    used.add(i);
+    picked.push(row);
+  });
+  const others = [];
+  const own = [];
+  rows.forEach((row, i) => {
+    if (used.has(i)) return;
+    (agencyKey(row) === sourceKey ? own : others).push(row);
+  });
+  for (const row of [...others, ...own]) {
+    if (picked.length >= limit) break;
+    picked.push(row);
+  }
+  return picked;
+}

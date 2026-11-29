@@ -12,7 +12,7 @@ import { bedroomBounds } from './bedroomRange';
 import { VIDEOS_SQL } from './listingVideos';
 import { longTermSql, normaliseLeaseTerm, shortTermSql } from './leaseTerm';
 import { DETAILS_SQL, PLOT_M2_SQL, plotBounds } from './listingDetails';
-import { SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW } from './similarSearch';
+import { SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW, pickDiverseSimilar } from './similarSearch';
 import { CONFIRM_AFTER_DAYS, badgeConfirmationDate, formatConfirmationDate } from './listingAvailability';
 
 /**
@@ -2019,10 +2019,19 @@ export async function getSimilarListings(id, limit = 6) {
   // lib/similarSearch.js — text similarity ranks only what passes those.
   // Before, an $800 / month flat showed a $1,000,000 building for sale
   // (listing 653). A listing with no price keeps the purpose rule only.
+  //
+  // Spread across agencies (2026-11-29): the query draws the closest
+  // SIMILAR_CANDIDATE_POOL that pass those rules, and pickDiverseSimilar
+  // keeps one per agency, the page's own agency last (lib/similarSearch.js).
   const pool = getPool();
   const { rows } = await pool.query(
-    `WITH src AS (SELECT embedding, purpose, price, price_period FROM properties WHERE id = $1)
-     SELECT ${SELECT_FIELDS} ${FROM_JOINS}
+    `WITH src AS (
+       SELECT embedding, purpose, price, price_period, agent_id,
+              (SELECT sa.vendor_id FROM agents sa WHERE sa.id = properties.agent_id) AS vendor_id
+         FROM properties WHERE id = $1)
+     SELECT ${SELECT_FIELDS}, a.vendor_id AS similar_vendor_id,
+            src.agent_id AS similar_source_agent_id, src.vendor_id AS similar_source_vendor_id
+     ${FROM_JOINS}
      CROSS JOIN src
      WHERE ${APPROVED_FILTER} AND p.id <> $1 AND p.embedding IS NOT NULL
        AND src.embedding IS NOT NULL
@@ -2033,9 +2042,15 @@ export async function getSimilarListings(id, limit = 6) {
             OR p.price BETWEEN src.price * $3 AND src.price * $4)
      ORDER BY p.embedding <=> src.embedding
      LIMIT $2`,
-    [numericId, limit, SIMILAR_PRICE_LOW, SIMILAR_PRICE_HIGH],
+    [numericId, Math.max(limit, SIMILAR_CANDIDATE_POOL), SIMILAR_PRICE_LOW, SIMILAR_PRICE_HIGH],
   );
-  return withAvailabilityBadges(rows);
+  const first = rows[0] || {};
+  const picked = pickDiverseSimilar(rows, {
+    sourceVendorId: first.similar_source_vendor_id ?? null,
+    sourceAgentId: first.similar_source_agent_id ?? null,
+    limit,
+  });
+  return withAvailabilityBadges(picked);
 }
 
 export async function getPropertyTypeFacets({ city = null } = {}) {

@@ -4451,6 +4451,16 @@ is for. Tests: `tests/unit/landing-conversion.test.js`.
   so an $800/month flat showed a $1,000,000 building for sale (listing 653).
   It now keeps the purpose, the rent period and the same 70–130 % band; the
   commune and citywide fallbacks keep the purpose.
+  - **Spread across agencies (2026-11-29, owner: contacts concentrated on a
+    few agencies).** The query draws the 30 closest that pass those rules
+    (`SIMILAR_CANDIDATE_POOL`) and `pickDiverseSimilar` keeps one per agency
+    (vendor, else agent), closest first, with the page's own agency only
+    filling what is left. Before, the ten most-contacted listings showed up
+    to 4 of 6 cards from their own agency and only five agencies in all. On
+    production after the change, no rail shows its own agency — but a
+    budget studio's band holds only 3–6 agencies (e.g. #1500: 17 matches, 3
+    agencies), so the rail cannot spread wider than the supply.
+    `tests/unit/similar-agency-spread.test.js`.
 - **Signup page** lists what the account does (alerts, favourites on every
   device, price drops on saved listings) above "Vos favoris… seront conservés".
 - **SignupNudge on /listings** docks above the phone's Carte | Trier | Alerte

@@ -5,6 +5,9 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, CalendarClock, ChevronRight, CircleHelp, MapPin, MessageCircle, Phone, Video, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import PhoneField from '@/components/PhoneField';
+import Price from '@/components/Price';
+import SafeImage from '@/components/SafeImage';
+import { feedLocationLine, listingImages } from '@/lib/listingView';
 import { resolveWhatsAppRouting } from '@/lib/leadRouting';
 import { trackCallClick, trackLeadClick, trackWhatsAppOutcome, trackWhatsAppSheet } from '@/lib/analyticsClient';
 import { whatsappIntentEnabled } from '@/lib/whatsappIntent';
@@ -102,6 +105,12 @@ function storeContact(contact) {
  * Not when the account offer opens on that return (a guest who has not said
  * « Non merci »): one sheet at a time (lib/visitContact.js accountOfferWillShow).
  *
+ * « D'AUTRES AGENCES ONT DES BIENS PROCHES » (2026-11-29, owner: contacts were
+ * concentrated on a few agencies). After « Oui, c'est envoyé », the card shows
+ * up to three close matches from other agencies (GET
+ * /api/listings/:id/other-agencies, read while the customer answers). None →
+ * the card closes as before. Logged as [wa-sheet] others_shown / others_open.
+ *
  * @param {{listing: Object, placement?: string, className: string, children: React.ReactNode, ariaLabel?: string}} props
  */
 export default function WhatsAppIntentButton({ listing, placement, className, children, ariaLabel, standalone = false }) {
@@ -115,6 +124,9 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
   const [stored, setStored] = useState(null);
   const [prompt, setPrompt] = useState(null);
   const openedRef = useRef(null);
+  // Close matches from OTHER agencies, read when the customer comes back from
+  // WhatsApp and shown after « Oui, c'est envoyé » (2026-11-29).
+  const othersRef = useRef(null);
   const { href, routingType } = resolveWhatsAppRouting(listing);
 
   // Back from WhatsApp: ask once whether the message left.
@@ -129,12 +141,23 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
       // A guest gets the account offer on this return instead; never two sheets.
       if (accountOfferOpens()) return;
       setPrompt({ stage: 'ask', intent: opened.intent, href: opened.href });
+      loadOtherAgencies();
     }
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   if (!href) return null;
+
+  // Read while the customer answers « message parti ? », so the list is ready
+  // when they say yes. Any failure is no list: the card closes as before.
+  function loadOtherAgencies() {
+    if (!listing?.id || othersRef.current) return;
+    othersRef.current = fetch(`/api/listings/${listing.id}/other-agencies`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => (Array.isArray(data?.listings) ? data.listings : []))
+      .catch(() => []);
+  }
 
   function show(next) {
     setOpen(next);
@@ -220,7 +243,14 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
   function answerPrompt(sent) {
     trackWhatsAppOutcome(listing, sent, prompt?.intent || null);
     if (sent) {
+      const pending = othersRef.current;
       setPrompt(null);
+      if (!pending) return;
+      pending.then((others) => {
+        if (!others.length) return;
+        trackWhatsAppSheet('others_shown', listing, placement);
+        setPrompt({ stage: 'others', listings: others });
+      });
       return;
     }
     setPrompt((current) => (current ? { ...current, stage: 'failed' } : null));
@@ -396,7 +426,9 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
           >
             <div className="flex items-start justify-between gap-3">
               <p className="text-[0.9375rem] font-semibold text-ink">
-                {prompt.stage === 'ask' ? t('listings.waIntent.returnPrompt.title') : t('listings.waIntent.returnPrompt.failedTitle')}
+                {prompt.stage === 'ask' ? t('listings.waIntent.returnPrompt.title')
+                  : prompt.stage === 'others' ? t('listings.waIntent.returnPrompt.othersTitle')
+                    : t('listings.waIntent.returnPrompt.failedTitle')}
               </p>
               <button
                 type="button"
@@ -407,7 +439,49 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
                 <X strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            {prompt.stage === 'ask' ? (
+            {prompt.stage === 'others' ? (
+              <>
+                <p className="mt-1 text-[0.8125rem] text-ink-45">{t('listings.waIntent.returnPrompt.othersLead')}</p>
+                <ul className="mt-3 flex flex-col gap-2">
+                  {prompt.listings.map((other) => {
+                    const photo = listingImages(other)[0] || null;
+                    const place = feedLocationLine(other);
+                    return (
+                      <li key={other.id}>
+                        <a
+                          href={`/listings/${other.id}`}
+                          onClick={() => trackWhatsAppSheet('others_open', listing, placement)}
+                          className="u-press u-focus-ring flex min-h-16 items-center gap-3 rounded-xl border border-line p-2 transition-colors hover:border-blue"
+                        >
+                          <span className="relative h-14 w-16 shrink-0 overflow-hidden rounded-lg bg-canvas">
+                            {photo ? <SafeImage src={photo} alt="" fill sizes="64px" className="object-cover" /> : null}
+                          </span>
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="u-tabular text-sm font-semibold text-ink">
+                              <Price
+                                amount={other.price}
+                                purpose={other.purpose}
+                                pricePeriod={other.price_period}
+                                currency={other.currency}
+                                priceOriginal={other.price_original}
+                                periodClassName="ml-1 text-xs font-normal text-ink-45"
+                              />
+                            </span>
+                            {other.title ? <span className="truncate text-[0.8125rem] text-ink-70">{other.title}</span> : null}
+                            {place || other.agency_name ? (
+                              <span className="truncate text-xs text-ink-45">
+                                {[place, other.agency_name].filter(Boolean).join(' · ')}
+                              </span>
+                            ) : null}
+                          </span>
+                          <ChevronRight strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4 shrink-0 text-ink-45" aria-hidden="true" />
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : prompt.stage === 'ask' ? (
               <div className="mt-3 flex gap-2">
                 <button type="button" onClick={() => answerPrompt(true)} className="u-press min-h-11 flex-1 rounded-xl bg-green px-3 text-sm font-semibold text-white hover:bg-green-deep">
                   {t('listings.waIntent.returnPrompt.yes')}

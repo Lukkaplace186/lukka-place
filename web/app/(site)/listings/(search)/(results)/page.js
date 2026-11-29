@@ -7,6 +7,7 @@ import NewSinceLastVisit from '@/components/NewSinceLastVisit';
 import ListingsEmptyState from '@/components/ListingsEmptyState';
 import FloatingControlBar from '@/components/FloatingControlBar';
 import SearchTracker from '@/components/SearchTracker';
+import { feedRequestHref } from '@/lib/guestRequestRules';
 import { getListings } from '@/lib/listings';
 import { completeExactBatch } from '@/lib/listingsFeed';
 import { FEED_PAGE_SIZE } from '@/lib/listingsFeedCursor';
@@ -309,6 +310,7 @@ export default async function ListingsPage({ searchParams }) {
             mapArea={Boolean(mapArea)}
             clearAreaHref={clearAreaHref}
             relaxation={relaxation}
+            requestHref={feedRequestHref(params)}
           />
         </div>
 

@@ -922,15 +922,32 @@ const HAS_REAL_PHOTO_SQL = `(CASE WHEN COALESCE(p.featured_image, '') <> '' AND 
  *   2. up to date (confirmed or published within CONFIRM_AFTER_DAYS) before
  *      stale;
  *   3. a real photo before none (a photo-less card reads as a scam);
- *   4. most recent activity first (LAST_ACTIVITY_SQL);
- *   5. completeness, then id — a total order, so OFFSET pages never repeat
- *      or skip a listing between two loads of the feed.
+ *   4. most recent activity first — by DAY (the UTC date of LAST_ACTIVITY_SQL);
+ *   5. within one day, fewer contacts in the last 7 whole days first
+ *      (RECENT_CONTACTS_SQL, 2026-11-29, owner: contacts concentrated on a
+ *      few agencies) — a rotation among listings that rank the same, never
+ *      above a more recent day, a photo or an up-to-date listing;
+ *   6. then the exact activity time, completeness, then id — a total order,
+ *      so OFFSET pages never repeat or skip a listing between two loads of
+ *      the feed. The contact count reads whole days only, so it does not
+ *      move while someone scrolls.
  *
  * The place is not in the order: it is a filter. Listings beyond it come
  * after the exact ones, nearest commune first — see getNearbyContinuation.
  */
+/**
+ * Visitors' WhatsApp taps on the listing over the last 7 whole UTC days
+ * (today excluded, so the figure is fixed for the day). Index
+ * whatsapp_clicks_listing_created_idx (listing_id, created_at). Staff, agents
+ * and bots are not customers (viewer_kind, NULL on rows before it existed).
+ */
+export const RECENT_CONTACTS_SQL = `(SELECT COUNT(*) FROM whatsapp_clicks wc
+  WHERE wc.listing_id = p.id
+    AND wc.created_at >= (CURRENT_DATE - 7) AND wc.created_at < CURRENT_DATE
+    AND COALESCE(wc.viewer_kind, 'visitor') = 'visitor')`;
+
 const SORT_COLUMNS = {
-  complete: `${UP_TO_DATE_TIER_SQL} ASC, ${HAS_REAL_PHOTO_SQL} ASC, ${LAST_ACTIVITY_SQL} DESC, ${COMPLETENESS_SCORE} DESC, p.id DESC`,
+  complete: `${UP_TO_DATE_TIER_SQL} ASC, ${HAS_REAL_PHOTO_SQL} ASC, (${LAST_ACTIVITY_SQL})::date DESC, ${RECENT_CONTACTS_SQL} ASC, ${LAST_ACTIVITY_SQL} DESC, ${COMPLETENESS_SCORE} DESC, p.id DESC`,
   newest: 'p.created_at DESC, p.id DESC',
   price_asc: 'p.price ASC, p.id DESC',
   price_desc: 'p.price DESC, p.id DESC',

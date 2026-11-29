@@ -559,7 +559,9 @@
         "retry": "Réessayer sur WhatsApp",
         "call": "Appeler l’agent",
         "visit": "Demander une visite ici",
-        "close": "Fermer"
+        "close": "Fermer",
+        "othersTitle": "D’autres agences ont des biens proches",
+        "othersLead": "Comparez avant de vous décider : d’autres agences proposent des biens semblables."
       }
     },
     "filters": {
@@ -675,7 +677,8 @@
       "clearArea": "Effacer la zone",
       "emptyAreaTitle": "Aucun bien dans cette zone",
       "emptyAreaHint": "Dézoomez ou déplacez la carte pour voir plus de biens.",
-      "distanceFrom": "à {distance} de {place}"
+      "distanceFrom": "à {distance} de {place}",
+      "relaxedRequest": "Rien d’exact ? Décrivez ce que vous cherchez : nous transmettons votre demande aux agences de la commune."
     },
     "empty": {
       "title": "Aucun bien ne correspond",
@@ -1003,9 +1006,9 @@
       "6-12": "6 - 12 mois",
       "gt12": "> 12 mois"
     },
-"explore": {
-  "title": "Explorer {commune}"
-},
+    "explore": {
+      "title": "Explorer {commune}"
+    },
     "marketMedian": {
       "beds": "{label} médian demandé à {commune} ({type}, {beds}) : {median} — {count} annonces comparables en ligne",
       "type": "{label} médian demandé à {commune} ({type}) : {median} — {count} annonces comparables en ligne",

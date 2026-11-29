@@ -559,7 +559,9 @@
         "retry": "Try WhatsApp again",
         "call": "Call the agent",
         "visit": "Request a visit here",
-        "close": "Close"
+        "close": "Close",
+        "othersTitle": "Other Agencies Have Similar Homes",
+        "othersLead": "Compare before you decide: other agencies have similar homes."
       }
     },
     "filters": {
@@ -675,7 +677,8 @@
       "clearArea": "Clear map area",
       "emptyAreaTitle": "No Properties in This Area",
       "emptyAreaHint": "Zoom out or move the map to see more properties.",
-      "distanceFrom": "{distance} from {place}"
+      "distanceFrom": "{distance} from {place}",
+      "relaxedRequest": "Nothing exact? Tell us what you are looking for and we will pass your request to agencies in the area."
     },
     "empty": {
       "title": "No Properties Match",
@@ -1003,9 +1006,9 @@
       "6-12": "6 - 12 months",
       "gt12": "> 12 months"
     },
-"explore": {
-  "title": "Explore {commune}"
-},
+    "explore": {
+      "title": "Explore {commune}"
+    },
     "marketMedian": {
       "beds": "Median asking {label} in {commune} ({type}, {beds}): {median} — {count} comparable live listings",
       "type": "Median asking {label} in {commune} ({type}): {median} — {count} comparable live listings",

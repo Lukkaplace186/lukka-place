@@ -144,3 +144,52 @@ export function pickDiverseSimilar(candidates, { sourceVendorId = null, sourceAg
   }
   return picked;
 }
+
+/**
+ * Listings from OTHER agencies, for « Votre message est parti ? » (2026-11-29,
+ * components/WhatsAppIntentSheet.js): after a customer has written to one
+ * agency, two or three close matches from different agencies. The same
+ * similarity rules as the rail (getSimilarListings' candidates); the page's
+ * own agency is left out entirely here, never used to fill.
+ *
+ * Pure: takes the rows getSimilarListings returned (each carries
+ * similar_source_vendor_id / similar_source_agent_id).
+ */
+export function otherAgencyListings(rows, limit = 3) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) return [];
+  const first = list[0];
+  const sourceKey = first.similar_source_vendor_id != null ? `v:${first.similar_source_vendor_id}`
+    : first.similar_source_agent_id != null ? `a:${first.similar_source_agent_id}` : null;
+  const seen = new Set();
+  const out = [];
+  for (const row of list) {
+    if (out.length >= limit) break;
+    const key = agencyKey(row);
+    if (key === sourceKey || seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+
+/** What the suggestion card needs from a listing row, and nothing else. */
+export function otherAgencyCard(row) {
+  const gallery = Array.isArray(row.gallery) ? row.gallery : [];
+  return {
+    id: row.id,
+    title: row.title || null,
+    price: row.price ?? null,
+    currency: row.currency || 'USD',
+    price_original: row.price_original ?? null,
+    purpose: row.purpose || null,
+    price_period: row.price_period || null,
+    featured_image: row.featured_image || null,
+    gallery: gallery.slice(0, 1),
+    commune: row.commune || null,
+    quartier: row.quartier || null,
+    city_name: row.city_name || null,
+    // Named only when we route to them (WhatsAppIntentSheet's rule).
+    agency_name: row.agent_phone && row.agency_name ? row.agency_name : null,
+  };
+}

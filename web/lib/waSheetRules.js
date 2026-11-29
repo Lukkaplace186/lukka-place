@@ -12,7 +12,9 @@
  *   pm2 logs lukka-place-web --lines 20000 --nostream | grep -E '\[(wa-sheet|lead-click)\]'
  * No table, no free text, no visitor identifier.
  */
-export const WA_SHEET_STEPS = ['open', 'choose'];
+// others_shown / others_open (2026-11-29): the other agencies' listings after
+// « Oui, c'est envoyé » (components/WhatsAppIntentSheet.js) were shown / one opened.
+export const WA_SHEET_STEPS = ['open', 'choose', 'others_shown', 'others_open'];
 const PLACEMENTS = ['card', 'listing_desktop', 'listing_mobile_bar', 'map_card'];
 
 /** The browser kind from a User-Agent: in-app browsers are where a tap can be swallowed. */

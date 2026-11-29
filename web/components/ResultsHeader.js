@@ -122,6 +122,10 @@ export default function ResultsHeader({
   clearAreaHref = null,
   // lib/listings.js relaxSearch: what was changed to find these results.
   relaxation = null,
+  // /trouver-pour-moi prefilled from this search (lib/guestRequestRules.js
+  // feedRequestHref), offered under the notes when nothing matched exactly
+  // (2026-11-29): the request goes to the commune's agencies in waves.
+  requestHref = null,
 }) {
   const t = useT();
   const heading = buildHeading({
@@ -233,6 +237,13 @@ export default function ResultsHeader({
           {locationRelaxed ? (
             <p className="mt-1 text-[0.8125rem] text-ink-45">
               {t('listings.results.locationRelaxed', { commune: relaxedFromCommune })}
+            </p>
+          ) : null}
+          {requestHref && (notes.length > 0 || locationRelaxed) ? (
+            <p className="mt-1 text-[0.8125rem] text-ink-45">
+              <Link href={requestHref} className="font-semibold text-blue-deep underline-offset-2 hover:underline">
+                {t('listings.results.relaxedRequest')}
+              </Link>
             </p>
           ) : null}
           {citywide && (commune || quartier) ? (

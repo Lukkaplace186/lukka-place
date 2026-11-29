@@ -4461,6 +4461,27 @@ is for. Tests: `tests/unit/landing-conversion.test.js`.
     budget studio's band holds only 3–6 agencies (e.g. #1500: 17 matches, 3
     agencies), so the rail cannot spread wider than the supply.
     `tests/unit/similar-agency-spread.test.js`.
+  - **Three more ways contacts reach other agencies (2026-11-29, same owner
+    request; same test file):**
+    1. After « Oui, c'est envoyé » on the return card
+       (`WhatsAppIntentSheet.js`), up to three close matches from OTHER
+       agencies — never the listing's own (`GET
+       /api/listings/:id/other-agencies`, `otherAgencyListings` /
+       `otherAgencyCard`: an agency is named only when routable, no phone
+       leaves the server). Read while the customer answers; none → the card
+       closes as before. `[wa-sheet]` log lines `others_shown` /
+       `others_open` measure it.
+    2. Relaxed results (no exact match: `relaxation` or `locationRelaxed`)
+       carry a link under the notes to `/trouver-pour-moi` prefilled from the
+       search (`feedRequestHref`), whose request goes to the commune's agencies
+       in waves. `search_events.result_count = 0` counts these searches; the
+       visitor was already shown alternatives, not an empty page.
+    3. Default order: activity is compared by DAY, and within a day the
+       listing with fewer visitor WhatsApp taps over the last 7 whole days
+       comes first (`RECENT_CONTACTS_SQL`), then the exact time. Whole days
+       only, so the order does not move while someone scrolls. Measured from a
+       local client: page 1 of `?ville=toutes` ~590 ms vs ~490 ms for
+       `sort=newest`.
 - **Signup page** lists what the account does (alerts, favourites on every
   device, price drops on saved listings) above "Vos favoris… seront conservés".
 - **SignupNudge on /listings** docks above the phone's Carte | Trier | Alerte

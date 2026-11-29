@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as listings from '@/lib/listings';
 import { calls, enqueue, reset } from '../support/fakePool.js';
+import { readFileSync } from 'node:fs';
 import { pickDiverseSimilar } from '@/lib/similarSearch';
 
 /**
@@ -62,4 +63,71 @@ test('getSimilarListings returns at most the asked limit, spread across agencies
   const out = await listings.getSimilarListings(653, 3);
   assert.deepEqual(out.map((r) => r.id), [3, 4, 1]);
   assert.match(calls[0].sql, /src\.vendor_id AS similar_source_vendor_id/);
+});
+
+// --- « Votre message est parti ? » → other agencies --------------------------
+
+import { otherAgencyCard, otherAgencyListings } from '@/lib/similarSearch';
+import { WA_SHEET_STEPS, sanitizeWaSheetEvent } from '@/lib/waSheetRules';
+
+test('other agencies: never the listing’s own agency, one card per agency, three at most', () => {
+  const src = { similar_source_vendor_id: 'OWN', similar_source_agent_id: 1 };
+  const rows = [
+    { id: 1, agent_id: 1, similar_vendor_id: 'OWN', ...src },
+    { id: 2, agent_id: 2, similar_vendor_id: 'A', ...src },
+    { id: 3, agent_id: 3, similar_vendor_id: 'A', ...src },
+    { id: 4, agent_id: 4, similar_vendor_id: 'B', ...src },
+    { id: 5, agent_id: 5, similar_vendor_id: 'C', ...src },
+    { id: 6, agent_id: 6, similar_vendor_id: 'D', ...src },
+  ];
+  assert.deepEqual(otherAgencyListings(rows).map((r) => r.id), [2, 4, 5]);
+  const onlyOwn = [{ id: 1, agent_id: 1, similar_vendor_id: 'OWN', ...src }];
+  assert.deepEqual(otherAgencyListings(onlyOwn), [], 'nothing rather than the same agency');
+  assert.deepEqual(otherAgencyListings(null), []);
+});
+
+test('the suggestion card names an agency only when we route to it', () => {
+  const base = { id: 9, title: 'Studio', price: 250, purpose: 'rent', gallery: ['a.jpg', 'b.jpg'], agency_name: 'X immo' };
+  assert.equal(otherAgencyCard({ ...base, agent_phone: '243000000001' }).agency_name, 'X immo');
+  assert.equal(otherAgencyCard(base).agency_name, null);
+  assert.deepEqual(otherAgencyCard(base).gallery, ['a.jpg']);
+  assert.equal(otherAgencyCard(base).agent_phone, undefined, 'no phone leaves the server');
+});
+
+test('the other-agencies route reads through getSimilarListings (public gate) and fails quiet', () => {
+  const route = readFileSync(new URL('../../app/api/listings/[id]/other-agencies/route.js', import.meta.url), 'utf8');
+  assert.match(route, /getSimilarListings\(id, 30\)/);
+  assert.match(route, /otherAgencyListings\(rows, SHOWN\)\.map\(otherAgencyCard\)/);
+  assert.match(route, /catch \(err\)[\s\S]*listings: \[\]/);
+});
+
+test('the return card logs when it shows other agencies and when one is opened', () => {
+  assert.ok(WA_SHEET_STEPS.includes('others_shown') && WA_SHEET_STEPS.includes('others_open'));
+  assert.equal(sanitizeWaSheetEvent({ step: 'others_open', listingId: 5 }).step, 'others_open');
+  const sheet = readFileSync(new URL('../../components/WhatsAppIntentSheet.js', import.meta.url), 'utf8');
+  assert.match(sheet, /other-agencies/);
+  assert.match(sheet, /stage: 'others'/);
+});
+
+// --- relaxed results offer the request ---------------------------------------
+
+test('a search with no exact match offers the request form, prefilled', () => {
+  const header = readFileSync(new URL('../../components/ResultsHeader.js', import.meta.url), 'utf8');
+  assert.match(header, /requestHref && \(notes\.length > 0 \|\| locationRelaxed\)/);
+  const page = readFileSync(new URL('../../app/(site)/listings/(search)/(results)/page.js', import.meta.url), 'utf8');
+  assert.match(page, /requestHref=\{feedRequestHref\(params\)\}/);
+});
+
+// --- tie rotation in the default order ---------------------------------------
+
+test('within one day of activity, fewer recent contacts first; never above a newer day', () => {
+  const order = listings.orderByFor({});
+  const at = (needle) => order.indexOf(needle);
+  const day = at(`(${listings.LAST_ACTIVITY_SQL})::date DESC`);
+  const contacts = at(`${listings.RECENT_CONTACTS_SQL} ASC`);
+  const exact = order.lastIndexOf(`${listings.LAST_ACTIVITY_SQL} DESC`);
+  assert.ok(at('noimage') < day && day < contacts && contacts < exact, 'photo, day, contacts, then the exact time');
+  assert.match(listings.RECENT_CONTACTS_SQL, /wc\.created_at < CURRENT_DATE/, 'whole days only: fixed while scrolling');
+  assert.match(listings.RECENT_CONTACTS_SQL, /COALESCE\(wc\.viewer_kind, 'visitor'\) = 'visitor'/);
+  assert.ok(order.endsWith('p.id DESC'));
 });

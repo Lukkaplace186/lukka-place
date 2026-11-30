@@ -996,6 +996,21 @@ function normaliseEntryCosts(extracted, rawText) {
     extracted.advance_months = Number.parseInt(additive[2], 10);
     extracted.commission_months =
       additive[3] === undefined ? null : Number.parseInt(additive[3], 10);
+    // The agent's word after the terms wins (2026-11-30, both models):
+    // "1000$×3+1 mois de commission" — the +1 IS the commission, there is no
+    // advance; "3+1 anticipatif + 1 mois de commission" — a third poste
+    // written apart from the first two.
+    if (additive[3] === undefined) {
+      const tail = normalised.slice(additive.index + additive[0].length, additive.index + additive[0].length + 60);
+      const COMMISSION = String.raw`mois\s*(?:de\s*|d'\s*|d\s*)?(?:commission|courtage|agence)`;
+      if (new RegExp(String.raw`^\s*${COMMISSION}`).test(tail)) {
+        extracted.advance_months = null;
+        extracted.commission_months = Number.parseInt(additive[2], 10);
+      } else {
+        const third = new RegExp(String.raw`^\s*[a-z]{0,15}\s*(?:\+|plus)\s*(\d{1,2})\s*${COMMISSION}`).exec(tail);
+        if (third && Number(third[1]) <= MAX_ENTRY_MONTHS) extracted.commission_months = Number.parseInt(third[1], 10);
+      }
+    }
     return extracted;
   }
 

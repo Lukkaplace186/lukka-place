@@ -479,6 +479,25 @@ check('normaliseEntryCosts re-derives additive syntax from the agent\'s own word
   assert.strictEqual(twoTerms.advance_months, 1);
   assert.strictEqual(twoTerms.commission_months, null, 'an unstated commission stays NULL, never 0');
 });
+check('§143 a "+1" followed by "mois de commission" is the commission, not an advance (2026-11-30)', () => {
+  // #1887 "1000$×3+1 mois de commission" and #1848 "3+1 anticipatif + 1 mois
+  // de commission" were stored as 3+1 with no commission.
+  const named = openaiService.normaliseEntryCosts(
+    { deposit_months: 3, advance_months: 1, commission_months: null },
+    'Loyer 1000$×3+1 mois de commission',
+  );
+  assert.deepStrictEqual([named.deposit_months, named.advance_months, named.commission_months], [3, null, 1]);
+  const third = openaiService.normaliseEntryCosts(
+    { deposit_months: 3, advance_months: 1, commission_months: null },
+    'GARANTIE 3+1 ANTICIPATIF + 1 MOIS DE COMMISSION',
+  );
+  assert.deepStrictEqual([third.deposit_months, third.advance_months, third.commission_months], [3, 1, 1]);
+  const plain = openaiService.normaliseEntryCosts(
+    { deposit_months: null, advance_months: null, commission_months: null },
+    'Garantie 4+1, belle maison',
+  );
+  assert.deepStrictEqual([plain.deposit_months, plain.advance_months, plain.commission_months], [4, 1, null]);
+});
 check('an unqualified "N mois" becomes (N-1) advance + 1 guarantee', () => {
   const split = openaiService.normaliseEntryCosts(
     { deposit_months: 4, advance_months: null, commission_months: null },
@@ -12684,6 +12703,16 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(boundary61.newListingReason({ text: 'Villa Ngaliema 1200$ voici les photos', photoCount: 3, context: draft61 }), null);
       assert.strictEqual(boundary61.newListingReason({ text: 'voici les photos, le prix est 1200$', photoCount: 3, context: draft61 }), null, 'names no property');
     });
+    // §143 (2026-11-30, #1876): a draft holding several properties has no price
+    // of its own; a full listing with photos in the same commune was read
+    // against it and took the draft's 160 $ house. Unknown is not agreement.
+    check('§143 photos + a listing of its own against a draft with no price → new listing, even in the same commune', () => {
+      const multi = { property_type: 'appartement', commune: 'Limete', price: null };
+      const text = 'APPARTEMENT À LOUER - LIMETE 18ÈME RUE INDUSTRIEL, 3 chambres, double salon, prix mensuel : 1.200 $, garantie 3+1';
+      assert.strictEqual(boundary61.newListingReason({ text, photoCount: 13, context: multi }).reason, 'photos-and-own-listing');
+      assert.strictEqual(boundary61.newListingReason({ text, photoCount: 13, context: { ...multi, commune: null } }).reason, 'photos-and-own-listing');
+      assert.strictEqual(boundary61.newListingReason({ text, photoCount: 13, context: { ...multi, price: 1200 } }), null, 'same price, same commune: the same property re-sent');
+    });
     check('text only: a differing price, type or commune makes a new listing only when long and called a listing', () => {
       const r = boundary61.newListingReason({ text: OFFER61, photoCount: 0, intent: 'listing', context: draft61 });
       assert.strictEqual(r.reason, 'core-fields-differ');
@@ -16956,8 +16985,8 @@ console.log('\n2. services/openai.js');
     const source96 = require('../services/listingSource');
     const Database96 = require('better-sqlite3');
     const mem96 = new Database96(':memory:');
-    mem96.exec(`CREATE TABLE listings (id INTEGER PRIMARY KEY, wa_id TEXT, raw_text TEXT, remote_property_id INTEGER, created_at TEXT);
-      CREATE TABLE whatsapp_message_log (id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT, wa_id TEXT, kind TEXT, body TEXT, media_count INTEGER, created_at TEXT);`);
+    mem96.exec(`CREATE TABLE listings (id INTEGER PRIMARY KEY, wa_id TEXT, raw_text TEXT, remote_property_id INTEGER, created_at TEXT, wamid TEXT, group_wamids TEXT);
+      CREATE TABLE whatsapp_message_log (id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT, wa_id TEXT, kind TEXT, body TEXT, media_count INTEGER, created_at TEXT, wamid TEXT);`);
     // #806 on 2026-11-10: a customer's enquiry, a screenshot, then a sentence taken for a name.
     mem96.prepare('INSERT INTO listings (id, wa_id, raw_text, remote_property_id, created_at) VALUES (826, ?, NULL, 806, ?)').run('243800000096', '2026-11-10 10:06:08');
     const log96 = mem96.prepare('INSERT INTO whatsapp_message_log (direction, wa_id, kind, body, media_count, created_at) VALUES (?, ?, ?, ?, ?, ?)');
@@ -16981,6 +17010,21 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(out[806].messages[0].at, '2026-11-10T10:04:31.777Z');
     });
 
+    // §143 (2026-11-30): a busy agent sends two listings minutes apart; each
+    // shows its OWN messages (by the wamids it was built from), not the other's.
+    check('§143 a listing that recorded its wamids shows exactly its own messages, not a neighbour\'s in the window', () => {
+      const ins = mem96.prepare('INSERT INTO whatsapp_message_log (direction, wa_id, kind, body, media_count, created_at, wamid) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      ins.run('in', '243800000143', 'text', 'APPARTEMENT 2 CHAMBRE LOYER 400$ ITAGA', null, '2026-11-30T05:50:00.000Z', 'w.A1');
+      ins.run('in', '243800000143', 'media', null, 1, '2026-11-30T05:50:05.000Z', 'w.A2');
+      ins.run('in', '243800000143', 'text', 'Appartement à Mbudi Ref Espace Séoul 550$', null, '2026-11-30T05:52:40.000Z', 'w.B1');
+      ins.run('in', '243800000143', 'media', null, 1, '2026-11-30T05:52:45.000Z', 'w.B2');
+      mem96.prepare('INSERT INTO listings (id, wa_id, raw_text, remote_property_id, created_at, wamid, group_wamids) VALUES (1886, ?, ?, 1669, ?, ?, ?)')
+        .run('243800000143', 'Appartement à Mbudi Ref Espace Séoul 550$', '2026-11-30 05:53:01', 'w.B1', JSON.stringify(['w.B1', 'w.B2']));
+      const out = source96.getListingSources([1669], mem96)[1669];
+      assert.deepStrictEqual(out.messages.map((m) => [m.kind, m.body]), [
+        ['text', 'Appartement à Mbudi Ref Espace Séoul 550$'], ['media', null],
+      ]);
+    });
     check('a listing made on the web form has no WhatsApp source; ids are parsed, capped and deduplicated', () => {
       assert.deepStrictEqual(source96.getListingSources([999], mem96)[999], { propertyId: 999, channel: 'web', rawText: null, messages: [] });
       assert.deepStrictEqual(source96.parseIds('806, 806,abc,-1,812'), [806, 812]);

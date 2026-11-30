@@ -43,6 +43,12 @@
     forms refuse it (`max="12"` + server check). The rows were corrected by
     `scripts/fix-entry-cost-amounts.js` (amount ÷ rent where it is a whole
     number of rents; otherwise NULL). verify-pipeline §120.
+  - **"+1 mois de commission" is the commission** (2026-11-30). The additive
+    rule read "1000$×3+1 mois de commission" as 3 deposit + 1 advance and
+    "3+1 anticipatif + 1 mois de commission" as 3+1 with no commission. When
+    the two-term "N+M" is followed by "mois de commission/courtage/agence",
+    M is the commission (advance NULL); a third "+ K mois de commission" after
+    the advance's label is the commission. verify-pipeline §143.
   - `reference` — the listing's **own** explicit code (e.g. "Réf: LKP-2026-0091"), distinct from `quartier`. Never conflate the two: `quartier` is a place/landmark, `reference` is an identifier for the listing itself.
   - `features` (array) — the storefront's "Caractéristiques principales"
     bullets, extracted from the agent's own message. **Not a synonym for

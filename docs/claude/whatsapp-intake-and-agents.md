@@ -251,7 +251,11 @@ onboarding. `services/listingBoundary.js` decides from THIS burst's own text
 - names a kind of property (or offer wording) AND states a price, and is
   not worded as an edit ("pas X mais Y", "au lieu de", a leading "non"…);
 - with photos → a new listing, unless every core fact it states matches the
-  listing in context (the same property re-sent);
+  listing in context AND both state a price that was compared (the same
+  property re-sent). An unknown is not agreement (2026-11-30, #1876): a draft
+  holding three properties had no price of its own, "Limete" matched its
+  commune, and two new apartments with 13 photos were read against it — the
+  model copied the draft's 160 $ house out of its history. §143;
 - without photos → a new listing when the model said intent `listing`, the
   text is ≥ 80 characters and price, kind of property or commune differs.
   With nothing in context (only the name question open), `listing` suffices.
@@ -459,6 +463,10 @@ read-only), verify-pipeline §96. Per property: the SQLite listing behind it
 (`remote_property_id`, newest), its `raw_text`, and the sender's INBOUND
 `whatsapp_message_log` rows from 15 min before to 30 min after the draft's
 `created_at` (at most 12, oldest first; SQLite's `YYYY-MM-DD HH:MM:SS` is UTC).
+Since 2026-11-30 a listing that recorded its `wamid` / `group_wamids` shows
+exactly those messages instead (§143): a busy agent sends listings minutes
+apart, and the window showed a neighbour's text beside the reading (site #1669
+shown with another listing's "400$ … ITAGA"). The window stays for old rows.
 No SQLite row = `channel: 'web'`. Web shows them as the queue's grey line and
 in review mode beside what we extracted (web/CLAUDE.md, "Review mode"). The
 `raw_text` can be empty when the listing was read from a photo: the messages

@@ -46,7 +46,7 @@ export async function completeExactBatch(filters, result, offset, limit = FEED_P
  */
 export async function loadFeedBatch(filters, cursor, limit = FEED_PAGE_SIZE) {
   if (cursor.phase === 'e') {
-    const result = await getListings({ ...filters, limit, offset: cursor.offset, allowRelax: true });
+    const result = await getListings({ ...filters, limit, offset: cursor.offset, allowRelax: true, agencyCap: true });
     const { similar, next } = await completeExactBatch(filters, result, cursor.offset, limit);
     return { listings: result.data, similar, next };
   }

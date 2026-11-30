@@ -129,7 +129,7 @@ export default async function ListingsPage({ searchParams }) {
     // allowRelax: an empty exact search falls back to the closest real
     // alternatives, each step named in `relaxation` (lib/listings.js
     // relaxSearch) and shown by ResultsHeader.
-    getListings({ ...filters, limit, offset, allowRelax: true }),
+    getListings({ ...filters, limit, offset, allowRelax: true, agencyCap: true }),
     // Counts, showcase and price ceiling: 60-second copies. The results
     // above are always live.
     cachedPopularCommunes(24),

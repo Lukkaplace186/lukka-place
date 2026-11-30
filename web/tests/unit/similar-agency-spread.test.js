@@ -120,14 +120,33 @@ test('a search with no exact match offers the request form, prefilled', () => {
 
 // --- tie rotation in the default order ---------------------------------------
 
-test('within one day of activity, fewer recent contacts first; never above a newer day', () => {
+test('5-day windows, then quality, then fewer recent contacts, then the exact time', () => {
   const order = listings.orderByFor({});
   const at = (needle) => order.indexOf(needle);
-  const day = at(`(${listings.LAST_ACTIVITY_SQL})::date DESC`);
+  const windowAt = at(`${listings.ACTIVITY_WINDOW_SQL} ASC`);
+  const quality = at(`${listings.QUALITY_SCORE_SQL} DESC`);
   const contacts = at(`${listings.RECENT_CONTACTS_SQL} ASC`);
   const exact = order.lastIndexOf(`${listings.LAST_ACTIVITY_SQL} DESC`);
-  assert.ok(at('noimage') < day && day < contacts && contacts < exact, 'photo, day, contacts, then the exact time');
+  assert.ok(at('noimage') < windowAt && windowAt < quality && quality < contacts && contacts < exact, order);
+  assert.match(listings.ACTIVITY_WINDOW_SQL, /\/ 5\)$/);
   assert.match(listings.RECENT_CONTACTS_SQL, /wc\.created_at < CURRENT_DATE/, 'whole days only: fixed while scrolling');
   assert.match(listings.RECENT_CONTACTS_SQL, /COALESCE\(wc\.viewer_kind, 'visitor'\) = 'visitor'/);
   assert.ok(order.endsWith('p.id DESC'));
+});
+
+test('the quality score counts only what the listing states', () => {
+  const q = listings.QUALITY_SCORE_SQL;
+  for (const part of [/LEAST\(\(SELECT COUNT\(\*\) FROM property_slider_images/, /p\.price > 0/, /p\.quartier/, /p\.deposit_months IS NOT NULL/, /p\.beds IS NOT NULL/, /LENGTH\(COALESCE\(pc\.description/]) {
+    assert.match(q, part);
+  }
+});
+
+test('a quartier the search widened away from leads, safely quoted; not otherwise', () => {
+  assert.match(listings.orderByFor({ quartier: 'Righini', radius: 'commune' }), /^\(CASE WHEN p\.quartier = 'Righini' THEN 0 ELSE 1 END\) ASC, /);
+  assert.match(listings.orderByFor({ quartier: "Q'x", radius: 'citywide' }), /p\.quartier = 'Q''x'/);
+  assert.match(listings.orderByFor({ quartier: 'Righini', radius: '3' }), /p\.quartier = 'Righini'/);
+  assert.doesNotMatch(listings.orderByFor({ quartier: 'Righini' }), /p\.quartier =/, 'an exact quartier search already filters');
+  assert.doesNotMatch(listings.orderByFor({ quartier: 'Righini', radius: 'commune', sort: 'price_asc' }), /p\.quartier =/);
+  const both = listings.orderByFor({ quartier: 'Righini', radius: 'commune', bedsMin: '2' });
+  assert.ok(both.indexOf('p.beds = 2') < both.indexOf('p.quartier ='), 'rooms first, then the quartier');
 });

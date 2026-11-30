@@ -4513,12 +4513,32 @@ is for. Tests: `tests/unit/landing-conversion.test.js`.
        search (`feedRequestHref`), whose request goes to the commune's agencies
        in waves. `search_events.result_count = 0` counts these searches; the
        visitor was already shown alternatives, not an empty page.
-    3. Default order: activity is compared by DAY, and within a day the
-       listing with fewer visitor WhatsApp taps over the last 7 whole days
-       comes first (`RECENT_CONTACTS_SQL`), then the exact time. Whole days
-       only, so the order does not move while someone scrolls. Measured from a
-       local client: page 1 of `?ville=toutes` ~590 ms vs ~490 ms for
-       `sort=newest`.
+    3. Default order (2026-11-29, reworked 2026-11-30 — owner: "5 days,
+       quality listings at the top that match the search more"): after the
+       up-to-date tier and the cover photo, activity counts in 5-day windows
+       (`ACTIVITY_WINDOW_SQL`), so posting or confirming every day no longer
+       beats a better listing; within a window `QUALITY_SCORE_SQL` (up to 5
+       photos, price, commune, quartier, entry costs, bedrooms, a description
+       of 150+ characters — one point each, from what is stated), then fewer
+       visitor WhatsApp taps over the last 7 whole days (`RECENT_CONTACTS_SQL`),
+       then the exact time. Search match leads: the exact bedroom count, and a
+       quartier the "Rayon" pill widened away from (`quartierFirstSql`).
+       Whole days only, so the order does not move while someone scrolls.
+       `p.description` does not exist: the text is `pc.description`.
+    4. **At most 4 listings of one agency per page of 12 (2026-11-30,
+       owner chose 4; Ligne 11 alone had 46 % of a week's taps).**
+       `lib/agencyCap.js` `capPerAgency`: page by page, the next listings in
+       the default order, an agency's 5th skipped to lead the next page;
+       when too few agencies remain the page fills in order — nothing is
+       hidden. Agency = vendor, else agent. Opt-in `agencyCap: true`, passed
+       only by the /listings results page and `lib/listingsFeed.js` (pages
+       of 12, OFFSET multiples of 12); a chosen sort, nearby results and
+       internal readers are untouched. getListings reads the ordered ids
+       (id, vendor, agent), caps them, and fetches the page by id with the
+       public gate. Production, first 3 pages: rentals ≤ $250 went from up to
+       8 of 12 cards from one agency (3–4 agencies a page) to 4 (5–6);
+       Limete ≤ $250 from 8–9 to 4. Cost from a local client ~0.1–0.3 s a
+       page. `tests/unit/agency-cap.test.js`.
 - **Signup page** lists what the account does (alerts, favourites on every
   device, price drops on saved listings) above "Vos favoris… seront conservés".
 - **SignupNudge on /listings** docks above the phone's Carte | Trier | Alerte

@@ -12,6 +12,7 @@ import { bedroomBounds } from './bedroomRange';
 import { VIDEOS_SQL } from './listingVideos';
 import { longTermSql, normaliseLeaseTerm, shortTermSql } from './leaseTerm';
 import { DETAILS_SQL, PLOT_M2_SQL, plotBounds } from './listingDetails';
+import { AGENCY_CAP_MAX_ROWS, capPerAgency } from './agencyCap';
 import { SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW, pickDiverseSimilar } from './similarSearch';
 import { CONFIRM_AFTER_DAYS, badgeConfirmationDate, formatConfirmationDate } from './listingAvailability';
 
@@ -922,18 +923,26 @@ const HAS_REAL_PHOTO_SQL = `(CASE WHEN COALESCE(p.featured_image, '') <> '' AND 
  *   2. up to date (confirmed or published within CONFIRM_AFTER_DAYS) before
  *      stale;
  *   3. a real photo before none (a photo-less card reads as a scam);
- *   4. most recent activity first — by DAY (the UTC date of LAST_ACTIVITY_SQL);
- *   5. within one day, fewer contacts in the last 7 whole days first
- *      (RECENT_CONTACTS_SQL, 2026-11-29, owner: contacts concentrated on a
- *      few agencies) — a rotation among listings that rank the same, never
- *      above a more recent day, a photo or an up-to-date listing;
- *   6. then the exact activity time, completeness, then id — a total order,
+ *   4. recent activity in 5-DAY windows (ACTIVITY_WINDOW_SQL, 2026-11-30,
+ *      owner: "5 days, quality listings at the top that match the search
+ *      more"): a listing confirmed today and one from 3 days ago compete on
+ *      quality, so posting or confirming every day no longer outranks a
+ *      better listing;
+ *   5. within a window, the better listing first (QUALITY_SCORE_SQL);
+ *   6. then fewer contacts in the last 7 whole days (RECENT_CONTACTS_SQL,
+ *      2026-11-29, owner: contacts concentrated on a few agencies);
+ *   7. then the exact activity time, completeness, then id — a total order,
  *      so OFFSET pages never repeat or skip a listing between two loads of
  *      the feed. The contact count reads whole days only, so it does not
  *      move while someone scrolls.
  *
- * The place is not in the order: it is a filter. Listings beyond it come
- * after the exact ones, nearest commune first — see getNearbyContinuation.
+ * Ahead of all this, what matches the search best (orderByFor): the exact
+ * bedroom count, and when the search was widened from a quartier to its
+ * commune or the city, listings in that quartier. Every other criterion is a
+ * filter, so every listing shown already matches it.
+ *
+ * The place is otherwise not in the order: it is a filter. Listings beyond it
+ * come after the exact ones, nearest commune first — see getNearbyContinuation.
  */
 /**
  * Visitors' WhatsApp taps on the listing over the last 7 whole UTC days
@@ -946,12 +955,46 @@ export const RECENT_CONTACTS_SQL = `(SELECT COUNT(*) FROM whatsapp_clicks wc
     AND wc.created_at >= (CURRENT_DATE - 7) AND wc.created_at < CURRENT_DATE
     AND COALESCE(wc.viewer_kind, 'visitor') = 'visitor')`;
 
+/** Whole 5-day windows since the listing's last activity: 0 = the last 5 days. */
+export const ACTIVITY_WINDOW_SQL = `GREATEST(0, (CURRENT_DATE - (${LAST_ACTIVITY_SQL})::date) / 5)`;
+
+/**
+ * What makes a listing worth a customer's tap, from what it states
+ * (2026-11-30): up to 5 photos (a real cover photo is already a tier above),
+ * a price, a commune, a quartier, the entry costs, a bedroom count, and a
+ * description long enough to say something. One point each, nothing guessed:
+ * a field the agent did not state scores 0.
+ */
+export const QUALITY_SCORE_SQL = `(
+  LEAST((SELECT COUNT(*) FROM property_slider_images psi WHERE psi.property_id = p.id), 5)
+  + (CASE WHEN p.price > 0 THEN 1 ELSE 0 END)
+  + (CASE WHEN EXISTS (SELECT 1 FROM property_amenities pa WHERE pa.property_id = p.id AND pa.amenity_id IN (SELECT amenity_id FROM location_communes)) THEN 1 ELSE 0 END)
+  + (CASE WHEN COALESCE(TRIM(p.quartier), '') <> '' THEN 1 ELSE 0 END)
+  + (CASE WHEN p.deposit_months IS NOT NULL THEN 1 ELSE 0 END)
+  + (CASE WHEN p.beds IS NOT NULL THEN 1 ELSE 0 END)
+  + (CASE WHEN LENGTH(COALESCE(pc.description, '')) >= 150 THEN 1 ELSE 0 END)
+)`;
+
 const SORT_COLUMNS = {
-  complete: `${UP_TO_DATE_TIER_SQL} ASC, ${HAS_REAL_PHOTO_SQL} ASC, (${LAST_ACTIVITY_SQL})::date DESC, ${RECENT_CONTACTS_SQL} ASC, ${LAST_ACTIVITY_SQL} DESC, ${COMPLETENESS_SCORE} DESC, p.id DESC`,
+  complete: `${UP_TO_DATE_TIER_SQL} ASC, ${HAS_REAL_PHOTO_SQL} ASC, ${ACTIVITY_WINDOW_SQL} ASC, ${QUALITY_SCORE_SQL} DESC, ${RECENT_CONTACTS_SQL} ASC, ${LAST_ACTIVITY_SQL} DESC, ${COMPLETENESS_SCORE} DESC, p.id DESC`,
   newest: 'p.created_at DESC, p.id DESC',
   price_asc: 'p.price ASC, p.id DESC',
   price_desc: 'p.price DESC, p.id DESC',
 };
+
+/**
+ * A quartier the search named but no longer filters on — "Rayon" widened to
+ * the commune, the city or a km radius (buildFilters drops the quartier then):
+ * listings in that quartier lead (2026-11-30). Inlined as a literal: quotes
+ * doubled (standard_conforming_strings), length capped like the filter's.
+ */
+function quartierFirstSql(sort, options = {}) {
+  if (sort !== 'complete') return '';
+  const quartier = typeof options.quartier === 'string' ? options.quartier.trim().slice(0, 120) : '';
+  const widened = options.radius === 'commune' || options.radius === 'citywide' || Object.hasOwn(KM_RADIUS_KM, options.radius || '');
+  if (!quartier || !widened) return '';
+  return `(CASE WHEN p.quartier = '${quartier.replace(/'/g, "''")}' THEN 0 ELSE 1 END) ASC, `;
+}
 
 /** ORDER BY for a search: the chosen sort, led by the exact bedroom count on the default one. */
 export function orderByFor(options = {}) {
@@ -960,7 +1003,7 @@ export function orderByFor(options = {}) {
   const bedsFirst = sort === 'complete' && Number.isFinite(beds) && beds > 0
     ? `(CASE WHEN p.beds = ${beds} THEN 0 ELSE 1 END) ASC, `
     : '';
-  return `${bedsFirst}${SORT_COLUMNS[sort]}`;
+  return `${bedsFirst}${quartierFirstSql(sort, options)}${SORT_COLUMNS[sort]}`;
 }
 
 /**
@@ -1124,6 +1167,27 @@ export async function getListings(options = {}) {
     }
   }
 
+  // The default order, at most 4 listings of one agency per page of 12
+  // (lib/agencyCap.js, 2026-11-30). Opt-in (`agencyCap`): the /listings
+  // results and their endless feed ask for it; counts, agent pages, alerts
+  // and other internal readers keep the plain order and one query fewer.
+  // The ordered ids are read once, capped, and the page is fetched by id. Nearby results keep their distance order;
+  // a chosen sort (price, newest) is kept as asked.
+  const defaultSort = (SORT_COLUMNS[options.sort] ? options.sort : 'complete') === 'complete';
+  if (options.agencyCap && !orderIds && defaultSort && total > 0 && total <= AGENCY_CAP_MAX_ROWS) {
+    const { rows: ordered } = await pool.query(
+      `SELECT p.id, a.vendor_id, p.agent_id ${FROM_JOINS} WHERE ${whereClause} ORDER BY ${orderBy}`,
+      params,
+    );
+    const pageIds = capPerAgency(ordered).slice(offset, offset + limit).map(Number);
+    const { rows: data } = pageIds.length === 0 ? { rows: [] } : await pool.query(
+      `SELECT ${SELECT_FIELDS} ${FROM_JOINS} WHERE p.id = ANY($1::bigint[]) AND ${APPROVED_FILTER}
+       ORDER BY array_position($1::bigint[], p.id)`,
+      [pageIds],
+    );
+    return listingsResult({ total, limit, offset, data, locationRelaxed, options, requestedRadius, radiusExpanded, effectiveRadius, mapArea, relaxation });
+  }
+
   // Nearby results are listed nearest first — that order IS the answer.
   const order = orderIds ? `array_position($${params.length + 3}::int[], p.id)` : orderBy;
   const { rows: data } = await pool.query(
@@ -1133,6 +1197,11 @@ export async function getListings(options = {}) {
     orderIds ? [...params, limit, offset, orderIds] : [...params, limit, offset],
   );
 
+  return listingsResult({ total, limit, offset, data, locationRelaxed, options, requestedRadius, radiusExpanded, effectiveRadius, mapArea, relaxation });
+}
+
+/** getListings' answer, shared by the capped and the plain paths. */
+function listingsResult({ total, limit, offset, data, locationRelaxed, options, requestedRadius, radiusExpanded, effectiveRadius, mapArea, relaxation }) {
   return {
     total,
     limit,

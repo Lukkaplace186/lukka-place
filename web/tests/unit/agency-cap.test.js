@@ -79,3 +79,49 @@ test('the results page and the endless feed ask for the cap', () => {
   assert.match(page, /allowRelax: true, agencyCap: true/);
   assert.match(feed, /allowRelax: true, agencyCap: true/);
 });
+
+// --- new agencies get a start (2026-12-01) -----------------------------------
+
+import { NEW_AGENCY_POSITIONS } from '@/lib/agencyCap';
+
+const old = (id, v) => ({ id, vendor_id: v, is_new: false });
+const fresh = (id, v) => ({ id, vendor_id: v, is_new: true });
+
+test('a new agency with a matching listing is on every page, at its slot, never first', () => {
+  const src = [];
+  for (let i = 1; i <= 36; i++) src.push(old(i, `o${i % 9}`));
+  src.push(fresh(100, 'N1'), fresh(101, 'N1'), fresh(102, 'N1'));
+  const ids = capPerAgency(src);
+  assert.equal(ids.length, src.length, 'nothing hidden');
+  for (let p = 0; p < 3; p++) {
+    const page = ids.slice(p * 12, p * 12 + 12);
+    assert.ok([100, 101, 102].includes(page[NEW_AGENCY_POSITIONS[0]]), `page ${p + 1}: ${page}`);
+    assert.notEqual(page[0], 100);
+  }
+});
+
+test('at most 3 new agencies a page, rotating so each is shown', () => {
+  const src = [];
+  for (let i = 1; i <= 24; i++) src.push(old(i, `o${i % 9}`));
+  for (let n = 1; n <= 5; n++) { src.push(fresh(100 + n * 10, `N${n}`)); src.push(fresh(101 + n * 10, `N${n}`)); }
+  const ids = capPerAgency(src);
+  const isNew = new Set(src.filter((r) => r.is_new).map((r) => r.id));
+  const page1 = ids.slice(0, 12).filter((id) => isNew.has(id));
+  const page2 = ids.slice(12, 24).filter((id) => isNew.has(id));
+  assert.equal(page1.length, 3);
+  const agencyOf = (id) => src.find((r) => r.id === id).vendor_id;
+  const seen = new Set([...page1, ...page2].map(agencyOf));
+  assert.equal(seen.size, 5, 'all five new agencies within two pages');
+});
+
+test('a new agency already on the page by its own rank takes no extra slot', () => {
+  const src = [fresh(1, 'N1'), old(2, 'A'), old(3, 'B'), old(4, 'C'), fresh(5, 'N1')];
+  assert.deepEqual(capPerAgency(src, { pageSize: 4 }), [1, 2, 3, 4, 5]);
+});
+
+test('the ordered-ids query flags new agencies, never demo accounts', () => {
+  assert.match(listings.NEW_AGENCY_SQL, /a\.phone NOT LIKE '2430000%'/);
+  assert.match(listings.NEW_AGENCY_SQL, /is_test/);
+  assert.match(listings.NEW_AGENCY_SQL, /MIN\(a2\.created_at\)/);
+  assert.match(listings.NEW_AGENCY_SQL, /interval '14 days'/);
+});

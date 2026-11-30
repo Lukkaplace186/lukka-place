@@ -12,7 +12,7 @@ import { bedroomBounds } from './bedroomRange';
 import { VIDEOS_SQL } from './listingVideos';
 import { longTermSql, normaliseLeaseTerm, shortTermSql } from './leaseTerm';
 import { DETAILS_SQL, PLOT_M2_SQL, plotBounds } from './listingDetails';
-import { AGENCY_CAP_MAX_ROWS, capPerAgency } from './agencyCap';
+import { AGENCY_CAP_MAX_ROWS, NEW_AGENCY_DAYS, capPerAgency } from './agencyCap';
 import { SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW, pickDiverseSimilar } from './similarSearch';
 import { CONFIRM_AFTER_DAYS, badgeConfirmationDate, formatConfirmationDate } from './listingAvailability';
 
@@ -955,6 +955,23 @@ export const RECENT_CONTACTS_SQL = `(SELECT COUNT(*) FROM whatsapp_clicks wc
     AND wc.created_at >= (CURRENT_DATE - 7) AND wc.created_at < CURRENT_DATE
     AND COALESCE(wc.viewer_kind, 'visitor') = 'visitor')`;
 
+/**
+ * Whether the listing's agency joined in the last NEW_AGENCY_DAYS
+ * (lib/agencyCap.js, 2026-12-01): the earliest account of the agency (its
+ * vendor, else the agent alone), deleted accounts left out. Demo accounts
+ * (numbers 2430000…, or is_test) are never new — root CLAUDE.md "Demo
+ * accounts". is_test is read through to_jsonb(a) so this parses on a
+ * database without that column.
+ */
+export const NEW_AGENCY_SQL = `COALESCE(
+  a.phone NOT LIKE '2430000%'
+  AND COALESCE((to_jsonb(a) ->> 'is_test')::boolean, false) = false
+  AND (SELECT MIN(a2.created_at) FROM agents a2
+        WHERE a2.deleted_at IS NULL
+          AND (a2.id = a.id OR (a.vendor_id IS NOT NULL AND a2.vendor_id = a.vendor_id)))
+      >= NOW() - interval '${NEW_AGENCY_DAYS} days',
+  false)`;
+
 /** Whole 5-day windows since the listing's last activity: 0 = the last 5 days. */
 export const ACTIVITY_WINDOW_SQL = `GREATEST(0, (CURRENT_DATE - (${LAST_ACTIVITY_SQL})::date) / 5)`;
 
@@ -1176,7 +1193,7 @@ export async function getListings(options = {}) {
   const defaultSort = (SORT_COLUMNS[options.sort] ? options.sort : 'complete') === 'complete';
   if (options.agencyCap && !orderIds && defaultSort && total > 0 && total <= AGENCY_CAP_MAX_ROWS) {
     const { rows: ordered } = await pool.query(
-      `SELECT p.id, a.vendor_id, p.agent_id ${FROM_JOINS} WHERE ${whereClause} ORDER BY ${orderBy}`,
+      `SELECT p.id, a.vendor_id, p.agent_id, ${NEW_AGENCY_SQL} AS is_new ${FROM_JOINS} WHERE ${whereClause} ORDER BY ${orderBy}`,
       params,
     );
     const pageIds = capPerAgency(ordered).slice(offset, offset + limit).map(Number);

@@ -4539,6 +4539,19 @@ is for. Tests: `tests/unit/landing-conversion.test.js`.
        8 of 12 cards from one agency (3–4 agencies a page) to 4 (5–6);
        Limete ≤ $250 from 8–9 to 4. Cost from a local client ~0.1–0.3 s a
        page. `tests/unit/agency-cap.test.js`.
+    5. **New agencies get a start (2026-12-01, owner: "during an agency's
+       first 2 weeks, guarantee one of its listings a place on every page of
+       results where it matches").** In the same capped pages: every agency
+       whose earliest account is under 14 days old (`NEW_AGENCY_SQL`, vendor
+       else agent; demo numbers 2430000… and `is_test` never) and that has a
+       matching listing not already on the page gets its best one, at most 3
+       a page (`NEW_AGENCY_SLOTS`), rotating so the least-shown agency goes
+       first, at positions 3, 7 and 11 (never first). The card it displaces
+       leads the next page; nothing is hidden. An agency with one matching
+       listing appears on one page — nothing is repeated. On 2026-12-01 six
+       new agencies had live listings (MARC IMMO, El-immo, espoir de vie,
+       Mathias Black, Nour Perspective, #152); on `?ville=toutes` they were on
+       each of the first 3 pages. Same test file.
 - **Signup page** lists what the account does (alerts, favourites on every
   device, price drops on saved listings) above "Vos favoris… seront conservés".
 - **SignupNudge on /listings** docks above the phone's Carte | Trier | Alerte

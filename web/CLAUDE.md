@@ -998,6 +998,8 @@ loading or error boundary anywhere outside the client portal and `/admin`.
   - **Direct-to-Storage per-photo uploads with progress.** That needs
     signed upload URLs, ownership checks on the returned paths, and a new
     offline-replay contract. Shrinking already removes most of the upload time.
+    Videos do go that way since 2026-11-30 (signed URL, staging folder per
+    agent, adopt on save — "Listing videos"); photos could reuse it.
   - **`PropertyCard` as a Server Component.** It renders inside client parents
     (`ListingsSplitView`, both rails), so it stays a client component until
     those are restructured.
@@ -3408,10 +3410,45 @@ Tests: `tests/unit/listing-videos.test.js`.
   needs no photo AND no video; a cover frame (`_poster.jpg`) is never offered
   as a gallery photo, and `setListingGallery` falls back to it before the
   "no photo" placeholder when the last photo is removed.
-- **Not built**: uploading a video from the agent dashboard or the admin form
-  (needs direct-to-Storage uploads — a 16 MB clip does not belong in a Server
-  Action body). The web forms keep requiring photos; videos come in through
-  WhatsApp.
+- **Agents upload videos from the website too (2026-11-30)**: "Vidéos" in
+  `CreateListingDialog` and in `AgentListingEditor`
+  (`components/ListingVideoPicker.js`), ending in exactly the WhatsApp
+  structure, so every reader above shows them alike.
+  `tests/unit/listing-video-upload.test.js`.
+  - **Never through a Server Action.** On pick, `requestListingVideoUploadsAction`
+    signs one Supabase upload URL per video (+ one for its cover, `upsert`
+    so a retry cannot 409) under the agent's own staging folder
+    `agent-uploads/{agentId}/{uuid}.{mp4|mov|webm}` (`lib/listingVideoUpload.js`);
+    the browser PUTs the file there with an XHR (per-file progress, retry,
+    remove). The picker's file input has no `name`; the form only carries
+    `video_paths` (+ `existing_videos`, `videos_touched` on the editor).
+  - **On save** `adoptStagedVideos` takes only paths matching the session
+    agent's folder exactly (`parseStagedVideoPath` — another agent's path
+    refuses the save), checks the stored object's real size and type
+    (`storage.list` metadata; over the cap it is deleted), moves it to
+    `properties/{id}/agent_video_<uuid>.<ext>` (+ `_poster.jpg`) and
+    `setListingVideos` writes `properties.videos` (NULL when empty, scoped by
+    `agent_id`). A lost video comes back as `videoWarning`, never silence.
+  - **Limits in `lib/uploadLimits.mjs`**: `MAX_LISTING_VIDEOS` 3 (the
+    engine's, compared by the test), `MAX_LISTING_VIDEO_BYTES` 50 MB
+    (Supabase's default per-file ceiling; the bucket sets none, checked
+    2026-11-30), `LISTING_VIDEO_TYPES`; `validateVideoSelection` runs in the
+    browser and before signing. They are not part of the Server Action
+    body budget.
+  - **Cover frame**: the browser draws a frame ~1 s in from the agent's own
+    file (`captureVideoFrame`, canvas → JPEG) and sends it before the video
+    counts as ready — the web has no ffmpeg. A phone that cannot decode the
+    file (an iPhone HEVC .mov on many Android browsers) sends none:
+    `poster: null`, as on WhatsApp without ffmpeg. **No transcoding**: a
+    .mov is stored as filmed, and HEVC may not play in a visitor's Android
+    browser; WhatsApp's own copies are H.264.
+  - The forms still require one photo (WhatsApp accepts video only). The
+    form refuses to save while a video is uploading or failed. Videos are not
+    kept in offline drafts (`fieldsFromForm` skips them). A staged upload the
+    agent abandons stays in `agent-uploads/` (no sweep yet).
+  - Sending a video on WhatsApp does NOT attach it to a listing made on the
+    website (with no pending draft the engine answers
+    `VIDEO_NEEDS_TEXT_REPLY`), so the forms do not suggest it.
 
 ## Short-term rentals — the "Durée" filter (2026-10-21)
 

@@ -1735,7 +1735,19 @@
         "jour": "Short term — price per day",
         "semaine": "Short term — price per week",
         "an": "Long term — rent per year"
-      }
+      },
+      "videos": "Videos",
+      "addVideo": "Add a video",
+      "videoPreparing": "Preparing…",
+      "videoHint": "MP4, MOV or WebM — {max} MB max per video, {count} videos max. Keep this page open while it uploads.",
+      "videoUploading": "Uploading… {progress}% ({size} MB)",
+      "videoReady": "Video uploaded",
+      "videoOnListing": "Listing video",
+      "removeVideo": "Remove video",
+      "retryVideo": "Retry upload",
+      "videoWaitPublish": "Uploading video…",
+      "createdWithVideoWarning": "Listing created, but a video could not be added.",
+      "savedWithVideoWarning": "Changes saved, but a video could not be added."
     },
     "portfolio": {
       "toRent": "To rent",
@@ -8812,7 +8824,14 @@
     "tooManyPhotos": "Maximum {max} photos per listing.",
     "uploadTooLarge": "Your photos total {total} MB, over the {max} MB limit per upload. Remove a few, or save them in two goes.",
     "submissionFailed": "The upload failed. Your session may have expired, or the connection dropped — reload the page and try again.",
-    "priceSyncUnavailable": "The price could not be saved right now (server unavailable). Try again in a moment."
+    "priceSyncUnavailable": "The price could not be saved right now (server unavailable). Try again in a moment.",
+    "tooManyVideos": "Maximum {max} videos per listing.",
+    "unsupportedVideoFormat": "Unsupported video format (MP4, MOV or WebM only).",
+    "emptyVideo": "This video is empty or unreadable.",
+    "videoTooLarge": "This video is {size} MB; the maximum is {max} MB. Shorten it or film in 1080p.",
+    "videoUploadFailed": "The video upload failed. Check your connection and try again.",
+    "videoStillUploading": "A video is still uploading. Wait for it to finish before saving.",
+    "videoFailedRemoveOrRetry": "A video could not be uploaded: retry or remove it."
   },
   "auth": {
     "forgotPassword": "Forgotten Password",

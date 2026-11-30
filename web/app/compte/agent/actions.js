@@ -38,7 +38,10 @@ import {
   setListingUtilities,
   setListingCommercialSpecs,
   setListingDetails,
+  getOwnListingVideos,
+  setListingVideos,
 } from '@/lib/agentListings';
+import { adoptStagedVideos, parseStagedVideoPath, signListingVideoUploads } from '@/lib/listingVideoUpload';
 import { listingDetailsFromForm } from '@/lib/listingDetails';
 import { commercialSpecsFromForm, isCommercial } from '@/lib/commercialSpaces';
 import { getCdfRate } from '@/lib/currencyRate';
@@ -75,7 +78,13 @@ import { findOwnedViewingRequest } from '@/lib/agentViewingOwnership';
 import { recordDashboardAvailabilityAnswer } from '@/lib/listingAvailability';
 import { PriceSyncError } from '@/lib/enginePrice';
 import { normaliseUtilities } from '@/lib/utilityTags';
-import { MAX_AVATAR_BYTES, megabytes, validatePhotoSelection } from '@/lib/uploadLimits.mjs';
+import {
+  MAX_AVATAR_BYTES,
+  MAX_LISTING_VIDEOS,
+  megabytes,
+  validatePhotoSelection,
+  validateVideoSelection,
+} from '@/lib/uploadLimits.mjs';
 
 const ALLOWED_AVATAR_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
@@ -95,6 +104,79 @@ const ALLOWED_LISTING_PHOTO_MIME = Object.keys(ALLOWED_LISTING_PHOTO_TYPES);
 function photoSelectionError(t, files, options) {
   const problem = validatePhotoSelection(files, { ...options, allowedTypes: ALLOWED_LISTING_PHOTO_MIME });
   return problem ? { ok: false, error: t(problem.key, problem.vars) } : null;
+}
+
+/**
+ * Staged video paths from a listing form (components/ListingVideoPicker.js):
+ * at most MAX_LISTING_VIDEOS with what is kept, and every one under THIS
+ * agent's own staging folder (lib/listingVideoUpload.js). A path that is not
+ * theirs refuses the whole save rather than being dropped silently.
+ *
+ * @returns {{paths: string[]}|{ok: false, error: string}}
+ */
+function stagedVideoPathsFromForm(t, formData, agentId, keptCount = 0) {
+  const paths = [...new Set(formData.getAll('video_paths').map(String).filter(Boolean))];
+  if (keptCount + paths.length > MAX_LISTING_VIDEOS) {
+    return { ok: false, error: t('errors.tooManyVideos', { max: MAX_LISTING_VIDEOS }) };
+  }
+  if (paths.some((path) => !parseStagedVideoPath(agentId, path))) {
+    return { ok: false, error: t('errors.videoUploadFailed') };
+  }
+  return { paths };
+}
+
+/**
+ * Moves the staged videos into the listing and writes `properties.videos`.
+ * Runs after the listing's other fields are saved; a video that did not
+ * make it is reported back (videoWarning), never invented.
+ * @returns {Promise<boolean>} true when a staged video was lost
+ */
+async function saveListingVideos(agentId, propertyId, keptVideos, stagedPaths) {
+  let warning = false;
+  let adopted = [];
+  if (stagedPaths.length) {
+    try {
+      const result = await adoptStagedVideos(agentId, propertyId, stagedPaths);
+      adopted = result.videos;
+      warning = result.skipped > 0;
+    } catch (err) {
+      console.error(`[compte/agent] video adoption failed for listing #${propertyId}: ${err.message}`);
+      warning = true;
+    }
+  }
+  try {
+    await setListingVideos(agentId, propertyId, [...keptVideos, ...adopted]);
+  } catch (err) {
+    console.error(`[compte/agent] properties.videos not written for #${propertyId}: ${err.message}`);
+    warning = true;
+  }
+  return warning;
+}
+
+/**
+ * Step one of a website video upload: one signed upload URL per video, under
+ * the agent's own staging folder. The browser then sends the file straight to
+ * Supabase Storage with progress (a phone video must never ride in a Server
+ * Action body), and the listing save adopts it. `files` is metadata only
+ * ({type, name, size}); the save re-checks the stored object itself.
+ */
+export async function requestListingVideoUploadsAction(files, keptCount = 0) {
+  const t = await getT();
+  const agentId = await assertAgentSession();
+  const list = (Array.isArray(files) ? files : []).slice(0, MAX_LISTING_VIDEOS + 1).map((file) => ({
+    type: String(file?.type || '').slice(0, 100),
+    name: String(file?.name || '').slice(0, 200),
+    size: Number(file?.size) || 0,
+  }));
+  if (!list.length) return { ok: false, error: t('errors.unsupportedVideoFormat') };
+  const problem = validateVideoSelection(list, { keptCount: Math.max(0, Number.parseInt(keptCount, 10) || 0) });
+  if (problem) return { ok: false, error: t(problem.key, problem.vars) };
+  try {
+    return { ok: true, uploads: await signListingVideoUploads(agentId, list) };
+  } catch (err) {
+    console.error(`[compte/agent] video upload URL for agent #${agentId}: ${err.message}`);
+    return { ok: false, error: t('errors.videoUploadFailed') };
+  }
 }
 
 // 'closed' is deliberately excluded here — it must only ever be reached via
@@ -392,6 +474,8 @@ export async function createListingAction(validCommunes, validCategories, formDa
   if (!photos.length) return { ok: false, error: t('errors.addAtLeastOnePhoto') };
   const photoProblem = photoSelectionError(t, photos);
   if (photoProblem) return photoProblem;
+  const stagedVideos = stagedVideoPathsFromForm(t, formData, agentId);
+  if (stagedVideos.ok === false) return stagedVideos;
 
   const agent = await getAgentProfile(agentId);
   if (!agent) throw new Error('Not authenticated');
@@ -462,6 +546,11 @@ export async function createListingAction(validCommunes, validCategories, formDa
     console.error(`[compte/agent] photo upload failed for new listing #${propertyId}: ${err.message}`);
   }
 
+  // Videos the browser already sent to Storage (lib/listingVideoUpload.js).
+  const videoWarning = stagedVideos.paths.length
+    ? await saveListingVideos(agentId, propertyId, [], stagedVideos.paths)
+    : false;
+
   revalidateListingSurfaces(agentId, propertyId);
 
   // The owners hear about it on WhatsApp with a link to approve it from a
@@ -482,7 +571,7 @@ export async function createListingAction(validCommunes, validCategories, formDa
   // gets at publish (engine services/geocoding.js). Not awaited.
   void geocodeListing(propertyId);
 
-  return { ok: true, propertyId, photoWarning: uploadedCount < photos.length };
+  return { ok: true, propertyId, photoWarning: uploadedCount < photos.length, videoWarning };
 }
 
 /**
@@ -1112,6 +1201,23 @@ export async function updateListingAction(propertyId, validCommunes, formData) {
     if (photoProblem) return photoProblem;
   }
 
+  // Videos: `existing_videos` are the URLs kept (only ones already on this
+  // listing count), `video_paths` the new uploads already in Storage. Left
+  // alone unless the form says the video section was touched.
+  const touchedVideos = formData.get('videos_touched') === '1';
+  let keptVideos = [];
+  let stagedVideos = { paths: [] };
+  if (touchedVideos) {
+    const current = await getOwnListingVideos(agentId, propertyId);
+    if (!current) return { ok: false, error: t('errors.listingNotFoundOrNotYours') };
+    const keptUrls = formData.getAll('existing_videos').map(String);
+    keptVideos = keptUrls
+      .map((url) => current.find((video) => video.url === url))
+      .filter((video, index, all) => video && all.indexOf(video) === index);
+    stagedVideos = stagedVideoPathsFromForm(t, formData, agentId, keptVideos.length);
+    if (stagedVideos.ok === false) return stagedVideos;
+  }
+
   // What the listing is placed from, before the edit (null if not theirs).
   const locationBefore = await getListingLocationText(agentId, propertyId).catch(() => null);
 
@@ -1185,8 +1291,12 @@ export async function updateListingAction(propertyId, validCommunes, formData) {
     await setListingGallery(propertyId, urls);
   }
 
+  const videoWarning = touchedVideos
+    ? await saveListingVideos(agentId, propertyId, keptVideos, stagedVideos.paths)
+    : false;
+
   revalidateListingSurfaces(agentId, propertyId);
-  return { ok: true, photoWarning };
+  return { ok: true, photoWarning, videoWarning };
 }
 
 /**

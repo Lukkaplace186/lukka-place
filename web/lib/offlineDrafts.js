@@ -94,11 +94,16 @@ export async function deleteDraft(key) {
 }
 
 /** Text fields worth keeping from the form — never the file input. */
+const DRAFT_SKIPPED_FIELDS = new Set(['photos', 'video_paths', 'existing_videos', 'videos_touched']);
+
 export function fieldsFromForm(form) {
   const fields = {};
   if (!form) return fields;
   for (const [name, value] of new FormData(form).entries()) {
-    if (typeof value === 'string' && name !== 'photos') fields[name] = value;
+    // Videos are not kept in a draft: they live in Storage under a staged
+    // path the save adopts once (components/ListingVideoPicker.js), and a
+    // field map keeps only one value per name.
+    if (typeof value === 'string' && !DRAFT_SKIPPED_FIELDS.has(name)) fields[name] = value;
   }
   return fields;
 }

@@ -138,3 +138,75 @@ export function validatePhotoSelection(files, { keptCount = 0, allowedTypes = nu
   }
   return null;
 }
+
+/**
+ * Listing videos from the website (2026-11-30). Unlike photos they never
+ * travel through a Server Action: the browser uploads each one straight to
+ * Supabase Storage with a signed upload URL (lib/listingVideoUpload.js),
+ * so none of these figures touch SERVER_ACTION_BODY_SIZE_LIMIT_BYTES.
+ *
+ * Videos per listing — the engine keeps the same 3 on WhatsApp
+ * (services/listingMedia.js MAX_LISTING_VIDEOS; tests/unit/listing-video-upload.test.js
+ * compares them — change one, change the other).
+ */
+export const MAX_LISTING_VIDEOS = 3;
+
+/**
+ * One video. 50 MB: Supabase's default per-file ceiling (the bucket sets no
+ * limit of its own, checked 2026-11-30), and already several minutes of
+ * upload on a Kinshasa 3G connection. A phone's 1-2 minute 1080p clip
+ * usually fits; a 4K one does not, and the error says so.
+ */
+export const MAX_LISTING_VIDEO_BYTES = 50 * 1024 * 1024;
+
+/** Accepted video types → the extension stored in the bucket. */
+export const LISTING_VIDEO_TYPES = Object.freeze({
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+});
+
+/** The `accept` attribute for the video picker. */
+export const LISTING_VIDEO_ACCEPT = Object.keys(LISTING_VIDEO_TYPES).join(',');
+
+/**
+ * A browser sometimes hands over a video with no MIME type (Android file
+ * managers, some .mov files). The file name's extension is then the only
+ * honest clue; anything else is refused rather than guessed.
+ */
+export function listingVideoType(file) {
+  const type = String(file?.type || '').toLowerCase();
+  if (LISTING_VIDEO_TYPES[type]) return type;
+  if (type) return null;
+  const ext = String(file?.name || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+  if (ext === 'mp4' || ext === 'm4v') return 'video/mp4';
+  if (ext === 'mov') return 'video/quicktime';
+  if (ext === 'webm') return 'video/webm';
+  return null;
+}
+
+/**
+ * The same rule in the browser (before a byte is sent) and on the server
+ * (before an upload URL is signed, and again on save). Returns `null` or
+ * `{ key, vars }` like validatePhotoSelection.
+ *
+ * @param {Array<{size?: number, type?: string, name?: string}>} files videos being added now
+ * @param {{keptCount?: number}} [options] videos already on the listing / already uploaded
+ */
+export function validateVideoSelection(files, { keptCount = 0 } = {}) {
+  if (keptCount + files.length > MAX_LISTING_VIDEOS) {
+    return { key: 'errors.tooManyVideos', vars: { max: MAX_LISTING_VIDEOS } };
+  }
+  for (const file of files) {
+    if (!listingVideoType(file)) return { key: 'errors.unsupportedVideoFormat' };
+    const size = Number(file?.size) || 0;
+    if (size <= 0) return { key: 'errors.emptyVideo' };
+    if (size > MAX_LISTING_VIDEO_BYTES) {
+      return {
+        key: 'errors.videoTooLarge',
+        vars: { size: megabytes(size), max: megabytes(MAX_LISTING_VIDEO_BYTES) },
+      };
+    }
+  }
+  return null;
+}

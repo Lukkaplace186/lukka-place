@@ -1735,7 +1735,19 @@
         "jour": "Courte durée — prix par jour",
         "semaine": "Courte durée — prix par semaine",
         "an": "Longue durée — loyer par an"
-      }
+      },
+      "videos": "Vidéos",
+      "addVideo": "Ajouter une vidéo",
+      "videoPreparing": "Préparation…",
+      "videoHint": "MP4, MOV ou WebM — {max} Mo max par vidéo, {count} vidéos max. Gardez cette page ouverte pendant l’envoi.",
+      "videoUploading": "Envoi… {progress} % ({size} Mo)",
+      "videoReady": "Vidéo envoyée",
+      "videoOnListing": "Vidéo de l’annonce",
+      "removeVideo": "Retirer la vidéo",
+      "retryVideo": "Réessayer l’envoi",
+      "videoWaitPublish": "Envoi de la vidéo…",
+      "createdWithVideoWarning": "Annonce créée, mais une vidéo n’a pas pu être ajoutée.",
+      "savedWithVideoWarning": "Modifications enregistrées, mais une vidéo n’a pas pu être ajoutée."
     },
     "portfolio": {
       "toRent": "À louer",
@@ -8812,7 +8824,14 @@
     "tooManyPhotos": "Maximum {max} photos par annonce.",
     "uploadTooLarge": "Vos photos totalisent {total} Mo, au-delà de la limite de {max} Mo par envoi. Retirez-en quelques-unes ou enregistrez-les en deux fois.",
     "submissionFailed": "L’envoi a échoué. Votre session a peut-être expiré, ou la connexion a été interrompue — rechargez la page et réessayez.",
-    "priceSyncUnavailable": "Le prix n’a pas pu être enregistré pour le moment (serveur indisponible). Réessayez dans un instant."
+    "priceSyncUnavailable": "Le prix n’a pas pu être enregistré pour le moment (serveur indisponible). Réessayez dans un instant.",
+    "tooManyVideos": "Maximum {max} vidéos par annonce.",
+    "unsupportedVideoFormat": "Format de vidéo non supporté (MP4, MOV ou WebM uniquement).",
+    "emptyVideo": "Cette vidéo est vide ou illisible.",
+    "videoTooLarge": "Cette vidéo fait {size} Mo, le maximum est {max} Mo. Raccourcissez-la ou filmez en 1080p.",
+    "videoUploadFailed": "L’envoi de la vidéo a échoué. Vérifiez votre connexion et réessayez.",
+    "videoStillUploading": "Une vidéo est encore en cours d’envoi. Attendez la fin avant d’enregistrer.",
+    "videoFailedRemoveOrRetry": "Une vidéo n’a pas pu être envoyée : réessayez ou retirez-la."
   },
   "auth": {
     "forgotPassword": "Mot de passe oublié",

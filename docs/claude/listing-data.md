@@ -190,7 +190,11 @@ holds the rules. §63 of verify-pipeline.
   `node -e "console.log(require('ffmpeg-static'))"` points at a real file
   after `npm install`, `npm approve-scripts ffmpeg-static` if npm blocked it),
   else `ffmpeg` on PATH. None → no cover, the video still publishes.
-- Web half: web/CLAUDE.md, "Listing videos".
+- Web half: web/CLAUDE.md, "Listing videos". Since 2026-11-30 agents also
+  upload videos from the website (signed Storage upload, same
+  `properties.videos` `[{url, poster}]`, objects `agent_video_<uuid>.<ext>`
+  beside the `whatsapp_` ones, cover drawn by the browser); the web cap is
+  the same 3 videos, 50 MB each (`web/lib/uploadLimits.mjs`).
 
 ## OpenAI cost (2026-11-03)
 

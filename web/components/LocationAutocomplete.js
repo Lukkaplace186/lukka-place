@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { MapPin, Landmark, Search, SlidersHorizontal, X, Clock, BedDouble, Bath, Home, DollarSign, Hash, CalendarClock } from 'lucide-react';
+import { MapPin, Landmark, Building2, Search, SlidersHorizontal, X, Clock, BedDouble, Bath, Home, DollarSign, Hash, CalendarClock } from 'lucide-react';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 import { escapeRegExp } from '@/lib/searchPlaceLabel';
@@ -12,6 +12,8 @@ import { escapeRegExp } from '@/lib/searchPlaceLabel';
 import { loadSearchEngine, useSearchEngine } from '@/lib/searchEngine';
 import { withoutPlacePrefixes } from '@/lib/searchKeywords';
 import { useT } from '@/lib/i18n/client';
+import { mergePlaceSuggestions } from '@/lib/placeSuggestions';
+import { ALL_CITIES, DEFAULT_CITY, cityOfCommune } from '@/lib/cities';
 
 const PROPERTY_TYPE_LABEL_KEYS = {
   appartement: 'search.tags.apartment',
@@ -177,8 +179,9 @@ function HighlightedLabel({ label, query }) {
   );
 }
 
-const TYPE_ICON = { commune: MapPin, quartier: MapPin, landmark: Landmark };
+const TYPE_ICON = { city: Building2, commune: MapPin, quartier: MapPin, landmark: Landmark };
 const TYPE_LABEL_KEYS = {
+  city: 'listings.autocomplete.city',
   commune: 'listings.filters.commune',
   quartier: 'listings.filters.quartier',
   landmark: 'listings.facts.reference',
@@ -293,6 +296,11 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
   // history from AI mode's own raw-sentence `history` state below; the two
   // never mix.
   recentSearches = [],
+  // The city chosen beside the box (the homepage's Ville select, 2026-12-01):
+  // outside Kinshasa its communes come first, and the empty box lists them
+  // all, so "Lubumbashi" then a tap on Kampemba needs no typing. Kinshasa or
+  // "toutes": the usual Kinshasa places.
+  city = null,
 }, ref) {
   const t = useT();
   // Defaults resolved here rather than in the parameter list: `t` is not in
@@ -313,8 +321,11 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
   // Rendering `remote` alone showed "Aucun lieu ne correspond" while the
   // first request was in flight, and the previous query's places under new
   // text until the next one landed — a second or more on a phone in Kinshasa.
-  const [remote, setRemote] = useState({ query: null, results: [] });
+  const [remote, setRemote] = useState({ query: null, city: null, results: [] });
   const [communeCounts, setCommuneCounts] = useState(() => new Map());
+  const [cityCounts, setCityCounts] = useState(() => new Map());
+  // Another city than Kinshasa, chosen beside the box, or null.
+  const scopedCity = city && city !== DEFAULT_CITY && city !== ALL_CITIES ? city : null;
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [position, setPosition] = useState(null);
@@ -365,12 +376,23 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
   const debounceRef = useRef(null);
   const abortRef = useRef(null);
 
+  const countScope = {
+    transactionType: (preserveParams ? currentParams?.get('transaction_type') : extraParams.transaction_type) || '',
+    leaseTerm: (preserveParams ? currentParams?.get('lease_term') : extraParams.lease_term) || '',
+  };
   const fetchResults = useCallback((query) => {
     if (abortRef.current) abortRef.current.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
-    fetch(`/api/locations/autocomplete?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+    // City counts are scoped to the search the box belongs to (its tab on the
+    // homepage, the URL on /listings), so they match the button's count.
+    const scope = new URLSearchParams();
+    if (scopedCity) scope.set('city', scopedCity);
+    if (countScope.transactionType) scope.set('transaction_type', countScope.transactionType);
+    if (countScope.leaseTerm) scope.set('lease_term', countScope.leaseTerm);
+    const extra = scope.toString() ? `&${scope.toString()}` : '';
+    fetch(`/api/locations/autocomplete?q=${encodeURIComponent(query)}${extra}`, { signal: controller.signal })
       .then((res) => res.json())
       .then((json) => {
         const fetched = json.results || [];
@@ -382,16 +404,25 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
             return next;
           });
         }
-        setRemote({ query: query.trim(), results: fetched });
+        const citiesCounted = fetched.filter((r) => r.type === 'city' && r.count != null);
+        if (citiesCounted.length > 0) {
+          setCityCounts((prev) => {
+            const next = new Map(prev);
+            for (const r of citiesCounted) next.set(r.city, r.count);
+            return next;
+          });
+        }
+        setRemote({ query: query.trim(), city: scopedCity, results: fetched });
       })
       .catch(() => {
         // Aborted or offline: the local suggestions stand, just without counts.
       });
-  }, []);
+  }, [scopedCity, countScope.transactionType, countScope.leaseTerm]);
 
   const trimmedValue = value.trim();
   const localResults = useMemo(() => {
-    if (remote.query === trimmedValue) return remote.results;
+    // An answer for another city (the select just changed) is not this list.
+    if (remote.query === trimmedValue && remote.city === scopedCity) return remote.results;
     // The empty box lists communes ranked by listing count, which only the
     // API knows — nothing until it answers.
     if (!trimmedValue) return [];
@@ -404,13 +435,20 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
       const mention = engine.findLocationMention(trimmedValue);
       if (mention) matches = [mention];
     }
-    return matches.map((m) => ({
+    // Cities and other cities' communes, merged the way the API merges them.
+    return mergePlaceSuggestions(trimmedValue, matches, 8, scopedCity).map((m) => ({
       type: m.type,
       label: m.label,
-      commune: m.commune,
-      count: m.type === 'commune' ? (communeCounts.get(m.commune) ?? null) : null,
+      commune: m.commune ?? null,
+      city: m.city ?? null,
+      count:
+        m.type === 'commune'
+          ? (communeCounts.get(m.commune) ?? null)
+          : m.type === 'city'
+            ? (cityCounts.get(m.city) ?? null)
+            : null,
     }));
-  }, [remote, trimmedValue, communeCounts, engine]);
+  }, [remote, trimmedValue, communeCounts, cityCounts, engine, scopedCity]);
   const results = localResults || [];
   const resultsPending = localResults === null;
 
@@ -536,6 +574,24 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
     const parsed = parseSearchQuery(value);
     applyParsedFilters(params, parsed);
 
+    // A city: that city's whole feed ("toutes" = every city), no place in it.
+    if (result.type === 'city') {
+      ['commune', 'communes', 'quartier', 'near', 'radius', 'reference'].forEach((key) => params.delete(key));
+      dropMapArea(params);
+      params.set('ville', result.city);
+      setOpen(false);
+      router.push(`/listings?${params.toString()}`);
+      return;
+    }
+
+    // A place is in one city: its own. Kinshasa is the default (no `ville`),
+    // so a city left in the URL or the hero's params can never search
+    // Gombe inside Lubumbashi.
+    if (result.commune) {
+      const placeCity = cityOfCommune(result.commune) || DEFAULT_CITY;
+      if (placeCity === DEFAULT_CITY) params.delete('ville');
+      else params.set('ville', placeCity);
+    }
     if (result.commune) params.set('commune', result.commune);
     if (result.type === 'quartier') params.set('quartier', result.label);
     // A landmark is a PLACE, not words a listing has to contain. It used to
@@ -879,9 +935,24 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
                   {results.map((result, i) => {
                     const Icon = TYPE_ICON[result.type] || MapPin;
                     const active = i === activeIndex;
+                    const label = result.label;
+                    // What follows the name: another city's commune names its
+                    // city (not the one already chosen beside the box); a
+                    // Kinshasa quartier or landmark its commune.
+                    const tail =
+                      result.type === 'city'
+                        ? null
+                        : result.city && result.city !== DEFAULT_CITY
+                          ? result.city === scopedCity
+                            ? null
+                            : result.city
+                          : result.type !== 'commune'
+                            ? result.commune
+                            : null;
+                    const counted = (result.type === 'commune' || result.type === 'city') && result.count != null;
                     return (
                       <button
-                        key={`${result.type}-${result.commune}-${result.label}`}
+                        key={`${result.type}-${result.commune || result.city}-${result.label}`}
                         id={`${reactId}-option-${i}`}
                         type="button"
                         role="option"
@@ -904,10 +975,10 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
                       >
                         <Icon strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4 shrink-0 text-ink-45" />
                         <span className="min-w-0 flex-1 truncate">
-                          <HighlightedLabel label={result.label} query={value} />
-                          {result.type !== 'commune' ? <span className="ml-1.5 text-ink-45">— {result.commune}</span> : null}
+                          <HighlightedLabel label={label} query={value} />
+                          {tail ? <span className="ml-1.5 text-ink-45">— {tail}</span> : null}
                         </span>
-                        {result.type === 'commune' && result.count != null ? (
+                        {counted ? (
                           <span className="u-tabular shrink-0 text-xs text-ink-45">{result.count}</span>
                         ) : (
                           <span className="u-eyebrow shrink-0 !normal-case !tracking-normal text-ink-25">

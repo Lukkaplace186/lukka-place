@@ -83,7 +83,7 @@ function HeroPicture({ src, alt, blur = false }) {
   );
 }
 
-export default function Hero({ propertyTypes = [], communes = [], initialCount = null, image = null, weeklyNew = 0 }) {
+export default function Hero({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null, image = null, weeklyNew = 0 }) {
   const t = useT();
 
   return (
@@ -172,7 +172,7 @@ export default function Hero({ propertyTypes = [], communes = [], initialCount =
           the overlap deeper, so the search card starts in the top half of the
           screen instead of at the fold (2026-10-06 storefront upgrade). */}
       <div style={{ '--u-delay': '160ms', '--u-lift-from': '24px' }} className="u-lift-in relative z-20 mx-auto -mt-[5.5rem] w-full sm:-mt-16 max-w-[1600px] px-4 sm:px-6 lg:-mt-20 lg:px-8 2xl:-mt-24">
-        <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} />
+        <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} cityCounts={cityCounts} />
       </div>
     </>
   );

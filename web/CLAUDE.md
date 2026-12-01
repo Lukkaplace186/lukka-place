@@ -5733,3 +5733,55 @@ the same day (c22b2f70). `tests/unit/trust-features.test.js`.
   `searchCriteriaTags`; a map box alone is "dans la zone de la carte"), and a
   zone is narrow enough for the feed's alert card without a commune
   (`feedAlertReady`). `tests/unit/trust-features.test.js`.
+
+## The hero's city, always on screen (2026-12-01)
+
+Owner, from a phone screenshot: the hero said "Partout en RDC : Kinshasa,
+Lubumbashi, Bukavu…" while the card defaulted silently to Kinshasa ("Voir 865
+biens" — Kinshasa's count, since no `ville` means Kinshasa), its pills were
+Kinshasa communes, and the Ville select sat folded behind "Plus de critères"
+on a phone. Someone in Lubumbashi read it as "nothing in my city".
+
+A one-box version (no select; cities listed in the place box) was built and
+dropped the same day. **Owner: visitors want to select the city — keep it as
+simple as the desktop card.** Don't remove the select again.
+
+- **Ville is never folded** (`SearchBar.js`): on a phone it sits above the
+  commune box, full width; the fold is Type, Chambres and Budget. Each option
+  carries its live count for the tab ("Lubumbashi (21)", "Toutes les villes
+  (894)"), from `getCityListingCounts('location' | 'vente')` on the homepage
+  (lib/publicCities.js, 60 s, the public gate, a row with no `city_id`
+  counted as Kinshasa's like `cityClause`, scoped by `purpose`). Courte durée
+  shows names only (its count is narrower than any tab's). A failed count
+  shows names only; a city missing from a working count shows (0).
+- **The commune box follows the city** (`city` prop on `LocationAutocomplete`,
+  `/api/locations/autocomplete?city=`): outside Kinshasa the empty box lists
+  every commune of that city, those with listings first, and typed letters
+  match that city's communes first (from one letter). Typing a Kinshasa place
+  still finds it. The placeholder names the city's own communes ("Ex. :
+  Annexe, Kampemba", `heroPlaceholderIn`). `remote` remembers which city it
+  answered for, so the previous city's list never shows under the new one.
+- **Typed text knows the other cities everywhere** (`mergePlaceSuggestions`,
+  lib/placeSuggestions.js, same merge in the browser and the API, also on
+  /listings): "lubum" offers Lubumbashi the city above the Kasa-Vubu quartier
+  of that name; "Kampemba" offers Kampemba — Lubumbashi (it offered nothing).
+  From 4 letters a city leads; shorter, Kinshasa's places stay on top. The
+  commune count map is `getPopularCommunes(200)` (every commune with a
+  listing), so a missing commune has 0.
+- **A pick sets its own city** (`navigateTo`): a city row sets `ville` and
+  drops commune/quartier/near/map area; a place sets `ville` to its commune's
+  city, or removes it for Kinshasa — a `ville` left in a /listings URL can no
+  longer search Gombe inside Lubumbashi.
+- **The button names the place**: "Voir 871 biens à Kinshasa", "… à
+  Lubumbashi", "… à Kampemba" once one commune is typed, "… en RDC" for
+  Toutes les villes (`seeCountIn`, `seeCountNational`).
+- **The pills are the chosen city's** ("Communes populaires · Lubumbashi";
+  every city's for Toutes les villes): the homepage passes
+  `cachedPopularCommunes(60)`, the bar keeps 8. A commune named like its city
+  (Lubumbashi, Kinshasa) gets no pill — the parser reads it as the whole
+  city; a commune key another city shares ("Kalamu (Boma)") fills "Kalamu,
+  Boma". No commune with listings: no pill row.
+- The placeholder copy names no Goma: the owner keeps Goma out of the site's
+  copy (`tests/unit/popular-searches.test.js`). Goma stays in the select.
+- Tests: `tests/unit/hero-city-select.test.js`; `hero-city-search` and
+  `landing-conversion` updated.

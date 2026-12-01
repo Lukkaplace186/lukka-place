@@ -13,7 +13,8 @@ import { useT } from '@/lib/i18n/client';
 import { facetLabel, groupTypeFacets } from '@/lib/commercialSpaces';
 import { budgetOptions, budgetParams } from '@/lib/budgetSteps';
 import { frNumber } from '@/lib/format';
-import { ALL_CITIES, CITIES, DEFAULT_CITY, cityOfCommune } from '@/lib/cities';
+import { ALL_CITIES, DEFAULT_CITY, cityOfCommune, communeLabel, communesOfCity } from '@/lib/cities';
+import { cityChoiceRows } from '@/lib/placeSuggestions';
 import { bedsOptions, heroBedsParams, studioOffered, typeHasBedrooms } from '@/lib/heroBedrooms';
 
 /**
@@ -27,8 +28,20 @@ import { bedsOptions, heroBedsParams, studioOffered, typeHasBedrooms } from '@/l
  *      "Commune ou quartier" (free text), "Type de bien", then Budget
  *      Min | Max. Courte durée shows a one-line explanation instead of type
  *      and budget.
- *   3. the primary CTA, full width; on Louer it carries the live count
- *   4. a scrollable row of commune quick-pills that fill the location field
+ *   3. the primary CTA, full width; it carries the live count and the place
+ *      it counts in ("Voir 871 biens à Kinshasa")
+ *   4. a scrollable row of the chosen city's commune quick-pills that fill
+ *      the location field
+ *
+ * THE CITY IS ALWAYS ON SCREEN (2026-12-01, owner). The card used to default
+ * silently to Kinshasa with Ville folded behind "Plus de critères" on a phone,
+ * so a visitor in Lubumbashi saw "Voir 865 biens" over Kinshasa communes and
+ * concluded we had nothing there. A one-box version (city typed or picked in
+ * the place box) was tried the same day and dropped: the owner's visitors
+ * pick a city from a list, like the desktop card. So: Ville stays a select,
+ * now shown on phones too (above the commune box), each city with its live
+ * count for the tab; the commune box suggests the chosen city's communes;
+ * the button names the place; the pills are the chosen city's.
  *
  * COURTE DURÉE HAS NO DATES / VOYAGEURS FIELDS, deliberately. The mock-up
  * has them, but no listing carries an availability calendar or a guest
@@ -99,16 +112,15 @@ export function budgetLabels(t) {
 
 // The hero's own list and order (owner, 2026-10-24): Kinshasa (the
 // default), "Toutes les villes" — a real nationwide search, ville=toutes
-// (lib/cities.js ALL_CITIES) — then the cities with the most demand. Likasi,
-// Kananga, Boma and Muanda are left out here only; /listings' city picker
-// and the search box still know them. A name not in lib/cities.js is dropped
-// rather than offered as a search that matches nothing.
-const HERO_CITY_ORDER = ['Lubumbashi', 'Goma', 'Bukavu', 'Kisangani', 'Kolwezi', 'Matadi', 'Mbuji-Mayi'];
-const CITY_OPTIONS = [
-  DEFAULT_CITY,
-  ALL_CITIES,
-  ...HERO_CITY_ORDER.filter((name) => CITIES.some((c) => c.name === name)),
-];
+// (lib/cities.js ALL_CITIES) — then the cities with the most demand
+// (lib/placeSuggestions.js HERO_CITY_ORDER). Likasi, Kananga, Boma and
+// Muanda are left out here only; /listings' city picker and the search box
+// still know them. A name not in lib/cities.js is dropped rather than offered
+// as a search that matches nothing.
+const CITY_OPTIONS = cityChoiceRows().map((row) => row.city);
+
+/** Quick pills shown for the chosen city. */
+const MAX_PILLS = 8;
 
 const COUNT_DEBOUNCE_MS = 350;
 
@@ -136,7 +148,7 @@ const FIELD_SELECT =
  * first listings reach the first screen. The field's label stays for screen
  * readers, and the commune pills move under the card (AppHomeTop draws them).
  */
-export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, compact = false }) {
+export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null, compact = false }) {
   const t = useT();
   const [homeTab, setHomeTab] = useState(HERO_DEFAULT_TAB);
   const [propertyType, setPropertyType] = useState('');
@@ -152,7 +164,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   // input itself; this is the copy the quick-pill tint and the live count
   // read, kept in step through its `onValueChange`/`setQuery` pair.
   const [location, setLocation] = useState('');
-  // Phones only: Ville, Type and Budget fold behind "Plus de critères" so
+  // Phones only: Type, Chambres and Budget fold behind "Plus de critères" so
   // the button and the first listings reach the first screen (2026-11-04:
   // the full card pushed "Voir N biens" to 835px on a 812px phone and the
   // first listing photo to ~1,066px). From `sm` up every field shows.
@@ -361,13 +373,59 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
     locationRef.current?.submit();
   }
 
+  // `place` is what the button counts in: the one commune typed, else the
+  // city chosen ("Voir 21 biens à Lubumbashi"); every city reads "en RDC".
+  const parsedCommune = engine && location.trim().length >= 3 ? engine.parseSearchQuery(location) : null;
+  const typedCommune = parsedCommune?.commune && !(parsedCommune.communes?.length > 1) ? communeLabel(parsedCommune.commune) : null;
+  const place = typedCommune || (ville === ALL_CITIES ? null : ville);
+
+  // The chosen city's communes with listings, most first ("Toutes les
+  // villes": the busiest anywhere). A commune named like its city
+  // (Lubumbashi, Kinshasa) gets no pill — the parser reads that name as the
+  // whole city — and a commune whose name another city also has ("Kalamu
+  // (Boma)") fills "Kalamu, Boma", which the parser cannot mistake for
+  // Kinshasa's Kalamu.
+  const pills = useMemo(
+    () =>
+      communes
+        .filter(({ commune }) => ville === ALL_CITIES || (cityOfCommune(commune) || DEFAULT_CITY) === ville)
+        .filter(({ commune }) => communeLabel(commune).toLowerCase() !== (cityOfCommune(commune) || DEFAULT_CITY).toLowerCase())
+        .slice(0, MAX_PILLS)
+        .map(({ commune }) => ({
+          commune,
+          label: communeLabel(commune),
+          text: communeLabel(commune) === commune ? commune : `${communeLabel(commune)}, ${cityOfCommune(commune)}`,
+        })),
+    [communes, ville],
+  );
+
+  // Each city with its live count for the tab ("Lubumbashi (21)"), so a
+  // visitor sees before choosing where there is something. Courte durée is
+  // narrower than any tab's count: names only.
+  const tabCounts = isShortStay ? null : cityCounts?.[transactionType] || null;
+  function cityOptionLabel(name) {
+    const label = name === ALL_CITIES ? t('home.search.allCities') : name;
+    if (!tabCounts) return label;
+    const n = name === ALL_CITIES ? tabCounts.total : tabCounts.cities?.[name] ?? 0;
+    return Number.isFinite(n) ? `${label} (${n})` : label;
+  }
+
+  // The example in the commune box names the chosen city's own places.
+  const placeholder = useMemo(() => {
+    if (ville === DEFAULT_CITY || ville === ALL_CITIES) return t('home.search.heroPlaceholder');
+    const examples = [...pills.map((p) => p.label), ...communesOfCity(ville).map(communeLabel)]
+      .filter((name, i, all) => name.toLowerCase() !== ville.toLowerCase() && all.indexOf(name) === i)
+      .slice(0, 2);
+    return examples.length ? t('home.search.heroPlaceholderIn', { examples: examples.join(', ') }) : t('home.search.locationLabel');
+  }, [ville, pills, t]);
+
   // The live count is the label on every tab ("Voir 12 biens"). Until a
   // tab's own count has arrived (it is reset on a tab switch, so the rent
   // total never shows under Acheter), or when nothing matches, the tab's own
   // call to action stands in; a zero-result search says it will show
   // suggestions when there are some.
   // Criteria set in the folded fields, so a closed fold never hides a choice.
-  const foldedActive = [ville !== DEFAULT_CITY, Boolean(propertyType), Boolean(stagedBeds.beds_min || stagedBeds.beds_max), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
+  const foldedActive = [compact && ville !== DEFAULT_CITY, Boolean(propertyType), Boolean(stagedBeds.beds_min || stagedBeds.beds_max), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
   const folded = moreOpen ? '' : 'max-sm:hidden';
   const criteriaButton = (
     <button
@@ -397,7 +455,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
   let ctaLabel;
   if (count === 0 && suggested > 0) ctaLabel = t('home.search.seeSuggestions', { count: suggested });
-  else if (count != null && count > 0) ctaLabel = t('home.search.seeCount', { count });
+  else if (count != null && count > 0) ctaLabel = place ? t('home.search.seeCountIn', { count, place }) : t('home.search.seeCountNational', { count });
   else if (homeTab === 'acheter') ctaLabel = t('home.search.seeForSale');
   else if (isShortStay) ctaLabel = t('home.search.seeShortStays');
   else ctaLabel = t('home.search.submit');
@@ -461,7 +519,10 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
               : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)]'
         }`}
       >
-        <div className={`col-span-2 min-w-0 ${spanTop} ${folded}`}>
+        {/* Never folded on the website: the city decides every result (see
+            THE CITY IS ALWAYS ON SCREEN above). The app's compact card keeps
+            it in its criteria fold, as that design has it. */}
+        <div className={`col-span-2 min-w-0 ${spanTop} ${compact ? folded : ''}`}>
           <label htmlFor="hero-city" className={FIELD_LABEL}>
             {t('home.search.city')}
           </label>
@@ -475,7 +536,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
               {/* A city typed in the box that the list leaves out (Likasi…)
                   is still shown as the city searched. */}
               {(CITY_OPTIONS.includes(ville) ? CITY_OPTIONS : [...CITY_OPTIONS, ville]).map((name) => (
-                <option key={name} value={name}>{name === ALL_CITIES ? t('home.search.allCities') : name}</option>
+                <option key={name} value={name}>{cityOptionLabel(name)}</option>
               ))}
             </select>
             <ChevronDown strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="pointer-events-none h-4 w-4 shrink-0 text-ink-45" />
@@ -496,8 +557,10 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             id="hero-location"
             variant="hero"
             ariaLabel={t('home.search.locationLabel')}
-            placeholder={compact ? t('appShell.home.searchPlaceholder') : t('home.search.heroPlaceholder')}
+            placeholder={compact ? t('appShell.home.searchPlaceholder') : placeholder}
             extraParams={extraParams}
+            // Suggests the chosen city's communes first (empty box: all of them).
+            city={ville}
             onValueChange={onLocationChange}
             // The CTA is a full-width button on its own tier below, so this
             // renders no button of its own and is submitted through the ref.
@@ -627,7 +690,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
       {compact ? null : <button
         type="button"
         aria-expanded={moreOpen}
-        aria-controls={`hero-city hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
+        aria-controls={`hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
         onClick={() => setMoreOpen((open) => !open)}
         className="u-press mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-[0.9375rem] font-semibold text-blue-deep sm:hidden"
       >
@@ -676,10 +739,10 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
       ) : null}
 
       {/* --- 4. Quick pills ------------------------------------------------ */}
-      {communes.length > 0 && !compact ? (
+      {pills.length > 0 && !compact ? (
         <div className="mt-4 sm:mt-5">
           <span id="hero-quick-communes" className="u-eyebrow mb-2 block">
-            {t('home.search.popularCommunes')}
+            {ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}
           </span>
           {/* -mx-4/px-4 lets the row bleed to the card's true edge, while
               overflow-x-auto + no-scrollbar keeps the swipe contained to this
@@ -689,21 +752,21 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             aria-labelledby="hero-quick-communes"
             className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-5 sm:px-5"
           >
-            {communes.map(({ commune }) => {
-              const on = normalizedLocation === commune.trim().toLowerCase();
+            {pills.map(({ commune, label, text }) => {
+              const on = normalizedLocation === text.trim().toLowerCase();
               return (
                 <button
                   key={commune}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => applyCommune(commune)}
+                  onClick={() => applyCommune(text)}
                   className={`u-press flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.9375rem] transition-colors lg:px-3.5 lg:text-sm lg:pointer-fine:min-h-9 2xl:px-4 2xl:text-[0.9375rem] 2xl:pointer-fine:min-h-11 ${
                     on
                       ? 'border-blue bg-blue-tint font-semibold text-blue-deep'
                       : 'border-ink-25 bg-surface font-medium text-ink hover:border-ink-45'
                   }`}
                 >
-                  {commune}
+                  {label}
                 </button>
               );
             })}

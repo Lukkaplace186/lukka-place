@@ -69,10 +69,13 @@ test('middleware redirects only /listings URLs carrying an alias', () => {
   assert.match(src, /NextResponse\.redirect\(target, 308\)/);
 });
 
+// The order lives in lib/placeSuggestions.js since 2026-12-01
+// (tests/unit/hero-city-select.test.js).
 test('the hero lists the requested cities, Kinshasa first, then every city', () => {
+  const lists = fs.readFileSync(path.join(WEB, 'lib/placeSuggestions.js'), 'utf8');
+  assert.match(lists, /HERO_CITY_ORDER = \[DEFAULT_CITY, ALL_CITIES, 'Lubumbashi', 'Goma', 'Bukavu', 'Kisangani', 'Kolwezi', 'Matadi', 'Mbuji-Mayi'\]/);
   const src = fs.readFileSync(path.join(WEB, 'components/SearchBar.js'), 'utf8');
-  assert.match(src, /const CITY_OPTIONS = \[\s*DEFAULT_CITY,\s*ALL_CITIES,/);
-  assert.match(src, /HERO_CITY_ORDER = \['Lubumbashi', 'Goma', 'Bukavu', 'Kisangani', 'Kolwezi', 'Matadi', 'Mbuji-Mayi'\]/);
+  assert.match(src, /const CITY_OPTIONS = cityChoiceRows\(\)\.map\(\(row\) => row\.city\)/);
   assert.match(src, /useState\(DEFAULT_CITY\)/);
   assert.equal(fr.home.search.allCities, 'Toutes les villes');
   assert.equal(fr.home.search.locationLabel, 'Commune ou quartier');

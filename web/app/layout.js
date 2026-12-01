@@ -1,4 +1,6 @@
 import { Plus_Jakarta_Sans } from 'next/font/google';
+import { headers } from 'next/headers';
+import { isAppUserAgent } from '@/lib/appModeRules';
 import Script from 'next/script';
 import './globals.css';
 import { SITE_URL } from '@/lib/constants';
@@ -124,7 +126,7 @@ export async function generateMetadata() {
 // JSX below would just duplicate/fight this API rather than replace it).
 // This is what colors the browser chrome/status bar on mobile Safari and
 // Chrome/Android when the site is open or added to the home screen.
-export const viewport = {
+const VIEWPORT = {
   width: 'device-width',
   initialScale: 1,
   // Lets the page use the full screen on notched phones; the bottom bars
@@ -133,6 +135,24 @@ export const viewport = {
   viewportFit: 'cover',
   themeColor: '#1D5BD8',
 };
+
+/**
+ * Inside the store app (its user agent carries "LukkaPlaceApp",
+ * lib/appModeRules.js), no `viewport-fit=cover` (2026-12-01): with it,
+ * Capacitor 8 lets the page draw under Android's status bar and leaves the
+ * room to the page, and the app's fixed top bars (AppTopBar…, top-0 h-16)
+ * sat under the clock and battery. Without it Capacitor keeps the page
+ * between the status bar and the navigation bar itself (SystemBars.java);
+ * iOS does the same with `ios.contentInset: "always"` (mobile/
+ * capacitor.config.json). App pages are never kept at Cloudflare
+ * (lib/edgeCache.js), so the HTML can differ by user agent.
+ */
+export async function generateViewport() {
+  const userAgent = (await headers()).get('user-agent');
+  if (!isAppUserAgent(userAgent)) return VIEWPORT;
+  const { viewportFit: _cover, ...inApp } = VIEWPORT;
+  return inApp;
+}
 
 /*
  * The namespaces every surface shares — the header, the footer, the sidebars

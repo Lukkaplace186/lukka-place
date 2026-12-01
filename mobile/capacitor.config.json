@@ -6,12 +6,19 @@
   "server": {
     "url": "https://lukkaplace.com/app",
     "cleartext": false,
-    "allowNavigation": ["lukkaplace.com", "www.lukkaplace.com"],
+    "allowNavigation": [
+      "lukkaplace.com",
+      "www.lukkaplace.com"
+    ],
     "errorPath": "offline.html"
   },
   "plugins": {
     "PushNotifications": {
-      "presentationOptions": ["badge", "sound", "alert"]
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
     },
     "SplashScreen": {
       "launchShowDuration": 1200,
@@ -23,6 +30,6 @@
     "allowMixedContent": false
   },
   "ios": {
-    "contentInset": "never"
+    "contentInset": "always"
   }
 }

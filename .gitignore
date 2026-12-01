@@ -34,7 +34,7 @@ _verify.db-wal
 _verify_uploads/
 
 # Design/reference scratch — not source (matches web/Design/, web/_ds/, etc.)
-lukkaplace/
+/lukkaplace/
 reference-portal/
 *.zip
 Design/

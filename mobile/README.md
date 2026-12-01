@@ -112,6 +112,15 @@ Gradle 8.14 needs **JDK 21** (Android Studio's own Java 25 is too new):
 - **Output**: `android/app/build/outputs/bundle/release/app-release.aab`.
   Raise `versionCode` in `android/app/build.gradle` for every upload (Play
   refuses a number it has seen); `versionName` is what people see.
+- **Version 1 (2026-11-30) closed on launch**: `MainActivity.java` was never in git — the root
+  `.gitignore` line `lukkaplace/` also matched `com/lukkaplace/app/` (now `/lukkaplace/`). A
+  checkout without it builds an app with no start screen (`ClassNotFoundException`). Version 2
+  (`versionCode 2`, 1.0.1) restores it and carries `google-services.json` (git-ignored, from the
+  owner's Downloads). Check every build on the emulator before uploading: `emulator -avd LukkaTest`,
+  `adb install`, then `adb logcat -b crash`.
+- **Status bar**: inside the app the page is served without `viewport-fit=cover` (web
+  `app/layout.js` generateViewport, by the `LukkaPlaceApp` user agent), so Capacitor keeps it
+  between Android's status and navigation bars; iOS uses `ios.contentInset: "always"`.
 - **Test build without the stores**: `npm run build:android:debug` gives an
   APK (`android/app/build/outputs/apk/debug/app-debug.apk`) for a phone or the
   emulator (`adb install -r …`).

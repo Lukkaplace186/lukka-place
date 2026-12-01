@@ -2289,6 +2289,9 @@ const LISTING_FORM_RESPONSE_FORMAT = {
  * @param {string} rawText
  * @returns {Promise<{extracted_data: Object, _meta: Object}>}
  */
+/** Same source as web lib/moderation.js NO_LISTING_DESCRIPTION (verify §144). */
+const NO_LISTING_DESCRIPTION = /ne contient (?:pas|aucune?) (?:d'|d’|de )?informations?|aucune information|sans information|uniquement une image|ne d[ée]crit (?:pas|aucun) (?:de |d'un |d’un )?bien/i;
+
 async function parseListingTextForForm(rawText) {
   const text = String(rawText || '').trim();
   if (!text) {
@@ -2329,6 +2332,15 @@ async function parseListingTextForForm(rawText) {
   }
   normaliseCommercialExtraction(extracted_data);
 
+  // A paste with no property in it gets a sentence SAYING so in
+  // description_fr (the schema requires a string), and that sentence was
+  // filled into the form and saved as the listing's description (2026-12-01,
+  // site #1748). Dropped here; the form tells the agent to write their own.
+  if (NO_LISTING_DESCRIPTION.test(String(extracted_data.description_fr || ''))) {
+    extracted_data.description_fr = null;
+    extracted_data.description_withheld = true;
+  }
+
   return {
     extracted_data,
     _meta: {
@@ -2341,6 +2353,7 @@ async function parseListingTextForForm(rawText) {
 
 module.exports = {
   parseMessage,
+  NO_LISTING_DESCRIPTION,
   draftContextFromListing,
   normaliseEntryCosts,
   normaliseNegotiablePrice,

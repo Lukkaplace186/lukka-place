@@ -62,3 +62,19 @@ export const EXTRACTION_FAILURE_MARKERS = [
   'sans information',
   'aucune information',
 ];
+
+/**
+ * The model's own "there is no listing here" sentence, narrower than the
+ * markers above so an agent's real "ne contient pas de meubles" is never
+ * refused at save (2026-12-01, site #1748: Auto-Fill wrote "Cette annonce ne
+ * contient pas d'informations sur un bien immobilier spécifique." into the
+ * description and the agent saved it). The engine's smart paste drops a
+ * description matching the same pattern (services/openai.js
+ * NO_LISTING_DESCRIPTION — same source, verify-pipeline §144).
+ */
+export const NO_LISTING_DESCRIPTION = /ne contient (?:pas|aucune?) (?:d'|d’|de )?informations?|aucune information|sans information|uniquement une image|ne d[ée]crit (?:pas|aucun) (?:de |d'un |d’un )?bien/i;
+
+/** Whether a description is that sentence rather than a description. */
+export function isExtractionFailureText(text) {
+  return NO_LISTING_DESCRIPTION.test(String(text || ''));
+}

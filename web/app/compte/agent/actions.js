@@ -78,6 +78,7 @@ import { findOwnedViewingRequest } from '@/lib/agentViewingOwnership';
 import { recordDashboardAvailabilityAnswer } from '@/lib/listingAvailability';
 import { PriceSyncError } from '@/lib/enginePrice';
 import { normaliseUtilities } from '@/lib/utilityTags';
+import { isExtractionFailureText } from '@/lib/moderation';
 import {
   MAX_AVATAR_BYTES,
   MAX_LISTING_VIDEOS,
@@ -459,6 +460,7 @@ export async function createListingAction(validCommunes, validCategories, formDa
 
   if (!title) return { ok: false, error: t('errors.titleRequired') };
   if (description.length < 15) return { ok: false, error: t('errors.descriptionTooShort') };
+  if (isExtractionFailureText(description)) return { ok: false, error: t('errors.descriptionIsExtractionError') };
   if (!['rent', 'sale'].includes(purpose)) return { ok: false, error: t('errors.chooseRentOrSale') };
   if (!new Set(validCommunes).has(commune)) return { ok: false, error: t('errors.invalidCommune') };
   const category = validCategories.find((c) => c.id === categoryId);
@@ -1113,6 +1115,7 @@ export async function updateListingAction(propertyId, validCommunes, formData) {
 
   if (!title) return { ok: false, error: t('errors.titleRequired') };
   if (description.length < 15) return { ok: false, error: t('errors.descriptionTooShort') };
+  if (isExtractionFailureText(description)) return { ok: false, error: t('errors.descriptionIsExtractionError') };
   if (!new Set(validCommunes).has(commune)) return { ok: false, error: t('errors.invalidCommune') };
   if (!['USD', 'CDF'].includes(currency)) return { ok: false, error: t('errors.invalidCurrency') };
   if (!Number.isFinite(priceInput) || priceInput <= 0) return { ok: false, error: t('errors.invalidPrice') };

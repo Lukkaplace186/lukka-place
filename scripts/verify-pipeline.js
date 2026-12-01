@@ -811,7 +811,38 @@ check('cascadeCommuneChange with no commune yields an empty option list and a nu
 
 console.log('\n2. services/openai.js');
 
+// §144 (2026-12-01, site #1748): Auto-Fill's model wrote "Cette annonce ne
+// contient pas d'informations sur un bien immobilier spécifique." as the
+// description and the agent saved it. The engine drops it; web refuses it at save.
+check('§144 the "no listing here" sentence is recognised, an agent\'s real "ne contient pas de meubles" is not', () => {
+  const re = openaiService.NO_LISTING_DESCRIPTION;
+  assert.ok(re.test("Cette annonce ne contient pas d'informations sur un bien immobilier spécifique."));
+  assert.ok(re.test('Le texte ne contient aucune information sur le bien.'));
+  assert.ok(re.test('Ce message contient uniquement une image.'));
+  assert.ok(!re.test("L'appartement ne contient pas de meubles, il est vide et propre."));
+  assert.ok(!re.test('Terrain de 440 m² à vendre au Golf Plateau 2, Lubumbashi.'));
+});
+check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_DESCRIPTION)', () => {
+  const web = fs.readFileSync(path.join(__dirname, '..', 'web', 'lib', 'moderation.js'), 'utf8');
+  assert.ok(web.includes(`export const NO_LISTING_DESCRIPTION = ${openaiService.NO_LISTING_DESCRIPTION.toString()};`), 'the two copies differ');
+  const actions = fs.readFileSync(path.join(__dirname, '..', 'web', 'app', 'compte', 'agent', 'actions.js'), 'utf8');
+  assert.strictEqual((actions.match(/isExtractionFailureText\(description\)/g) || []).length, 2, 'create and update both refuse it');
+});
+
 (async () => {
+  await checkAsync('§144 Auto-Fill withholds the "no listing here" description and says so', async () => {
+    const body = (description) => ({ model: 'gpt-4o', usage: {}, choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ title_suggestion: 'Morcellement en vente', price: 35, description_fr: description, confidence: 0.4 }) } }] });
+    nextCompletion = body("Cette annonce ne contient pas d'informations sur un bien immobilier spécifique.");
+    const { extracted_data: withheld } = await openaiService.parseListingTextForForm('MORCELLEMENT EN VENTE VILLE DE LUBUMBASHI');
+    assert.strictEqual(withheld.description_fr, null);
+    assert.strictEqual(withheld.description_withheld, true);
+    assert.strictEqual(withheld.price, 35, 'the other fields are kept');
+    nextCompletion = body('Un terrain de 440 m² est à vendre au Golf Plateau 2, à Lubumbashi.');
+    const { extracted_data: kept } = await openaiService.parseListingTextForForm('Terrain 440 m² à vendre Golf Plateau 2');
+    assert.ok(kept.description_fr.startsWith('Un terrain'));
+    assert.ok(!kept.description_withheld);
+  });
+
   console.log('\n0b. Phone challenges and the agent digest (Postgres stubbed, run in sequence)');
   await checkAsync('a phone challenge is matched on the SENDER\'s number AND the code', async () => {
     const pgModule = require('../services/postgres');

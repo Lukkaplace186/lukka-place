@@ -57,6 +57,13 @@ export default function SmartPasteSection({ onParsed }) {
 
     onParsed(result.extracted, trimmed);
 
+    // The engine withheld a "this text has no listing" sentence it would
+    // otherwise have filled in as the description (2026-12-01, site #1748).
+    if (result.extracted?.description_withheld) {
+      showToast({ type: 'error', message: t('agent.editor.smartPasteNoDescription') });
+      return;
+    }
+
     const { confidence } = result.extracted || {};
     const lowConfidence = typeof confidence === 'number' && confidence < LOW_CONFIDENCE_THRESHOLD;
     showToast({

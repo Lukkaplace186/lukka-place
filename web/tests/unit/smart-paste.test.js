@@ -144,3 +144,14 @@ test('buildFormValuesFromParsed leaves currency untouched when no price was extr
   assert.equal(mapped.price, '');
   assert.equal(mapped.currency, null);
 });
+
+// 2026-12-01, site #1748: Auto-Fill's "no listing here" sentence was saved as
+// the description. The engine now withholds it; the save refuses it.
+test('isExtractionFailureText refuses the model\'s "no listing" sentence, never a real description', async () => {
+  const { isExtractionFailureText } = await import('../../lib/moderation.js');
+  assert.equal(isExtractionFailureText("Cette annonce ne contient pas d'informations sur un bien immobilier spécifique."), true);
+  assert.equal(isExtractionFailureText('Ce message contient uniquement une image.'), true);
+  assert.equal(isExtractionFailureText("L'appartement ne contient pas de meubles, il est vide."), false);
+  assert.equal(isExtractionFailureText('Terrain de 440 m² à vendre au Golf Plateau 2.'), false);
+  assert.equal(buildFormValuesFromParsed({ description_fr: null, description_withheld: true }, { communes: [], categories: [] }).description, '', 'a withheld description fills nothing');
+});

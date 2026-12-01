@@ -690,6 +690,16 @@ decided in code after the model (`services/openai.js`, called in
   OPENAI_MODEL. Switching to gpt-5.1: `INTAKE_MODEL=gpt-5.1@none` + restart;
   back: unset it. Don't run INTAKE_SHADOW at the same time with a gpt-5
   reader: the trial adapts gpt-4o's messages, not a gpt-5 reader's. §142.
+- **Smart paste never writes "no listing here" as a description** (2026-12-01,
+  site #1748). The schema requires `description_fr`, so a paste with no
+  property got "Cette annonce ne contient pas d'informations sur un bien
+  immobilier spécifique.", which filled the form and was saved. Engine
+  `parseListingTextForForm` now nulls a description matching
+  `NO_LISTING_DESCRIPTION` and sets `description_withheld` (the form says
+  "écrivez-la vous-même"); web `createListingAction` / `updateListingAction`
+  refuse it (`isExtractionFailureText`, web `lib/moderation.js`, same
+  pattern). Narrower than the queue's `EXTRACTION_FAILURE_MARKERS` on purpose:
+  "ne contient pas de meubles" is a real description. §144.
 - **Dropping the quartier lists from the prompt: tested, NOT adopted**
   (2026-11-28). LOCALISATION is 31 % of SYSTEM_PROMPT; a version keeping
   every rule and the commune names but no quartier lists cut prompt tokens

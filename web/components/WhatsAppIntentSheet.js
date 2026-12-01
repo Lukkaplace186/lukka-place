@@ -9,6 +9,7 @@ import PhoneField from '@/components/PhoneField';
 import { resolveWhatsAppRouting } from '@/lib/leadRouting';
 import { trackCallClick, trackLeadClick, trackWhatsAppOutcome, trackWhatsAppSheet } from '@/lib/analyticsClient';
 import { whatsappIntentEnabled } from '@/lib/whatsappIntent';
+import { similarAlertQuery } from '@/lib/similarSearch';
 import { normalizePhone, telHref } from '@/lib/phone';
 import { phoneFieldLabels } from '@/lib/phoneFieldLabels';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
@@ -34,6 +35,8 @@ const VISIT_OPTIONS = [
 // The other agencies' listings after « Oui, c'est envoyé » (2026-11-29): own
 // chunk, fetched only when the card shows them.
 const OtherAgenciesList = dynamic(() => import('./OtherAgenciesList'), { ssr: false });
+// « Recevoir les nouveaux biens comme celui-ci » (2026-12-01): own chunk too.
+const ReturnAlertOffer = dynamic(() => import('./ReturnAlertOffer'), { ssr: false });
 
 // Same name as EnquiryCard's OPEN_VISIT_EVENT (imported there from here would be a cycle).
 const OPEN_VISIT_EVENT = 'lukka:open-visit';
@@ -112,6 +115,11 @@ function storeContact(contact) {
  * up to three close matches from other agencies (GET
  * /api/listings/:id/other-agencies, read while the customer answers). None →
  * the card closes as before. Logged as [wa-sheet] others_shown / others_open.
+ *
+ * « RECEVOIR LES NOUVEAUX BIENS COMME CELUI-CI » (2026-12-01): under that list,
+ * or alone when there is none, one tap creates the listing page's
+ * similar-listings alert (components/ReturnAlertOffer.js). Logged as
+ * alert_shown / alert_tap.
  *
  * @param {{listing: Object, placement?: string, className: string, children: React.ReactNode, ariaLabel?: string}} props
  */
@@ -249,9 +257,17 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
       setPrompt(null);
       if (!pending) return;
       pending.then((others) => {
-        if (!others.length) return;
-        trackWhatsAppSheet('others_shown', listing, placement);
-        setPrompt({ stage: 'others', listings: others });
+        // Other agencies' listings, with the alert under them; none → the
+        // alert alone; nothing to offer → the card stays closed.
+        const alertable = Boolean(similarAlertQuery(listing));
+        if (others.length) {
+          trackWhatsAppSheet('others_shown', listing, placement);
+          if (alertable) trackWhatsAppSheet('alert_shown', listing, placement);
+          setPrompt({ stage: 'others', listings: others });
+        } else if (alertable) {
+          trackWhatsAppSheet('alert_shown', listing, placement);
+          setPrompt({ stage: 'alert' });
+        }
       });
       return;
     }
@@ -430,6 +446,7 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
               <p className="text-[0.9375rem] font-semibold text-ink">
                 {prompt.stage === 'ask' ? t('listings.waIntent.returnPrompt.title')
                   : prompt.stage === 'others' ? t('listings.waIntent.returnPrompt.othersTitle')
+                    : prompt.stage === 'alert' ? t('listings.waIntent.returnPrompt.alertTitle')
                     : t('listings.waIntent.returnPrompt.failedTitle')}
               </p>
               <button
@@ -443,6 +460,8 @@ export default function WhatsAppIntentButton({ listing, placement, className, ch
             </div>
             {prompt.stage === 'others' ? (
               <OtherAgenciesList listings={prompt.listings} source={listing} placement={placement} />
+            ) : prompt.stage === 'alert' ? (
+              <ReturnAlertOffer listing={listing} placement={placement} />
             ) : prompt.stage === 'ask' ? (
               <div className="mt-3 flex gap-2">
                 <button type="button" onClick={() => answerPrompt(true)} className="u-press min-h-11 flex-1 rounded-xl bg-green px-3 text-sm font-semibold text-white hover:bg-green-deep">

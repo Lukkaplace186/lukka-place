@@ -4507,7 +4507,15 @@ is for. Tests: `tests/unit/landing-conversion.test.js`.
        `otherAgencyCard`: an agency is named only when routable, no phone
        leaves the server). Read while the customer answers; none → the card
        closes as before. `[wa-sheet]` log lines `others_shown` /
-       `others_open` measure it.
+       `others_open` measure it. **Since 2026-12-01 the same card offers
+       « Recevoir les nouveaux biens comme celui-ci »** (owner: bring
+       customers back) — under the list, or alone when there is none
+       (stage `alert`); nothing when `similarAlertQuery` finds too little to
+       search on. It is the listing page's similar alert through the same
+       `QueryAlertButton` (signed in: confirm then save; guest: sign-up, saved
+       once the account exists). `components/ReturnAlertOffer.js`, its own
+       chunk like `OtherAgenciesList`; logged `alert_shown` / `alert_tap`;
+       `tests/unit/return-alert-offer.test.js`.
     2. Relaxed results (no exact match: `relaxation` or `locationRelaxed`)
        carry a link under the notes to `/trouver-pour-moi` prefilled from the
        search (`feedRequestHref`), whose request goes to the commune's agencies

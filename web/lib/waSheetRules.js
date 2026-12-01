@@ -14,7 +14,9 @@
  */
 // others_shown / others_open (2026-11-29): the other agencies' listings after
 // « Oui, c'est envoyé » (components/WhatsAppIntentSheet.js) were shown / one opened.
-export const WA_SHEET_STEPS = ['open', 'choose', 'others_shown', 'others_open'];
+// alert_shown / alert_tap (2026-12-01): the « nouveaux biens comme celui-ci »
+// alert offer on the same card was shown / tapped (components/ReturnAlertOffer.js).
+export const WA_SHEET_STEPS = ['open', 'choose', 'others_shown', 'others_open', 'alert_shown', 'alert_tap'];
 const PLACEMENTS = ['card', 'listing_desktop', 'listing_mobile_bar', 'map_card'];
 
 /** The browser kind from a User-Agent: in-app browsers are where a tap can be swallowed. */

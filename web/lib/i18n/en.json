@@ -571,7 +571,10 @@
         "visit": "Request a visit here",
         "close": "Close",
         "othersTitle": "Other Agencies Have Similar Homes",
-        "othersLead": "Compare before you decide: other agencies have similar homes."
+        "othersLead": "Compare before you decide: other agencies have similar homes.",
+        "alertTitle": "Hear About the Next Ones?",
+        "alertLead": "Get new homes like this one on WhatsApp. Free, stop in one tap.",
+        "alertButton": "Get new homes like this one"
       }
     },
     "filters": {

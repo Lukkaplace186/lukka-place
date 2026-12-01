@@ -7,6 +7,7 @@ import { feedLocationLine, listingImages } from '@/lib/listingView';
 import { trackWhatsAppSheet } from '@/lib/analyticsClient';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
+import ReturnAlertOffer from './ReturnAlertOffer';
 
 /**
  * Close matches from OTHER agencies, shown in the « Votre message est parti ? »
@@ -58,6 +59,8 @@ export default function OtherAgenciesList({ listings, source, placement }) {
           );
         })}
       </ul>
+      {/* The alert for listings like the one just contacted, under the list. */}
+      <ReturnAlertOffer listing={source} placement={placement} compact />
     </>
   );
 }

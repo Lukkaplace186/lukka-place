@@ -571,7 +571,10 @@
         "visit": "Demander une visite ici",
         "close": "Fermer",
         "othersTitle": "D’autres agences ont des biens proches",
-        "othersLead": "Comparez avant de vous décider : d’autres agences proposent des biens semblables."
+        "othersLead": "Comparez avant de vous décider : d’autres agences proposent des biens semblables.",
+        "alertTitle": "Être prévenu des prochains biens ?",
+        "alertLead": "Recevez sur WhatsApp les nouveaux biens qui ressemblent à celui-ci. Gratuit, arrêt en un clic.",
+        "alertButton": "Recevoir les nouveaux biens comme celui-ci"
       }
     },
     "filters": {

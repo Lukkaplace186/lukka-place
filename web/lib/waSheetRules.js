@@ -36,3 +36,72 @@ export function sanitizeWaSheetEvent(body) {
     listingId: Number.isInteger(listingId) && listingId > 0 ? listingId : null,
   };
 }
+
+/**
+ * Which app an Android "webview" visitor is inside (2026-12-01). From
+ * 2026-11-27 a third of the WhatsApp sheet's opens came from plain Android
+ * web views — 28 of their 35 taps from Facebook ads, yet not Facebook's own
+ * in-app browser — and only ~24 % of those opens led to a choice (67 % in a
+ * browser). This names the host so we know whether WhatsApp can even open
+ * there. Only for userAgentKind 'webview'; never the full user agent, never
+ * a device model, nothing about the person:
+ *   1. a known app mark in the user agent;
+ *   2. the X-Requested-With header Android web views send with the host
+ *      app's package name (e.g. com.facebook.lite), when it looks like one;
+ *   3. otherwise up to two extra product tokens after "wv)" that are not
+ *      the standard WebKit/Chrome ones, else 'unknown'.
+ */
+const KNOWN_HOSTS = [
+  [/FBAN\/EMA|FBLC|FB_IAB\/FB4L/i, 'facebook_lite'],
+  [/MessengerLite|FB_IAB\/MESSENGER_LITE/i, 'messenger_lite'],
+  [/Orca-Android|FB_IAB\/MESSENGER|Messenger/i, 'messenger'],
+  [/AudienceNetwork|FBAudienceNetwork/i, 'audience_network'],
+  [/Snapchat/i, 'snapchat'],
+  [/Pinterest/i, 'pinterest'],
+  [/Telegram/i, 'telegram'],
+  [/LinkedInApp/i, 'linkedin'],
+  [/Twitter|TwitterAndroid/i, 'x'],
+  [/\bLine\//, 'line'],
+  [/GSA\//, 'google_app'],
+  [/OPR\/|Opera/i, 'opera'],
+  [/UCBrowser/i, 'ucbrowser'],
+  [/MiuiBrowser/i, 'miui_browser'],
+  [/HeyTapBrowser/i, 'heytap'],
+  [/PHX\//, 'phoenix'],
+  [/LukkaPlaceApp/, 'lukka_app'],
+];
+const STANDARD_TOKENS = new Set(['Mozilla', 'AppleWebKit', 'Version', 'Chrome', 'Mobile', 'Safari']);
+const PACKAGE_RE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,6}$/i;
+
+export function webviewHost(ua, requestedWith = null) {
+  const text = String(ua || '');
+  if (userAgentKind(text) !== 'webview') return null;
+  for (const [re, name] of KNOWN_HOSTS) if (re.test(text)) return name;
+  const pkg = String(requestedWith || '').trim();
+  if (pkg && pkg.length <= 80 && PACKAGE_RE.test(pkg)) return pkg.toLowerCase();
+  const after = text.split(/; wv\)/)[1] || '';
+  const extra = [...after.matchAll(/([A-Za-z][\w.-]{1,30})\/[\w.]+/g)]
+    .map((m) => m[1])
+    .filter((name) => !STANDARD_TOKENS.has(name))
+    .slice(0, 2);
+  return extra.length ? extra.join('+') : 'unknown';
+}
+
+/**
+ * One tap, one line (2026-12-01): in Android web views a single tap was often
+ * logged as two 'open' lines in the same second (24 of 172 webview opens over
+ * 29 Nov – 1 Dec), which made the sheet look worse than it was. The same step
+ * on the same listing within `windowMs` is sent once. Only the count changes;
+ * the sheet itself behaves as before.
+ */
+export const WA_SHEET_DEDUPE_MS = 1500;
+
+export function createStepDeduper(windowMs = WA_SHEET_DEDUPE_MS) {
+  const last = new Map();
+  return function shouldSend(step, listingId, now = Date.now()) {
+    const key = `${step}:${listingId ?? ''}`;
+    const previous = last.get(key);
+    last.set(key, now);
+    return previous === undefined || now - previous > windowMs;
+  };
+}

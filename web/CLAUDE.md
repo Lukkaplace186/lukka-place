@@ -5727,6 +5727,19 @@ week before; the sign-up nudge made 2 accounts from 197 showings in 30 days.
     `ig_inapp`, `webview`…). `grep -E '\[(wa-sheet|lead-click)\]'` in the web
     pm2 log: opens without chooses = people leave the sheet; chooses without
     lead-click lines = taps lost on the way.
+    - **`host` for web views (2026-12-01).** From 2026-11-27 a third of the
+      sheet's opens came from plain Android web views (`ua: webview`) — 28 of
+      their 35 taps from Facebook ads but not Facebook's own in-app browser,
+      ~24 % of opens leading to a choice vs ~67 % in a browser. The app is not
+      the cause: `push_devices` was empty. Both lines now carry `host` for a
+      web view (`webviewHost`): a known app mark, else the `X-Requested-With`
+      package name, else up to two extra product tokens after `wv)`, else
+      `unknown` — never the full user agent or the device. Read with
+      `grep -a '"ua":"webview"' | grep -ao '"host":"[^"]*"' | sort | uniq -c`.
+    - **One tap, one line**: in web views one tap was often logged as two
+      `open` lines in the same second (24 of 172). `trackWhatsAppSheet` sends
+      the same step for the same listing once per 1.5 s
+      (`createStepDeduper`). `tests/unit/webview-host.test.js`.
   - **The listing page's triggers are real links** (`WhatsAppIntentButton
     standalone`, MobileListingBar and EnquiryCard): `<a href=wa.me…>` until
     hydration, then the sheet. Cards keep the `<button>` (they sit inside a

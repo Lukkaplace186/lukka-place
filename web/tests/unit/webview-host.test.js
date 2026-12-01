@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createStepDeduper, webviewHost } from '@/lib/waSheetRules';
+import { webviewHost } from '@/lib/waSheetRules';
 
 /** Which app a plain Android web view belongs to, and one tap = one line (2026-12-01). */
 
@@ -39,15 +39,4 @@ test('both telemetry routes log the host, only when there is one', () => {
     assert.match(src, /webviewHost\(userAgent, request\.headers\.get\('x-requested-with'\)\)/, f);
     assert.match(src, /\.\.\.\(host \? \{ host \} : \{\}\)/, f);
   }
-});
-
-test('the same step on the same listing within 1.5 s is sent once', () => {
-  const once = createStepDeduper(1500);
-  assert.equal(once('open', 1753, 0), true);
-  assert.equal(once('open', 1753, 900), false, 'the second line of one tap');
-  assert.equal(once('choose', 1753, 950), true, 'another step is its own line');
-  assert.equal(once('open', 1672, 1000), true, 'another listing too');
-  assert.equal(once('open', 1753, 3000), true, 'a real second tap later');
-  const client = readFileSync(new URL('../../lib/analyticsClient.js', import.meta.url), 'utf8');
-  assert.match(client, /if \(!waSheetStepOnce\(step, listing\?\.id\)\) return;/);
 });

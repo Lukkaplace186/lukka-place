@@ -2,7 +2,6 @@
 
 import { attributionFromLocation, chooseSessionAttribution, sourceOf } from './attribution';
 import { adEvent } from './adEvents';
-import { createStepDeduper } from './waSheetRules';
 
 /**
  * The one client-side event beacon. `lib/analytics.js` is the READ side and
@@ -270,11 +269,7 @@ export function trackLeadClick(listing, routingType, placement, intent = null, c
  * opens, 'choose' when an option is picked, just before the tap itself.
  * A log line on the server, nothing stored.
  */
-// One tap, one line: lib/waSheetRules.js createStepDeduper.
-const waSheetStepOnce = createStepDeduper();
-
 export function trackWhatsAppSheet(step, listing, placement) {
-  if (!waSheetStepOnce(step, listing?.id)) return;
   beacon('/api/telemetry/wa-sheet', { step, listingId: listing?.id, placement });
 }
 

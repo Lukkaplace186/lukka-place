@@ -86,22 +86,3 @@ export function webviewHost(ua, requestedWith = null) {
     .slice(0, 2);
   return extra.length ? extra.join('+') : 'unknown';
 }
-
-/**
- * One tap, one line (2026-12-01): in Android web views a single tap was often
- * logged as two 'open' lines in the same second (24 of 172 webview opens over
- * 29 Nov – 1 Dec), which made the sheet look worse than it was. The same step
- * on the same listing within `windowMs` is sent once. Only the count changes;
- * the sheet itself behaves as before.
- */
-export const WA_SHEET_DEDUPE_MS = 1500;
-
-export function createStepDeduper(windowMs = WA_SHEET_DEDUPE_MS) {
-  const last = new Map();
-  return function shouldSend(step, listingId, now = Date.now()) {
-    const key = `${step}:${listingId ?? ''}`;
-    const previous = last.get(key);
-    last.set(key, now);
-    return previous === undefined || now - previous > windowMs;
-  };
-}

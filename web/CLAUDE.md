@@ -5736,10 +5736,12 @@ week before; the sign-up nudge made 2 accounts from 197 showings in 30 days.
       package name, else up to two extra product tokens after `wv)`, else
       `unknown` — never the full user agent or the device. Read with
       `grep -a '"ua":"webview"' | grep -ao '"host":"[^"]*"' | sort | uniq -c`.
-    - **One tap, one line**: in web views one tap was often logged as two
-      `open` lines in the same second (24 of 172). `trackWhatsAppSheet` sends
-      the same step for the same listing once per 1.5 s
-      (`createStepDeduper`). `tests/unit/webview-host.test.js`.
+      `tests/unit/webview-host.test.js`.
+    - **Double `open` lines are kept on purpose** (owner, 2026-12-01): in web
+      views one tap is often logged as two `open` lines in the same second
+      (24 of 172). A 1.5 s dedupe was shipped and taken back the same day;
+      when reading the funnel, count opens of the same listing within ~2 s
+      as one.
   - **The listing page's triggers are real links** (`WhatsAppIntentButton
     standalone`, MobileListingBar and EnquiryCard): `<a href=wa.me…>` until
     hydration, then the sheet. Cards keep the `<button>` (they sit inside a

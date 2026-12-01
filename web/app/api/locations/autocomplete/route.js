@@ -1,19 +1,27 @@
 import { NextResponse } from 'next/server';
 import { getPopularCommunes } from '@/lib/listings';
+import { getCityListingCounts } from '@/lib/publicCities';
 import { searchGazetteer, findLocationMention, defaultCommuneOrder } from '@/lib/gazetteer';
+import { matchOtherCityCommunes, mergePlaceSuggestions } from '@/lib/placeSuggestions';
+import { DEFAULT_CITY, findCity } from '@/lib/cities';
 
 const MAX_RESULTS = 8;
 
 /**
- * GET /api/locations/autocomplete?q=...
+ * GET /api/locations/autocomplete?q=...[&city=…][&transaction_type=…][&lease_term=…]
  *
- * Two data sources, merged:
- *  - lib/gazetteer.js: real commune/quartier/landmark names, searched
- *    in-memory (a few hundred short strings, sub-millisecond).
- *  - lib/listings.js's getPopularCommunes(): real approved-listing counts
- *    per commune, from Postgres.
+ * Three data sources, merged:
+ *  - lib/gazetteer.js: real Kinshasa commune/quartier/landmark names,
+ *    searched in-memory (a few hundred short strings, sub-millisecond).
+ *  - lib/placeSuggestions.js: the cities, and the communes of cities other
+ *    than Kinshasa (lib/cities.js), so "lubum" offers Lubumbashi the city
+ *    rather than the Kinshasa quartier of that name (hero city search,
+ *    2026-12-01).
+ *  - real approved-listing counts: per commune (lib/listings.js
+ *    getPopularCommunes) and per city (lib/publicCities.js
+ *    getCityListingCounts, counted the way the search filters).
  *
- * Real counts are attached to commune suggestions only — there is no
+ * Real counts are attached to commune and city suggestions only — there is no
  * per-quartier or per-landmark count in the data (quartier is free-text on
  * `properties`, landmarks aren't tracked against listings at all), and
  * inventing one would break the no-fabricated-data rule the rest of this
@@ -21,6 +29,9 @@ const MAX_RESULTS = 8;
  * legitimately route to zero results, and /listings' own empty state
  * already handles that honestly (real popular-commune fallbacks, not a
  * dead end).
+ *
+ * `city=Lubumbashi` (the homepage's Ville select): that city's communes
+ * lead, and the empty box lists every one of them with its count.
  *
  * The commune-count query is cached for 60s in module scope — this runs on
  * every keystroke from every visitor, and commune listing counts change on
@@ -35,29 +46,64 @@ async function getCommuneCountMap() {
   if (communeCountsCache && now - communeCountsCachedAt < COMMUNE_COUNTS_TTL_MS) {
     return communeCountsCache;
   }
-  const rows = await getPopularCommunes(24);
+  // Every commune with a listing (there are fewer than 200), so a commune
+  // missing from the map has none.
+  const rows = await getPopularCommunes(200);
   communeCountsCache = new Map(rows.map((r) => [r.commune, r.count]));
   communeCountsCachedAt = now;
   return communeCountsCache;
 }
 
+function withCounts(rows, communeCounts, cityCounts) {
+  return rows.map((m) => ({
+    type: m.type,
+    label: m.label,
+    commune: m.commune ?? null,
+    city: m.city ?? null,
+    count:
+      m.type === 'commune'
+        ? (communeCounts.get(m.commune) ?? null)
+        : m.type === 'city'
+          ? (cityCounts ? (cityCounts.cities[m.city] ?? 0) : null)
+          : null,
+  }));
+}
+
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get('q') || '').trim();
+  // The city chosen beside the box (the homepage's Ville select): outside
+  // Kinshasa its communes lead, and the empty box lists them all.
+  const chosen = findCity(searchParams.get('city'));
+  const chosenCity = chosen && chosen.name !== DEFAULT_CITY ? chosen.name : null;
+  // City counts follow the tab the box searches in. A short-stay search
+  // (lease_term) is narrower than any purpose: no city figure rather than a
+  // wrong one.
+  const transactionType = searchParams.get('transaction_type') || '';
+  const cityCountsFor = () => (searchParams.get('lease_term') ? Promise.resolve(null) : getCityListingCounts(transactionType));
 
   const counts = await getCommuneCountMap();
+
+  if (!q && chosenCity) {
+    // Every commune of that city, those with listings first. The count map
+    // holds every commune with a listing, so one missing from it has none.
+    const rows = matchOtherCityCommunes('', 100, chosenCity)
+      .map((m) => ({ ...m, count: counts.get(m.commune) ?? 0 }))
+      .sort((a, b) => b.count - a.count);
+    return NextResponse.json({ results: rows });
+  }
 
   if (!q) {
     // Empty/focused state: real communes, ranked by real listing count when
     // any commune has one, falling back to the curated default order when
-    // none do (true today — see the known gap in web/CLAUDE.md: no approved
-    // listing currently carries a commune tag).
+    // none do.
     const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([commune]) => commune);
     const order = ranked.length > 0 ? ranked : defaultCommuneOrder();
     const results = order.slice(0, MAX_RESULTS).map((commune) => ({
       type: 'commune',
       label: commune,
       commune,
+      city: null,
       count: counts.get(commune) ?? null,
     }));
     return NextResponse.json({ results });
@@ -72,12 +118,7 @@ export async function GET(request) {
     const mention = findLocationMention(q);
     if (mention) matches = [mention];
   }
-  const results = matches.map((m) => ({
-    type: m.type,
-    label: m.label,
-    commune: m.commune,
-    count: m.type === 'commune' ? (counts.get(m.commune) ?? null) : null,
-  }));
-
-  return NextResponse.json({ results });
+  const merged = mergePlaceSuggestions(q, matches, MAX_RESULTS, chosenCity);
+  const cityCounts = merged.some((m) => m.type === 'city') ? await cityCountsFor() : null;
+  return NextResponse.json({ results: withCounts(merged, counts, cityCounts) });
 }

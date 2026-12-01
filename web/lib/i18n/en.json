@@ -213,6 +213,7 @@
         "other": "{count} suggestions"
       },
       "popularCommunes": "Popular Communes",
+      "popularCommunesIn": "Popular Communes · {city}",
       "understood": "We understood:",
       "near": "Near {place}",
       "bedsMin": {
@@ -222,6 +223,14 @@
       "seeCount": {
         "one": "See {count} listing",
         "other": "See {count} listings"
+      },
+      "seeCountIn": {
+        "one": "See {count} listing in {place}",
+        "other": "See {count} listings in {place}"
+      },
+      "seeCountNational": {
+        "one": "See {count} listing in the DRC",
+        "other": "See {count} listings in the DRC"
       },
       "seeSuggestions": {
         "one": "See {count} suggestion",
@@ -234,6 +243,7 @@
       "shortTerm": "Short Stay",
       "locationLabel": "Commune or Neighbourhood",
       "heroPlaceholder": "e.g. Gombe, Ngaliema, Kintambo",
+      "heroPlaceholderIn": "e.g. {examples}",
       "budgetLabel": "Budget",
       "seeForSale": "See properties for sale",
       "seeShortStays": "See available stays",
@@ -906,7 +916,8 @@
     "autocomplete": {
       "clear": "Clear search",
       "suggestions": "Location suggestions",
-      "recentSearches": "Recent searches"
+      "recentSearches": "Recent searches",
+      "city": "City"
     },
     "map": {
       "loading": "Loading the map…",

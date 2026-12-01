@@ -213,6 +213,7 @@
         "other": "{count} suggestions"
       },
       "popularCommunes": "Communes populaires",
+      "popularCommunesIn": "Communes populaires · {city}",
       "understood": "Nous avons compris :",
       "near": "Près de {place}",
       "bedsMin": {
@@ -222,6 +223,14 @@
       "seeCount": {
         "one": "Voir {count} bien",
         "other": "Voir {count} biens"
+      },
+      "seeCountIn": {
+        "one": "Voir {count} bien à {place}",
+        "other": "Voir {count} biens à {place}"
+      },
+      "seeCountNational": {
+        "one": "Voir {count} bien en RDC",
+        "other": "Voir {count} biens en RDC"
       },
       "seeSuggestions": {
         "one": "Voir {count} suggestion",
@@ -234,6 +243,7 @@
       "shortTerm": "Courte durée",
       "locationLabel": "Commune ou quartier",
       "heroPlaceholder": "Ex. : Gombe, Ngaliema, Kintambo",
+      "heroPlaceholderIn": "Ex. : {examples}",
       "budgetLabel": "Budget",
       "seeForSale": "Voir les biens à vendre",
       "seeShortStays": "Voir les logements disponibles",
@@ -906,7 +916,8 @@
     "autocomplete": {
       "clear": "Effacer la recherche",
       "suggestions": "Suggestions de lieux",
-      "recentSearches": "Recherches récentes"
+      "recentSearches": "Recherches récentes",
+      "city": "Ville"
     },
     "map": {
       "loading": "Chargement de la carte…",

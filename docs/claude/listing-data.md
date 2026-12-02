@@ -754,3 +754,13 @@ text: an attractive opening, the property, its comforts, its place.
   web-form listings and any description edited by hand after the engine
   wrote it, and writes SQLite then Postgres guarded on the text it read.
 - Verify §145.
+- **The agent's words only** (owner, 2026-12-02, after auditing the preview
+  against the messages): an extracted feature, utility, flag or référence
+  reaches the writer only when the message says it (`traceable`, `STATED`);
+  a photo-only fact (an AC unit seen in a picture) is left out. SNEL,
+  REGIDESO and a gardien need those words ("eau et électricité stable" stays
+  that); a size word only on the room the agent sized; a post with several
+  different units (Série / Catégorie B) gets no prose; never "contactez-nous".
+  Final 18-listing preview, each checked against its message: 10 written,
+  all facts traceable after the last two fixes; 8 kept their summary (2 by
+  design, 6 refused). Backfill `--show-source` prints the message for audit.

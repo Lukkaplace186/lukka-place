@@ -538,6 +538,12 @@ function buildDescription(row) {
   const negotiable = Number.isFinite(low) && low > 0 && low < Number(row.price)
     ? ` Prix négociable : jusqu'à ${low.toLocaleString('fr-FR').replace(/[  ]/g, ' ')} ${row.currency === 'CDF' ? 'FC' : row.currency === 'EUR' ? '€' : '$'}${row.transaction_type === 'vente' ? '' : ({ mois: ' / mois', an: ' / an', jour: ' / jour', semaine: ' / semaine' }[row.price_period || 'mois'] || '')}.`
     : '';
+  // The estate-agent prose (services/listingDescription.js) when one was
+  // written from this row's current facts; the one-line summary otherwise.
+  const prose = row.public_description && row.public_description.trim();
+  if (prose && prose.length >= 15) return `${prose}${negotiable ? `
+
+${negotiable.trim()}` : ''}`;
   const summary = row.summary_fr && row.summary_fr.trim();
   if (summary && summary.length >= 15) return `${summary}${negotiable}`;
 
@@ -938,6 +944,11 @@ async function syncListingToPostgres(row, options = {}) {
   }
 
   row = normaliseRowLocation(row);
+  // Before a connection is taken: a model call must never hold a pooled
+  // client. Never throws; null text = the summary is published.
+  row = await require('./listingDescription').ensurePublicDescription(row, {
+    kindLabel: PROPERTY_TYPE_LABELS_FR[row.property_type] || null,
+  });
 
   const client = await getPool().connect();
   try {
@@ -1266,6 +1277,7 @@ module.exports = {
   buildTitle,
   buildAddress,
   buildDescription,
+  PROPERTY_TYPE_LABELS_FR,
   slugify,
   capitalise,
   buildPropertyValues,

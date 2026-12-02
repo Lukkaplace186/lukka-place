@@ -134,6 +134,13 @@ const EXTENDED_COLUMNS = [
   ['installments_available', 'INTEGER'],
   ['installment_terms', 'TEXT'],
   ['summary_fr', 'TEXT'],
+  // The public description in estate-agent prose (services/listingDescription.js,
+  // 2026-12-02), with the hash of the facts it was written from: a re-sync
+  // with the same facts reuses it, a correction writes it again. NULL = not
+  // written; the sync then publishes summary_fr.
+  ['public_description', 'TEXT'],
+  ['public_description_hash', 'TEXT'],
+  ['public_description_at', 'TEXT'],
   ['missing_fields', 'TEXT'],
   // Complete aiParser output, so no future field is ever lost to the schema.
   ['parsed_json', 'TEXT'],
@@ -495,6 +502,9 @@ function saveListing(listingData, senderInfo = {}) {
       ...commercialColumns(listingData),
       ...detailColumns(listingData),
       summary_fr: toNullable(listingData.summary_fr),
+      public_description: null,
+      public_description_hash: null,
+      public_description_at: null,
       missing_fields: toJsonText(listingData.missing_fields),
       parsed_json: toJsonText(listingData),
       status: toNullable(status) || 'pending_confirmation',

@@ -69,6 +69,10 @@ process.env.DB_USER = '';
 process.env.DB_PASSWORD = '';
 process.env.DB_NAME = '';
 process.env.DB_DRIVER = '';
+// The description writer makes a model call inside syncListingToPostgres;
+// off for the suite so it never eats a test's canned completion (§145 turns
+// it on with its own client).
+process.env.LISTING_DESCRIPTION_WRITER = 'off';
 // And for the delivery settings a production .env carries. They are read at
 // call time, so a real desk number or an approved template name would change
 // what every alert test sends (seen on the VPS, 2026-10-12: nine viewing tests
@@ -21566,6 +21570,105 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       process.env.PILOT_EXTENSION = 'off';
       assert.strictEqual(pe141.pilotExtensionDue(new Date('2026-12-01T10:00:00Z')), false);
       if (saved === undefined) delete process.env.PILOT_EXTENSION; else process.env.PILOT_EXTENSION = saved;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // §145 Estate-agent descriptions for WhatsApp listings (2026-12-02)
+  // ---------------------------------------------------------------------------
+  console.log('\n§145 public descriptions: prose from the facts, every claim backed, written once per set of facts');
+  {
+    const ld = require('../services/listingDescription');
+    const row145 = {
+      id: 145001, property_type: 'appartement', transaction_type: 'location', bedrooms: 2, bathrooms: 2,
+      commune: 'Kalamu', quartier: 'Matonge', reference: 'avenue Kanda-Kanda', price: 550, currency: 'USD',
+      deposit_months: 3, advance_months: 1, commission_months: 1, floor_level: 3,
+      features: ['Nouvelle construction', 'Climatiseur installé', 'Parking disponible'], utilities: ['groupe'],
+      raw_text: 'Appart 2ch 2sdb salon cuisine 3e niveau nouvelle construction clim parking groupe 550$ 3+1+1 tel 0812345678',
+    };
+    const good = "Bel appartement de deux chambres à louer à Matonge, Kalamu, dans une construction neuve.\n\nAu troisième niveau, il comprend un salon, une cuisine et deux salles de bain. La climatisation est installée.\n\nUn groupe électrogène et un parking complètent le confort. Il se trouve avenue Kanda-Kanda ; contactez l'agent pour organiser une visite.";
+    const reply145 = (text) => ({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 200 }, choices: [{ message: { content: JSON.stringify({ description_fr: text }) } }] });
+
+    check('§145 the facts carry no price, entry cost or phone; the source loses its phone number', () => {
+      const facts = ld.listingFacts(row145, { kindLabel: 'Appartement' });
+      const json = JSON.stringify(facts);
+      assert.ok(!/550|deposit|garantie|avance|commission|prix/i.test(json), json);
+      assert.strictEqual(facts.chambres, 2);
+      assert.deepStrictEqual(facts.services, ['groupe électrogène']);
+      assert.ok(!/0812345678/.test(ld.sourceText(row145)));
+    });
+    check('§145 a clean text with evidence passes the net', () => {
+      const facts = ld.listingFacts(row145, { kindLabel: 'Appartement' });
+      assert.deepStrictEqual(ld.checkDescription(good, { facts, source: ld.sourceText(row145) }), []);
+    });
+    check('§145 the net refuses price, phone, brand, caps, entry costs and unbacked claims', () => {
+      const facts = ld.listingFacts(row145, { kindLabel: 'Appartement' });
+      const source = ld.sourceText(row145);
+      const bad = (extra) => ld.checkDescription(`${good} ${extra}`, { facts, source });
+      assert.ok(bad('Loyer 550 $ par mois.').includes('price'));
+      assert.ok(bad('Appelez le 0812345678.').includes('phone'));
+      assert.ok(bad('Sur Lukka Place.').includes('brand'));
+      assert.ok(bad('Garantie de trois mois.').includes('entry_costs'));
+      assert.ok(bad('SUPERBE AFFAIRE.').includes('caps'));
+      assert.ok(bad('Une piscine.').includes('claim:piscine'));
+      assert.ok(bad('Un jardin arboré.').includes('claim:jardin'));
+      assert.ok(bad('Le quartier est calme.').includes('claim:calme'));
+      assert.ok(bad('Proche des commerces et des écoles.').includes('claim:commerces'));
+      assert.ok(bad('Un appartement exceptionnel.').includes('claim:superlatif'));
+      assert.ok(ld.checkDescription('Trop court.', { facts, source }).includes('too_short'));
+    });
+    check('§145 the prompt states rules, not pasteable sentences (CLAUDE.md)', () => {
+      const quotes = ld.SYSTEM_PROMPT.match(/«[^»]*»|"[^"]*"/g) || [];
+      for (const q of quotes) assert.ok(q.length <= 25, `example phrase in the prompt: ${q}`);
+    });
+
+    const saved145 = process.env.LISTING_DESCRIPTION_WRITER;
+    try {
+      process.env.LISTING_DESCRIPTION_WRITER = '';
+      await checkAsync('§145 written once, stored with its hash, reused while the facts stay the same', async () => {
+        const calls = [];
+        const client = { chat: { completions: { create: async (p) => { calls.push(p); return reply145(good); } } } };
+        const stored = [];
+        const save = (id, text, hash) => stored.push({ id, text, hash });
+        const first = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save });
+        assert.strictEqual(first.public_description, good);
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(stored.length, 1);
+        assert.ok(!/550|0812345678/.test(calls[0].messages[1].content), 'price and phone never reach the writer');
+        const again = await ld.ensurePublicDescription({ ...row145, price: 600, public_description: good, public_description_hash: stored[0].hash }, { kindLabel: 'Appartement', client, save });
+        assert.strictEqual(again.public_description, good);
+        assert.strictEqual(calls.length, 1, 'a price change does not rewrite the text');
+        await ld.ensurePublicDescription({ ...row145, bedrooms: 3, public_description: good, public_description_hash: stored[0].hash }, { kindLabel: 'Appartement', client, save });
+        assert.strictEqual(calls.length, 2, 'a room-count correction does');
+      });
+      await checkAsync('§145 a refused text is neither stored nor published; writer off makes no call; a failure never throws', async () => {
+        let n = 0;
+        const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec piscine.`); } } } };
+        const stored = [];
+        const out = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
+        assert.strictEqual(out.public_description, null);
+        assert.strictEqual(stored.length, 0);
+        process.env.LISTING_DESCRIPTION_WRITER = 'off';
+        const off = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
+        assert.strictEqual(off.public_description, null);
+        assert.strictEqual(n, 1);
+        process.env.LISTING_DESCRIPTION_WRITER = '';
+        const failing = { chat: { completions: { create: async () => { throw new Error('boom'); } } } };
+        const failed = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: failing, save: () => {} });
+        assert.strictEqual(failed.public_description, null);
+      });
+    } finally {
+      if (saved145 === undefined) delete process.env.LISTING_DESCRIPTION_WRITER; else process.env.LISTING_DESCRIPTION_WRITER = saved145;
+    }
+    check('§145 the sync publishes the prose when there is one, the summary otherwise, négociable kept', () => {
+      const withProse = postgresService.buildDescription({ ...row145, public_description: good, summary_fr: 'Une phrase de résumé ici.', parsed_json: { negotiable_price: 500 } });
+      assert.ok(withProse.startsWith(good));
+      assert.match(withProse, /\n\nPrix négociable : jusqu'à 500 \$ \/ mois\.$/);
+      assert.strictEqual(postgresService.buildDescription({ ...row145, public_description: null, summary_fr: 'Une phrase de résumé ici.' }), 'Une phrase de résumé ici.');
+    });
+    check('§145 the three SQLite columns exist', () => {
+      const cols = dbService.db.prepare('PRAGMA table_info(listings)').all().map((c) => c.name);
+      for (const c of ['public_description', 'public_description_hash', 'public_description_at']) assert.ok(cols.includes(c), c);
     });
   }
 

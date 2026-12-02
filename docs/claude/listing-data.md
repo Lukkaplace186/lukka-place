@@ -711,3 +711,37 @@ decided in code after the model (`services/openai.js`, called in
   Other cities improved slightly (11 → 12/13). The list stays; a partial
   cut (drop only the other cities' quartiers, ~7 %) is the only safe
   candidate.
+
+## Estate-agent descriptions for WhatsApp listings (2026-12-02, owner)
+
+The public description of a WhatsApp listing was `summary_fr`, the one
+sentence the intake reads back to the agent: on 2026-12-02 the 1,337 live
+listings had a median description of 90 characters (69 % under 120) while
+the detail sat unseen in `features`. The owner asked for Rightmove-style
+text: an attractive opening, the property, its comforts, its place.
+
+- `services/listingDescription.js` writes 2–4 short paragraphs from the
+  listing's facts (after corrections) and the agent's original message, with
+  phone numbers and amounts removed before the call. Kinshasa's "station
+  paragraph" is comfort: water (REGIDESO, forage, citerne), electricity
+  (SNEL, groupe, solaire, compteur), security, parking, road. The place is
+  only what the agent wrote — quartier, commune, their référence — never a
+  distance, transport, shops or ambiance.
+- No price, entry costs, phone, agent name or Lukka Place in the text (shown
+  elsewhere on the page). The prompt holds rules, no example sentences.
+- `checkDescription` is the net under the model: a text with a price, phone,
+  caps, emoji, entry cost, or a comfort/flattering word without its evidence
+  in the source (`CLAIMS`: piscine, climatisation, parking, spacieux,
+  moderne, calme, proche de…) is not published; `summary_fr` is.
+- `syncListingToPostgres` calls `ensurePublicDescription` before taking a
+  pool client. SQLite keeps `public_description` + `public_description_hash`
+  (+ `_at`): same facts = no call; a correction of rooms, commune, features…
+  rewrites it; a price change does not. `buildDescription` puts the prose
+  first, "Prix négociable…" as its own last paragraph. Never throws.
+- Env: `LISTING_DESCRIPTION_WRITER=off` (no new call; stored texts still
+  used), `LISTING_DESCRIPTION_MODEL` (default gpt-4o). About 0.6 ¢ a text.
+- Existing listings: `scripts/backfill-public-descriptions.js` on the VPS
+  (dry run by default, `--limit`, `--ids`, `--out`, `--write`). It skips
+  web-form listings and any description edited by hand after the engine
+  wrote it, and writes SQLite then Postgres guarded on the text it read.
+- Verify §145.

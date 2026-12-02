@@ -47,7 +47,7 @@
 const crypto = require('crypto');
 
 /** Bump when the prompt or the facts change shape: every listing is rewritten on its next sync. */
-const WRITER_VERSION = 8;
+const WRITER_VERSION = 11;
 const DEFAULT_MODEL = 'gpt-4o';
 const MIN_CHARS = 80;
 const MAX_CHARS = 1400;
@@ -148,7 +148,7 @@ const STATED = {
   furnished_yes: /meubl/,
   furnished_no: /vide|non meubl|pas meubl/,
   households_count: /famill|menage|locataire/,
-  landlord_on_site: /bailleur|proprietaire/,
+  landlord_on_site: /(bailleur|proprietaire)\s+(sur place|habite|vit dans|reside|dans la parcelle|present)/,
   road_frontage: /route|bord|facade|boulevard/,
   truck_access: /camion|poids lourd|gros porteur/,
   installments: /tranche|echelon|facilit/,
@@ -206,7 +206,9 @@ function listingFacts(row, { kindLabel } = {}) {
   // A post offering several DIFFERENT units (Série A / Série B, option 2…)
   // is not one property: no prose is written for it (the 2026-12-02 preview
   // merged a 2-bedroom on the 3rd floor with an unfinished 1-bedroom on the 4th).
-  if (SEVERAL_OFFERS.test(src)) facts.plusieurs_offres_differentes = true;
+  const roomCounts = new Set([...src.matchAll(/\b(\d+|une?|deux|trois|quatre|cinq)\s+chambres?\b/g)].map((m) => m[1]));
+  const termsCount = (src.match(/\b\d\s*\+\s*\d\b|\bloyer\b|\bprix\b/g) || []).length;
+  if (SEVERAL_OFFERS.test(src) || (roomCounts.size >= 2 && termsCount >= 2)) facts.plusieurs_offres_differentes = true;
   for (const [key, value] of Object.entries(facts)) {
     if (value === null || value === undefined || (Array.isArray(value) && !value.length)) delete facts[key];
   }
@@ -229,18 +231,21 @@ function factsHash(facts, source) {
     .digest('hex');
 }
 
-const SYSTEM_PROMPT = `Tu rédiges la description publique d'une annonce immobilière pour Lukka Place, un site d'annonces à Kinshasa et en RDC. Le style est celui des grands portails immobiliers britanniques : une accroche attrayante, puis le bien, son confort, son emplacement — en français soigné, pour des lecteurs congolais.
+const SYSTEM_PROMPT = `Tu rédiges la description publique d'une annonce immobilière pour Lukka Place, un site d'annonces à Kinshasa et en RDC. Le ton est celui d'une annonce publicitaire qui donne envie de visiter : séduisant, direct, en français soigné, pour des lecteurs congolais.
 
 Tu reçois MESSAGE (le texte original de l'agent, souvent abrégé ou mal orthographié) et FAITS (ce que nous en avons tiré, déjà vérifié contre le message). Ta seule source est ce que l'agent a écrit.
 
-METTRE EN VALEUR : développe chaque fait écrit par l'agent avec soin et chaleur — nomme-le précisément, puis dis en une courte proposition ce qu'il apporte concrètement à l'occupant. C'est là que le texte devient attrayant : par la mise en valeur de vrais faits, jamais par l'ajout d'un fait.
+TON PUBLICITAIRE :
+- Parle au lecteur (vous) et fais-lui imaginer sa vie dans le bien : à qui il s'adresse, ce qu'il y gagnera au quotidien.
+- Phrases courtes et vivantes, verbes d'invitation, formules de séduction générales permises — tant qu'elles n'apportent aucun fait nouveau.
+- Chaque fait écrit par l'agent est mis en avant comme un atout : nomme-le précisément, puis dis ce qu'il apporte. C'est la seule source d'attrait : la mise en valeur de vrais faits, jamais l'ajout d'un fait.
+- Varie tes tournures d'une annonce à l'autre : aucune formule ne doit revenir systématiquement.
 
-STRUCTURE — 2 à 4 paragraphes courts séparés par une ligne vide, 60 à 170 mots au total :
-1. Accroche : ce qu'est le bien, sa transaction et son lieu. Ton chaleureux et valorisant. Commence par le bien lui-même (son type, sa taille, ce qui le distingue) ; varie la tournure d'une annonce à l'autre, n'ouvre jamais sur « Découvrez » ni sur un autre impératif.
-2. Le bien : composition (chambres, salon, cuisine, salles de bain, toilette visiteurs…), niveau, superficie ou dimensions, meublé, finitions — avec les détails précis de l'agent. Pour une parcelle : maisons, portes, ménages, bailleur sur place. Pour un local commercial : niveaux, bureaux, façade sur route, accès camion.
-3. Confort et services, seulement s'ils sont écrits : eau, électricité, groupe, solaire, compteur, sécurité, clôture, parking, climatisation, route. Omets ce paragraphe s'il n'y a rien.
-4. Emplacement et visite : si « point_de_localisation » désigne un lieu (avenue, bâtiment, église, arrêt, résidence), situe le bien par rapport à lui (sur l'avenue…, près de…), en une phrase naturelle qui ne contient pas le mot « référence » ; si c'est un code ou s'il répète le lieu, ne le mentionne pas. Ne répète pas le lieu déjà donné dans l'accroche. Termine par une phrase courte invitant à contacter l'agent pour une visite : c'est l'agent qu'on contacte, le texte ne parle jamais à la première personne (pas de « nous »).
-Si les faits sont maigres, écris moins : deux paragraphes brefs valent mieux que du remplissage.
+STRUCTURE — 3 paragraphes courts séparés par une ligne vide (2 si les faits sont maigres), 60 à 140 mots au total :
+1. Accroche : le bien, sa transaction et son lieu, avec son atout le plus fort, puis à qui il s'adresse et ce qu'il lui offre. Commence par le bien lui-même ; n'ouvre jamais sur « Découvrez » ni sur un autre impératif.
+2. L'intérieur et le confort : composition (chambres, salon, cuisine, salles de bain, toilette visiteurs…), niveau, superficie ou dimensions, meublé, finitions ; puis les services écrits par l'agent (eau, électricité, groupe, solaire, compteur, sécurité, clôture, parking, climatisation). Pour une parcelle : maisons, portes, ménages, bailleur sur place. Pour un local commercial : niveaux, bureaux, façade sur route, accès camion.
+3. Emplacement et visite : si « point_de_localisation » désigne un lieu (avenue, bâtiment, église, arrêt, résidence), situe le bien par rapport à lui (sur l'avenue…, près de…), en une phrase naturelle qui ne contient pas le mot « référence » ; si c'est un code ou s'il répète le lieu, ne le mentionne pas. Ne répète pas le lieu déjà donné dans l'accroche. Termine par une phrase courte invitant à contacter l'agent pour une visite : c'est l'agent qu'on contacte, le texte ne parle jamais à la première personne (pas de « nous »).
+Si les faits sont maigres, écris moins : deux paragraphes brefs valent mieux que du remplissage. Chaque phrase est grammaticalement juste : le sujet d'une phrase qui commence par « Situé… » est le bien.
 
 LIEU : écris le champ « lieu » tel quel, sans ajouter « quartier de » ni « commune de » devant un nom que tu n'es pas sûr de classer, et sans le compléter.
 PORTES : « logements_dans_la_parcelle » compte les logements loués dans la parcelle (les « portes » des agents), jamais des portes au sens propre.
@@ -310,21 +315,23 @@ const CLAIMS = [
   { name: 'calme', words: 'calme, paisible', say: /\bcalme|paisible|quartier tranquille/, proof: /calme|tranquill|paisible/ },
   { name: 'acces', words: 'accessible, bien desservi', say: /accessible|acces facile|facilit\w* (l')?acces|acces (aux|a la|au) (principa|grand|route|axe)|bien desservi|facile d'acces|principales voies/, proof: /acces|route|asphalt|desservi|goudron/ },
   { name: 'prestige', words: 'prisé, privilégié, recherché', say: /prise\b|privilegi|(tres|quartier|secteur|zone) (tres )?recherche|convoite|emplacement de choix/, proof: /prise\b|privilegi|recherche|convoite/ },
-  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|a saisir|ne tardez|sans tarder|rare\b|(occasion|opportunite) unique|rentab|merite votre attention/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
+  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|saisir|ne tardez|sans tarder|rare\b|(occasion|opportunite) unique|rentab|merite votre attention/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
   { name: 'standing', words: 'standing, luxe, haut de gamme', say: /standing|luxe|luxueu|haut de gamme|prestige/, proof: /standing|luxe|luxueu|haut de gamme|prestige/ },
   { name: 'vue', words: 'vue', say: /\bvue\b/, proof: /\bvue\b/ },
-  { name: 'superlatif', words: 'superbe, exceptionnel, magnifique', say: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/, proof: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/ },
+  { name: 'superlatif', words: 'superbe, exceptionnel, magnifique', say: /exceptionnel|d'exception|magnifique|superbe|sublime|splendide|somptueu|incroyable|\bunique\b|bijou|joyau|perle|de reve|cocon|havre/, proof: /exception|magnifique|superbe|sublime|splendide|somptueu|incroyable|unique|bijou|joyau|perle|reve|cocon|havre/ },
   { name: 'proximite', words: 'à proximité, près de, non loin', say: /proximite|a deux pas|a quelques (minutes|pas)|non loin|pres d|proche d/, proof: /proximite|deux pas|quelques (minutes|pas)|non loin|pres d|proche|cote d|face/ },
-  { name: 'localisation', words: 'idéalement situé, parfaitement situé, emplacement stratégique, vie urbaine', say: /idealement (situe|place|concu)|parfaitement (situe|localise|place)|bien (situe|place|localise)|emplacement (strategique|pratique)|localisation pratique|vie urbaine|vos deplacements/, proof: /(?!)/ },
+  { name: 'localisation', words: 'idéalement situé, parfaitement situé, emplacement stratégique, vie urbaine', say: /idealement (situe|place|concu)|parfaitement (situe|localise|place)|bien (situe|place|localise|positionne)|strategique|emplacement (pratique|ideal)|localisation pratique|vie urbaine|vos deplacements|visibilite/, proof: /strategique|emplacement ideal|bien situe|idealement|meilleur emplacement|bel emplacement|boulevard/, sourceOnly: true },
   { name: 'ambiance', words: 'convivial, atmosphère, ambiance, cadre de vie', say: /convivial|atmosphere|ambiance|cadre de vie|quartier (vivant|anime)/, proof: /(?!)/ },
   { name: 'developpement', words: 'en développement, en expansion, dynamique, valeur', say: /developpement|expansion|essor|dynamique|prendre de la valeur|ajout\w* de la valeur|plus-value/, proof: /developpement|expansion|dynamique|valeur/ },
-  { name: 'continu', words: 'électricité continue, sans coupure, 24h/24', say: /continu|sans coupure|24 ?h|24\/24|en permanence/, proof: /continu|sans coupure|24|permanen/ },
+  { name: 'continu', words: 'électricité continue, sans coupure, 24h/24', say: /continu|sans coupure|24 ?h|24\/24|en permanence|fiable/, proof: /continu|sans coupure|24|permanen/ },
   { name: 'cliche', words: 'tranquillité d\'esprit, confort optimal, tout le confort', say: /tranquillite d'esprit|confort optimal|tout le confort/, proof: /(?!)/ },
   { name: 'coeur', words: 'au cœur de', say: /au coeur d/, proof: /coeur/ },
-  { name: 'seduction', words: 'laissez-vous séduire, atouts, irréprochable', say: /seduire|atouts|irreprochable|talents culinaires|air frais/, proof: /seduire|atout|irreprochable/ },
+  { name: 'seduction', words: 'irréprochable, impeccable, air frais', say: /irreprochable|impeccable|talents culinaires|air frais/, proof: /irreprochable|impeccable/ },
   { name: 'frequentation', words: 'fréquenté, passant, animé', say: /frequente|passant|tres anime/, proof: /frequent|passant|anime/ },
-  { name: 'serenite', words: 'en toute sérénité, sans souci', say: /serenite|sans souci|en toute securite|en regle|en toute legalite|juridiquement/, proof: /serenite|sans souci|en regle|legal/ },
-  { name: 'commerces', words: 'commerces, marché, écoles, hôpital', say: /commerce|marche\b|ecole|hopital|universite|supermarche/, proof: /commerce|marche|ecole|hopital|universite|supermarche|magasin/ },
+  { name: 'serenite', words: 'en toute sérénité, sans souci', say: /serenite|serein|sans souci|en toute securite|en toute confiance|en regle|en toute legalite|juridiquement/, proof: /serenite|sans souci|en regle|legal/ },
+  { name: 'revenus', words: 'revenus locatifs, investissement locatif', say: /revenus? locatif|investissement locatif|generer des revenus|rapporter|source de revenus/, proof: /revenu|locatif|rapport/, sourceOnly: true },
+  { name: 'gestion', words: 'gestion directe, propriétaire sur place', say: /gestion (directe|efficace)|proprietaire (vivant |habitant )?sur place/, proof: /sur place|habite|reside/, sourceOnly: true },
+  { name: 'commerces', words: 'commerces, marché, écoles, hôpital', say: /commerce|commodites|marche\b|ecole|hopital|universite|supermarche|services de proximite|tout a proximite/, proof: /commerce|marche|ecole|hopital|universite|supermarche|magasin/ },
 ];
 
 /** What this listing's text must not say: every claim with no proof in its source. */

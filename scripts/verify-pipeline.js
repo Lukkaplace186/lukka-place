@@ -21617,6 +21617,11 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.ok(bad('Un appartement exceptionnel.').includes('claim:superlatif'));
       assert.ok(bad('L\'avenue facilite l\'accès aux principales voies.').includes('claim:acces'));
       assert.ok(bad('Un certificat garantit une transaction en règle.').includes('claim:serenite'));
+      assert.ok(bad('Un vrai bijou, idéal pour générer des revenus locatifs.').includes('claim:revenus'));
+      assert.ok(bad('Un véritable cocon, proche des commodités locales.').includes('claim:commerces'));
+      assert.ok(ld.listingFacts({ landlord_on_site: 1, raw_text: 'Document : Complet ◇ Propriétaire vivant' }, {}).bailleur_sur_place === undefined, 'owner alive is not owner on site');
+      assert.strictEqual(ld.listingFacts({ raw_text: 'Nouveaux appartements - 2 chambres: 4+1 - 3 chambres: 4 +1 salon cuisine' }, {}).plusieurs_offres_differentes, true);
+      assert.strictEqual(ld.listingFacts({ raw_text: 'Parcelle avec 2 maisons : une maison de 3 chambres et une maison de une chambre. Prix à discuter' }, {}).plusieurs_offres_differentes, undefined);
       assert.ok(ld.checkDescription('Trop court.', { facts, source }).includes('too_short'));
     });
     check('§145 per-listing words to avoid; "portes" are units; a "Découvrez" opener and the word référence are refused', () => {

@@ -47,7 +47,7 @@
 const crypto = require('crypto');
 
 /** Bump when the prompt or the facts change shape: every listing is rewritten on its next sync. */
-const WRITER_VERSION = 1;
+const WRITER_VERSION = 5;
 const DEFAULT_MODEL = 'gpt-4o';
 const MIN_CHARS = 80;
 const MAX_CHARS = 1400;
@@ -90,6 +90,14 @@ const SUBTYPE_WORDS = {
 
 const METER_WORDS = { prepaye: 'compteur prépayé (Cash Power)', individuel: 'compteur individuel', partage: 'compteur partagé' };
 
+function placeOf(row) {
+  try {
+    return require('./locations').placeLabel({ quartier: row.quartier, commune: row.commune, city: row.city }) || null;
+  } catch {
+    return [row.quartier, row.commune].filter(Boolean).join(', ') || null;
+  }
+}
+
 function bool(value) {
   if (value === null || value === undefined || value === '') return null;
   return value === true || value === 1 || value === '1';
@@ -114,10 +122,11 @@ function listingFacts(row, { kindLabel } = {}) {
     salles_de_bain: Number(row.bathrooms) > 0 ? Number(row.bathrooms) : null,
     superficie_m2: Number(row.surface_area_sqm) > 0 ? Number(row.surface_area_sqm) : null,
     dimensions_terrain: row.plot_dimensions || null,
-    nombre_de_portes: Number(row.units_count) > 0 ? Number(row.units_count) : null,
+    // "X portes" in Kinshasa = X rental units in the compound, not doors.
+    logements_dans_la_parcelle: Number(row.units_count) > 0 ? Number(row.units_count) : null,
     meuble: bool(row.furnished),
-    niveau: Number.isInteger(Number(row.floor_level)) && row.floor_level !== null && row.floor_level !== undefined
-      ? Number(row.floor_level) : null,
+    niveau: Number(row.floor_level) > 0 ? Number(row.floor_level)
+      : (Number(row.floor_level) === 0 && /rez|rdc|plain[- ]pied/i.test(String(row.raw_text || '')) ? 'rez-de-chaussée' : null),
     bureaux: Number(row.office_count) > 0 ? Number(row.office_count) : null,
     facade_sur_route: bool(row.road_frontage),
     acces_camion: bool(row.truck_access),
@@ -132,10 +141,13 @@ function listingFacts(row, { kindLabel } = {}) {
     services: list(row.utilities).map((code) => UTILITY_WORDS[code]).filter(Boolean),
     points_forts_de_l_agent: list(row.features),
     equipements: list(row.amenities),
-    quartier: row.quartier || null,
-    commune: row.commune || null,
-    ville: row.city || null,
-    reference_de_l_agent: row.reference || null,
+    // The place exactly as the site writes it ("quartier, commune"; the city
+    // outside Kinshasa) — the model is told to copy it, never to rebuild it
+    // (the first preview wrote "quartier de Kintambo, commune de Kinshasa").
+    lieu: placeOf(row),
+    point_de_localisation: row.reference || null,
+    plusieurs_biens: /\b(deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\d+)\s+(appartements|terrains|parcelles|maisons|studios|boutiques|bureaux|villas)\b/i
+      .exec(String(row.raw_text || ''))?.[0] || null,
   };
   for (const [key, value] of Object.entries(facts)) {
     if (value === null || value === undefined || (Array.isArray(value) && !value.length)) delete facts[key];
@@ -164,20 +176,25 @@ const SYSTEM_PROMPT = `Tu rédiges la description publique d'une annonce immobil
 Tu reçois FAITS (corrigés par l'agent, ils font foi) et MESSAGE (le texte original de l'agent, souvent abrégé ou mal orthographié). En cas de désaccord, FAITS l'emporte.
 
 STRUCTURE — 2 à 4 paragraphes courts séparés par une ligne vide, 60 à 170 mots au total :
-1. Accroche : ce qu'est le bien, sa transaction et son emplacement (quartier puis commune). Ton chaleureux et valorisant.
+1. Accroche : ce qu'est le bien, sa transaction et son lieu. Ton chaleureux et valorisant. Commence par le bien lui-même (son type, sa taille, ce qui le distingue) ; varie la tournure d'une annonce à l'autre, n'ouvre jamais sur « Découvrez » ni sur un autre impératif.
 2. Le bien : composition (chambres, salon, cuisine, salles de bain, toilette visiteurs…), niveau, superficie ou dimensions, meublé, finitions — avec les détails précis de l'agent. Pour une parcelle : maisons, portes, ménages, bailleur sur place. Pour un local commercial : niveaux, bureaux, façade sur route, accès camion.
 3. Confort et services, seulement s'ils sont écrits : eau, électricité, groupe, solaire, compteur, sécurité, clôture, parking, climatisation, route. Omets ce paragraphe s'il n'y a rien.
-4. Emplacement et visite : le quartier et la commune, et la référence de l'agent (avenue, bâtiment, lieu connu) telle qu'il l'a écrite. Termine ce dernier paragraphe par une phrase invitant à contacter l'agent pour organiser une visite.
+4. Emplacement et visite : si « point_de_localisation » désigne un lieu (avenue, bâtiment, église, arrêt, résidence), situe le bien par rapport à lui (sur l'avenue…, près de…), en une phrase naturelle qui ne contient pas le mot « référence » ; si c'est un code ou s'il répète le lieu, ne le mentionne pas. Ne répète pas le lieu déjà donné dans l'accroche. Termine par une phrase courte invitant à contacter l'agent pour une visite.
 Si les faits sont maigres, écris moins : deux paragraphes brefs valent mieux que du remplissage.
+
+LIEU : écris le champ « lieu » tel quel, sans ajouter « quartier de » ni « commune de » devant un nom que tu n'es pas sûr de classer, et sans le compléter.
+PORTES : « logements_dans_la_parcelle » compte les logements loués dans la parcelle (les « portes » des agents), jamais des portes au sens propre.
+PLUSIEURS BIENS : si « plusieurs_biens » est rempli (deux terrains, huit appartements…), l'annonce en propose plusieurs : dis-le dès l'accroche et décris un bien type, chacun.
 
 VÉRITÉ (prime sur le style) :
 - Chaque élément vient de FAITS ou du MESSAGE. N'ajoute aucun équipement, aucune qualité, aucun avantage, même courant à Kinshasa.
 - Un adjectif valorisant doit reposer sur un fait écrit : spacieux seulement si l'agent dit grand, spacieux ou vaste ; moderne ou neuf seulement s'il parle de construction neuve, récente ou moderne ; lumineux, calme, standing, luxe, vue seulement s'il l'écrit. Sans appui, reste sur des qualificatifs généraux et sobres (beau, agréable, bien agencé si la composition le montre).
-- Rien sur ce que le texte ne dit pas : pas de distance, pas de transports, pas d'écoles, de commerces ou d'ambiance du quartier, pas de « forte demande », pas d'urgence.
+- Rien sur ce que le texte ne dit pas : pas de distance, pas de transports, pas d'écoles, de commerces ou d'ambiance du quartier, pas d'accessibilité, pas de quartier « prisé » ou d'emplacement « privilégié », pas de « forte demande », pas d'urgence ni d'occasion à saisir, pas de rentabilité.
+- Pas de formules creuses toutes faites (situé idéalement, cadre de vie, confort optimal, tranquillité d'esprit) : chaque phrase apporte un fait.
 - Tu peux suggérer à qui le bien convient d'après sa composition (une famille pour plusieurs chambres, une personne seule ou un couple pour un studio, une activité pour un local), sans rien affirmer d'autre.
 - Un terme ou une abréviation dont tu n'es pas sûr : omets-le.
 
-INTERDIT dans le texte : prix ou montant, garantie, avance, commission, numéro de téléphone, nom de l'agent ou de l'agence, « Lukka Place », emoji, MAJUSCULES (sauf sigles comme SNEL, REGIDESO), puces, astérisques, point d'exclamation, titre.
+INTERDIT dans le texte : prix ou montant (loyer, revenu, rendement compris), garantie, avance, commission, numéro de téléphone, nom de l'agent ou de l'agence, « Lukka Place », emoji, MAJUSCULES (sauf sigles comme SNEL, REGIDESO), puces, astérisques, point d'exclamation, titre.
 
 Écris « référence », jamais « repère ». Corrige l'orthographe et les abréviations de l'agent (3ch → 3 chambres, sdb → salle de bain). Le lieu s'écrit « quartier, commune ».
 
@@ -204,37 +221,77 @@ const RESPONSE_FORMAT = {
  * `say` matches the description, `proof` the folded source (facts + message).
  */
 const CLAIMS = [
-  { name: 'piscine', say: /piscine/, proof: /piscine/ },
-  { name: 'climatisation', say: /climatis|\bclim\b/, proof: /climatis|\bclim|\bac\b|air condition/ },
-  { name: 'groupe', say: /groupe electrog|\bgroupe\b/, proof: /groupe|electrog/ },
-  { name: 'solaire', say: /solaire|panneaux?/, proof: /solaire|panneau/ },
-  { name: 'forage', say: /forage|\bpuits\b/, proof: /forage|puits/ },
-  { name: 'citerne', say: /citerne|reservoir|tank/, proof: /citerne|reservoir|tank/ },
-  { name: 'regideso', say: /regideso/, proof: /regideso/ },
-  { name: 'snel', say: /\bsnel\b/, proof: /snel/ },
-  { name: 'gardien', say: /gardien|vigile|garde\b/, proof: /gardien|vigile|garde|securi/ },
-  { name: 'securite', say: /securi/, proof: /securi|gardien|vigile|garde|cloture|portail|camera/ },
-  { name: 'cloture', say: /clotur|enceinte/, proof: /clotur|enceinte|mur/ },
-  { name: 'parking', say: /parking|garage|stationnement/, proof: /parking|garage|stationnement|voiture|vehicule/ },
-  { name: 'balcon', say: /balcon/, proof: /balcon/ },
-  { name: 'terrasse', say: /terrasse/, proof: /terrasse/ },
-  { name: 'jardin', say: /jardin|verdure|pelouse/, proof: /jardin|verdure|pelouse|gazon/ },
-  { name: 'veranda', say: /veranda/, proof: /veranda/ },
-  { name: 'meuble', say: /\bmeuble/, proof: /meuble/ },
-  { name: 'ascenseur', say: /ascenseur/, proof: /ascenseur|lift/ },
-  { name: 'cuisine equipee', say: /cuisine (entierement |bien )?equipee/, proof: /equipe/ },
-  { name: 'carrelage', say: /carrel|carreau/, proof: /carrel|carreau/ },
-  { name: 'neuf', say: /\bneu(f|ve)s?\b|recente?s?\b|nouvelle construction|nouvellement/, proof: /neu(f|ve)|recent|nouvel|nouveau|jamais habite/ },
-  { name: 'moderne', say: /modern/, proof: /modern|neu(f|ve)|recent|nouvel|nouveau|standing|luxe/ },
-  { name: 'spacieux', say: /spacieu|vaste|grande? (piece|chambre|salon|cour|parcelle|espace)/, proof: /spacieu|vaste|grand|large|immense/ },
-  { name: 'lumineux', say: /lumineu/, proof: /lumineu|clair|lumiere/ },
-  { name: 'calme', say: /\bcalme|tranquill|paisible/, proof: /calme|tranquill|paisible/ },
-  { name: 'standing', say: /standing|luxe|luxueu|haut de gamme|prestige/, proof: /standing|luxe|luxueu|haut de gamme|prestige/ },
-  { name: 'vue', say: /\bvue\b/, proof: /\bvue\b/ },
-  { name: 'superlatif', say: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/, proof: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/ },
-  { name: 'proximite', say: /proximite|a deux pas|a quelques (minutes|pas)|non loin|pres d|proche d/, proof: /proximite|deux pas|quelques (minutes|pas)|non loin|pres d|proche|cote d|face/ },
-  { name: 'commerces', say: /commerce|marche\b|ecole|hopital|universite|supermarche/, proof: /commerce|marche|ecole|hopital|universite|supermarche|magasin/ },
+  { name: 'piscine', words: 'piscine', say: /piscine/, proof: /piscine/ },
+  { name: 'climatisation', words: 'climatisation', say: /climatis|\bclim\b/, proof: /climatis|\bclim|\bac\b|air condition/ },
+  { name: 'groupe', words: 'groupe électrogène', say: /groupe electrog|\bgroupe\b/, proof: /groupe|electrog/ },
+  { name: 'solaire', words: 'solaire', say: /solaire|panneaux?/, proof: /solaire|panneau/ },
+  { name: 'forage', words: 'forage, puits', say: /forage|\bpuits\b/, proof: /forage|puits/ },
+  { name: 'citerne', words: 'citerne, réservoir', say: /citerne|reservoir|tank/, proof: /citerne|reservoir|tank/ },
+  { name: 'regideso', words: 'REGIDESO', say: /regideso/, proof: /regideso/ },
+  { name: 'snel', words: 'SNEL', say: /\bsnel\b/, proof: /snel/ },
+  { name: 'gardien', words: 'gardien, vigile', say: /gardien|vigile|garde\b/, proof: /gardien|vigile|garde|securi/ },
+  { name: 'securite', words: 'sécurité, sécurisé', say: /securi/, proof: /securi|gardien|vigile|garde|cloture|portail|camera/ },
+  { name: 'cloture', words: 'clôture', say: /clotur|enceinte/, proof: /clotur|enceinte|mur/ },
+  { name: 'parking', words: 'parking, garage', say: /parking|garage|stationnement/, proof: /parking|garage|stationnement|voiture|vehicule/ },
+  { name: 'balcon', words: 'balcon', say: /balcon/, proof: /balcon/ },
+  { name: 'terrasse', words: 'terrasse', say: /terrasse/, proof: /terrasse/ },
+  { name: 'jardin', words: 'jardin, verdure', say: /jardin|verdure|pelouse/, proof: /jardin|verdure|pelouse|gazon/ },
+  { name: 'veranda', words: 'véranda', say: /veranda/, proof: /veranda/ },
+  { name: 'meuble', words: 'meublé', say: /\bmeuble/, proof: /meuble/ },
+  { name: 'ascenseur', words: 'ascenseur', say: /ascenseur/, proof: /ascenseur|lift/ },
+  { name: 'cuisine equipee', words: 'cuisine équipée', say: /cuisine (entierement |bien )?equipee/, proof: /equipe/ },
+  { name: 'carrelage', words: 'carrelage', say: /carrel|carreau/, proof: /carrel|carreau/ },
+  { name: 'neuf', words: 'neuf, récent, nouvelle construction', say: /\bneu(f|ve)s?\b|recente?s?\b|nouvelle construction|nouvellement/, proof: /neu(f|ve)|recent|nouvel|nouveau|jamais habite/ },
+  { name: 'moderne', words: 'moderne', say: /modern/, proof: /modern|neu(f|ve)|recent|nouvel|nouveau|standing|luxe/ },
+  { name: 'spacieux', words: 'spacieux, vaste, grand(e)', say: /spacieu|vaste|grande? (piece|chambre|salon|cour|parcelle|espace)/, proof: /spacieu|vaste|grand|large|immense/ },
+  { name: 'lumineux', words: 'lumineux', say: /lumineu/, proof: /lumineu|clair|lumiere/ },
+  { name: 'calme', words: 'calme, paisible', say: /\bcalme|paisible|quartier tranquille/, proof: /calme|tranquill|paisible/ },
+  { name: 'acces', words: 'accessible, bien desservi', say: /accessible|acces facile|bien desservi|facile d'acces/, proof: /acces|route|asphalt|desservi|goudron/ },
+  { name: 'prestige', words: 'prisé, privilégié, recherché', say: /prise\b|privilegi|(tres|quartier|secteur|zone) (tres )?recherche|convoite|emplacement de choix/, proof: /prise\b|privilegi|recherche|convoite/ },
+  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|a saisir|ne tardez|rare\b|(occasion|opportunite) unique|rentab/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
+  { name: 'standing', words: 'standing, luxe, haut de gamme', say: /standing|luxe|luxueu|haut de gamme|prestige/, proof: /standing|luxe|luxueu|haut de gamme|prestige/ },
+  { name: 'vue', words: 'vue', say: /\bvue\b/, proof: /\bvue\b/ },
+  { name: 'superlatif', words: 'superbe, exceptionnel, magnifique', say: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/, proof: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/ },
+  { name: 'proximite', words: 'à proximité, près de, non loin', say: /proximite|a deux pas|a quelques (minutes|pas)|non loin|pres d|proche d/, proof: /proximite|deux pas|quelques (minutes|pas)|non loin|pres d|proche|cote d|face/ },
+  { name: 'localisation', words: 'idéalement situé, parfaitement situé, emplacement stratégique, vie urbaine', say: /idealement (situe|place|concu)|parfaitement (situe|localise|place)|bien (situe|place|localise)|emplacement (strategique|pratique)|localisation pratique|vie urbaine|vos deplacements/, proof: /(?!)/ },
+  { name: 'ambiance', words: 'convivial, atmosphère, ambiance, cadre de vie', say: /convivial|atmosphere|ambiance|cadre de vie|quartier (vivant|anime)/, proof: /(?!)/ },
+  { name: 'developpement', words: 'en développement, en expansion, dynamique, valeur', say: /developpement|expansion|essor|dynamique|prendre de la valeur|ajout\w* de la valeur|plus-value/, proof: /developpement|expansion|dynamique|valeur/ },
+  { name: 'continu', words: 'électricité continue, sans coupure, 24h/24', say: /continu|sans coupure|24 ?h|24\/24|en permanence/, proof: /continu|sans coupure|24|permanen/ },
+  { name: 'cliche', words: 'tranquillité d\'esprit, confort optimal, tout le confort', say: /tranquillite d'esprit|confort optimal|tout le confort/, proof: /(?!)/ },
+  { name: 'commerces', words: 'commerces, marché, écoles, hôpital', say: /commerce|marche\b|ecole|hopital|universite|supermarche/, proof: /commerce|marche|ecole|hopital|universite|supermarche|magasin/ },
 ];
+
+/** What this listing's text must not say: every claim with no proof in its source. */
+function unsupportedWords(facts, source) {
+  const evidence = fold(`${JSON.stringify(facts)} ${source}${facts.point_de_localisation ? ' proche' : ''}`);
+  return CLAIMS.filter((c) => !c.proof.test(evidence)).map((c) => c.words);
+}
+
+const PROBLEM_FR = {
+  too_short: 'le texte est trop court',
+  too_long: 'le texte est trop long',
+  phone: 'il contient un numéro de téléphone',
+  price: 'il contient un montant',
+  entry_costs: 'il parle de garantie, d\'avance ou de commission',
+  brand: 'il cite Lukka Place',
+  formatting: 'il contient des puces ou des astérisques',
+  exclamation: 'il contient un point d\'exclamation',
+  emoji: 'il contient un emoji',
+  caps: 'il contient des MAJUSCULES',
+  repere: 'il écrit « repère »',
+  opener: 'il commence par « Découvrez »',
+  reference_word: 'il contient le mot « référence » (situe le bien par rapport au lieu, sans ce mot)',
+};
+
+function problemsInFrench(problems) {
+  return problems.map((p) => {
+    if (p.startsWith('claim:')) {
+      const claim = CLAIMS.find((c) => c.name === p.slice(6));
+      return `il affirme « ${claim ? claim.words : p.slice(6)} » sans appui dans le message`;
+    }
+    return PROBLEM_FR[p] || p;
+  });
+}
 
 const ACRONYMS = /\b(SNEL|REGIDESO|RDC|R\+\d+)\b/g;
 
@@ -253,13 +310,17 @@ function checkDescription(text, { facts = {}, source = '' } = {}) {
   if (/[*•]|^\s*-\s/m.test(value)) problems.push('formatting');
   if (/!/.test(value)) problems.push('exclamation');
   if (/\p{Extended_Pictographic}/u.test(value)) problems.push('emoji');
-  if (/[A-ZÀ-Ý]{5,}/.test(value.replace(ACRONYMS, ''))) problems.push('caps');
+  const ownCaps = String(facts.point_de_localisation || '').match(/[A-ZÀ-Ý]{5,}/g) || [];
+  const unshouted = ownCaps.reduce((t, w) => t.split(w).join(''), value.replace(ACRONYMS, ''));
+  if (/[A-ZÀ-Ý]{5,}/.test(unshouted)) problems.push('caps');
   if (/rep[èe]re/i.test(value)) problems.push('repere');
+  if (/^\s*d[ée]couvrez/i.test(value)) problems.push('opener');
+  if (/r[ée]f[ée]rence/i.test(value)) problems.push('reference_word');
 
   const said = fold(value);
   // The agent's référence (an avenue, a church, a résidence) is a place the
   // text may say the property is near — it is what the agent wrote it for.
-  const evidence = fold(`${JSON.stringify(facts)} ${source}${facts.reference_de_l_agent ? ' proche' : ''}`);
+  const evidence = fold(`${JSON.stringify(facts)} ${source}${facts.point_de_localisation ? ' proche' : ''}`);
   for (const claim of CLAIMS) {
     if (claim.say.test(said) && !claim.proof.test(evidence)) problems.push(`claim:${claim.name}`);
   }
@@ -276,40 +337,59 @@ function tidy(text) {
 }
 
 /**
- * One model call. Resolves { text, problems, cost } or { text: null, error }.
- * Never throws.
+ * Write one description: a first draft, and when the net refuses it one
+ * repair turn naming what to remove. Resolves { text, draft, problems, cost,
+ * attempts } — text null when nothing publishable came back. Never throws.
  */
 async function writeDescription(row, {
   kindLabel,
   client = null,
   model = writerModel(),
+  repairs = 2,
 } = {}) {
   const facts = listingFacts(row, { kindLabel });
   const source = sourceText(row);
+  let cost = 0;
+  let attempts = 0;
+  let draft = null;
+  let problems = [];
   try {
     const openai = require('./openai');
     const api = client || openai.getClient();
-    const completion = await Promise.race([
-      api.chat.completions.create({
-        model,
-        temperature: 0.4,
-        response_format: RESPONSE_FORMAT,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: `FAITS :\n${JSON.stringify(facts, null, 1)}\n\nMESSAGE :\n${source || '(aucun)'}` },
-        ],
-      }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS).unref?.()),
-    ]);
-    openai.logCallCost('description', completion, model);
-    const cost = openai.callCost(completion?.model || model, completion?.usage).usd;
-    const parsed = JSON.parse(completion?.choices?.[0]?.message?.content || '{}');
-    const text = parsed.description_fr ? tidy(parsed.description_fr) : null;
-    if (!text) return { text: null, problems: ['empty'], cost, facts, source };
-    const problems = checkDescription(text, { facts, source });
-    return { text: problems.length ? null : text, draft: text, problems, cost, facts, source };
+    const avoid = unsupportedWords(facts, source);
+    const messages = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content: `FAITS :\n${JSON.stringify(facts, null, 1)}\n\nMESSAGE :\n${source || '(aucun)'}`
+          + (avoid.length ? `\n\nÀ NE PAS ÉCRIRE pour cette annonce (rien ne l'appuie) : ${avoid.join(' ; ')}.` : ''),
+      },
+    ];
+    for (;;) {
+      attempts += 1;
+      const completion = await Promise.race([
+        api.chat.completions.create({ model, temperature: 0.3, response_format: RESPONSE_FORMAT, messages }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS).unref?.()),
+      ]);
+      openai.logCallCost('description', completion, model);
+      cost += openai.callCost(completion?.model || model, completion?.usage).usd || 0;
+      const content = completion?.choices?.[0]?.message?.content || '{}';
+      const parsed = JSON.parse(content);
+      draft = parsed.description_fr ? tidy(parsed.description_fr) : null;
+      if (!draft) return { text: null, draft: null, problems: ['empty'], cost, attempts, facts, source };
+      problems = checkDescription(draft, { facts, source });
+      if (!problems.length) return { text: draft, draft, problems, cost, attempts, facts, source };
+      if (attempts > repairs) break;
+      messages.push({ role: 'assistant', content });
+      messages.push({
+        role: 'user',
+        content: `Ce texte ne peut pas être publié : ${problemsInFrench(problems).join(' ; ')}. `
+          + 'Réécris-le en retirant ces mots et les phrases qui les portent, sans rien ajouter d\'autre.',
+      });
+    }
+    return { text: null, draft, problems, cost, attempts, facts, source };
   } catch (err) {
-    return { text: null, error: err.message, problems: [], cost: null, facts, source };
+    return { text: null, draft, error: err.message, problems, cost, attempts, facts, source };
   }
 }
 
@@ -363,6 +443,7 @@ module.exports = {
   sourceText,
   factsHash,
   checkDescription,
+  unsupportedWords,
   writeDescription,
   ensurePublicDescription,
   writerEnabled,

@@ -739,7 +739,16 @@ text: an attractive opening, the property, its comforts, its place.
   rewrites it; a price change does not. `buildDescription` puts the prose
   first, "Prix négociable…" as its own last paragraph. Never throws.
 - Env: `LISTING_DESCRIPTION_WRITER=off` (no new call; stored texts still
-  used), `LISTING_DESCRIPTION_MODEL` (default gpt-4o). About 0.6 ¢ a text.
+  used), `LISTING_DESCRIPTION_MODEL` (default gpt-4o).
+- The model is told, per listing, which words nothing supports
+  (`unsupportedWords`), and a refused draft gets up to two repair turns
+  naming what to remove (`writeDescription`). Measured on 10 live listings
+  (2026-12-02 preview, VPS): 7 written, 2 kept their summary (the model
+  insisted on "facilement accessible"), ~1 ¢ a listing. The first preview
+  passed 1 in 10: gpt-4o adds "superbe", "quartier recherché", "à ne pas
+  manquer", "en plein essor" unless told not to. "Portes" are rental units
+  (`logements_dans_la_parcelle`), the référence is a place
+  (`point_de_localisation`), the place is copied as `placeLabel` writes it.
 - Existing listings: `scripts/backfill-public-descriptions.js` on the VPS
   (dry run by default, `--limit`, `--ids`, `--out`, `--write`). It skips
   web-form listings and any description edited by hand after the engine

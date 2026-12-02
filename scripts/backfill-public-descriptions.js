@@ -57,13 +57,15 @@ async function main() {
     .all()
     .map(db.parseRow)
     .filter((r) => current.has(Number(r.remote_property_id)));
+  const engineRows = rows.length;
   if (ids.length) rows = rows.filter((r) => ids.includes(Number(r.remote_property_id)));
 
   const report = {
     mode: write ? 'write' : 'dry-run',
     live: current.size,
-    withEngineRow: rows.length,
-    noEngineRow: current.size - rows.length,
+    withEngineRow: engineRows,
+    noEngineRow: current.size - engineRows,
+    selected: rows.length,
     editedByHand: [],
     written: 0,
     refused: [],

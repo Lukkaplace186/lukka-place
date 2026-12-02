@@ -21617,9 +21617,22 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.ok(bad('Un appartement exceptionnel.').includes('claim:superlatif'));
       assert.ok(ld.checkDescription('Trop court.', { facts, source }).includes('too_short'));
     });
+    check('§145 per-listing words to avoid; "portes" are units; a "Découvrez" opener and the word référence are refused', () => {
+      const facts = ld.listingFacts({ ...row145, units_count: 8 }, { kindLabel: 'Appartement' });
+      assert.strictEqual(facts.logements_dans_la_parcelle, 8);
+      assert.strictEqual(facts.lieu, 'Matonge, Kalamu');
+      assert.strictEqual(facts.point_de_localisation, 'avenue Kanda-Kanda');
+      const avoid = ld.unsupportedWords(facts, ld.sourceText(row145)).join(' ; ');
+      assert.match(avoid, /piscine/);
+      assert.doesNotMatch(avoid, /parking/);
+      const source = ld.sourceText(row145);
+      assert.ok(ld.checkDescription(`Découvrez ${good}`, { facts, source }).includes('opener'));
+      assert.ok(ld.checkDescription(`${good} Référence avenue Kanda-Kanda.`, { facts, source }).includes('reference_word'));
+      assert.ok(ld.checkDescription(`${good} Un emplacement idéalement situé dans un quartier en plein essor.`, { facts, source }).includes('claim:localisation'));
+    });
     check('§145 the prompt states rules, not pasteable sentences (CLAUDE.md)', () => {
       const quotes = ld.SYSTEM_PROMPT.match(/«[^»]*»|"[^"]*"/g) || [];
-      for (const q of quotes) assert.ok(q.length <= 25, `example phrase in the prompt: ${q}`);
+      for (const q of quotes) assert.ok(q.length <= 25 || /^«\s*[a-z_]+\s*»$/.test(q), `example phrase in the prompt: ${q}`);
     });
 
     const saved145 = process.env.LISTING_DESCRIPTION_WRITER;
@@ -21641,6 +21654,16 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         await ld.ensurePublicDescription({ ...row145, bedrooms: 3, public_description: good, public_description_hash: stored[0].hash }, { kindLabel: 'Appartement', client, save });
         assert.strictEqual(calls.length, 2, 'a room-count correction does');
       });
+      await checkAsync('§145 a refused draft gets a repair turn naming what to remove, and the repaired text is published', async () => {
+        const replies = [reply145(`${good} Le quartier est calme.`), reply145(good)];
+        const seen = [];
+        const client = { chat: { completions: { create: async (p) => { seen.push(p.messages); return replies.shift(); } } } };
+        const result = await ld.writeDescription(row145, { kindLabel: 'Appartement', client });
+        assert.strictEqual(result.text, good);
+        assert.strictEqual(result.attempts, 2);
+        assert.match(seen[1][seen[1].length - 1].content, /calme/);
+        assert.match(seen[0][1].content, /À NE PAS ÉCRIRE/);
+      });
       await checkAsync('§145 a refused text is neither stored nor published; writer off makes no call; a failure never throws', async () => {
         let n = 0;
         const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec piscine.`); } } } };
@@ -21651,7 +21674,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         process.env.LISTING_DESCRIPTION_WRITER = 'off';
         const off = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
         assert.strictEqual(off.public_description, null);
-        assert.strictEqual(n, 1);
+        assert.strictEqual(n, 3, 'one draft and two repair turns, then the summary stays');
         process.env.LISTING_DESCRIPTION_WRITER = '';
         const failing = { chat: { completions: { create: async () => { throw new Error('boom'); } } } };
         const failed = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: failing, save: () => {} });

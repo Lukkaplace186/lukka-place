@@ -315,7 +315,7 @@ const CLAIMS = [
   { name: 'calme', words: 'calme, paisible', say: /\bcalme|paisible|quartier tranquille/, proof: /calme|tranquill|paisible/ },
   { name: 'acces', words: 'accessible, bien desservi', say: /accessible|acces facile|facilit\w* (l')?acces|acces (aux|a la|au) (principa|grand|route|axe)|bien desservi|facile d'acces|principales voies/, proof: /acces|route|asphalt|desservi|goudron/ },
   { name: 'prestige', words: 'prisé, privilégié, recherché', say: /prise\b|privilegi|(tres|quartier|secteur|zone) (tres )?recherche|convoite|emplacement de choix/, proof: /prise\b|privilegi|recherche|convoite/ },
-  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|saisir|ne tardez|sans tarder|rare\b|(occasion|opportunite) unique|rentab|merite votre attention/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
+  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|saisir|ne tardez|sans (plus )?tarder|rare\b|(occasion|opportunite) unique|rentab|merite votre attention/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
   { name: 'standing', words: 'standing, luxe, haut de gamme', say: /standing|luxe|luxueu|haut de gamme|prestige/, proof: /standing|luxe|luxueu|haut de gamme|prestige/ },
   { name: 'vue', words: 'vue', say: /\bvue\b/, proof: /\bvue\b/ },
   { name: 'superlatif', words: 'superbe, exceptionnel, magnifique', say: /exceptionnel|d'exception|magnifique|superbe|sublime|splendide|somptueu|incroyable|\bunique\b|bijou|joyau|perle|de reve|cocon|havre/, proof: /exception|magnifique|superbe|sublime|splendide|somptueu|incroyable|unique|bijou|joyau|perle|reve|cocon|havre/ },

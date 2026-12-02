@@ -23,10 +23,14 @@ export const LISTING_MAP_ZOOM = 14;
  * The centre is the same privacy-jittered point the listing has on /listings
  * (placeResolvedListings, seeded by the id; 200–400 m from the stored
  * coordinate), and the circle is wider than that jitter, so the real spot is
- * always inside it. `position` is the stored coordinate; the caller only
- * mounts this component when it has one.
+ * always inside it. `position` is the stored coordinate.
+ *
+ * `zone` (lib/listingPin.js approximateZone) replaces it for a listing with no
+ * stored coordinate (2026-12-02): the quartier's point or the commune's
+ * centre, drawn as it is (no jitter — it is not the listing's spot) with its
+ * own wider radius, zoomed out to 13 when the circle would not fit at 14.
  */
-export default function ListingPinMap({ listing, position }) {
+export default function ListingPinMap({ listing, position = null, zone = null }) {
   const t = useT();
   const mapElementRef = useRef(null);
   const [status, setStatus] = useState(() => (MAPS_API_KEY ? 'loading' : 'error'));
@@ -43,22 +47,28 @@ export default function ListingPinMap({ listing, position }) {
     importLibrary('maps')
       .then(() => {
         if (cancelled || !mapElementRef.current) return;
-        const placed = placeResolvedListings([
-          { id: listing.id, base: { lat: position.lat, lng: position.lng, source: 'existing', precise: true } },
-        ]).get(listing.id) || position;
-        const point = { lat: placed.lat, lng: placed.lng };
+        let point;
+        if (zone) {
+          point = { lat: zone.lat, lng: zone.lng };
+        } else {
+          const placed = placeResolvedListings([
+            { id: listing.id, base: { lat: position.lat, lng: position.lng, source: 'existing', precise: true } },
+          ]).get(listing.id) || position;
+          point = { lat: placed.lat, lng: placed.lng };
+        }
+        const radius = zone ? zone.radius : PRIVACY_RADIUS_M;
 
         const map = new google.maps.Map(mapElementRef.current, {
           ...baseMapOptions(),
           center: point,
-          zoom: LISTING_MAP_ZOOM,
+          zoom: radius > 1000 ? LISTING_MAP_ZOOM - 1 : LISTING_MAP_ZOOM,
         });
         // The approximate zone. Colours are the earlier navy, kept on product
         // direction; the Maps API cannot read CSS variables.
         zone = new google.maps.Circle({
           map,
           center: point,
-          radius: PRIVACY_RADIUS_M,
+          radius,
           strokeColor: '#1e3a8a',
           strokeOpacity: 0.35,
           strokeWeight: 1,
@@ -77,7 +87,7 @@ export default function ListingPinMap({ listing, position }) {
       cancelled = true;
       zone?.setMap(null);
     };
-  }, [listing, position]);
+  }, [listing, position, zone]);
 
   return (
     <div className="relative h-full w-full overflow-hidden">

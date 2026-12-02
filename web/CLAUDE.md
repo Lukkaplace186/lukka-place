@@ -882,7 +882,11 @@ loading or error boundary anywhere outside the client portal and `/admin`.
     type badge was tried the same day. No
     price on the map — the page shows it twice. A price pill was tried first. A comparison with nearby similar listings was tried and reverted
     the same day (2026-09-28) on product direction. Without coordinates it
-    keeps the geocoding single-pin `PropertyMap` (max zoom 14).
+    draws the same circle around the listing's quartier point or commune
+    centre (`lib/listingZone.js`, built on the server, 2026-12-02); it no
+    longer geocodes in the browser (that was ~1,100 billable Google calls a
+    day) — see root docs/claude/map-and-geocoding.md, "No browser geocoding
+    on the listing page".
   - `lib/useSaveData.js` (`saveData` or a 2G `effectiveType`) skips work nobody
     asked for: auto-loading the map, preloading the neighbouring card photo.
     It never hides content, and it is false on the server and in

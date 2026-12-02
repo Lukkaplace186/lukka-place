@@ -19,8 +19,7 @@ function numberOrNull(value) {
 
 /**
  * Where this listing's pin goes, from its STORED coordinates only, or null.
- * A listing with none keeps the geocoding map (PropertyMap), which can still
- * find its street from the address.
+ * A listing with none is shown in its approximate zone (lib/listingZone.js).
  */
 export function storedPosition(listing) {
   const lat = numberOrNull(listing?.latitude);
@@ -36,3 +35,4 @@ export function storedPosition(listing) {
  * spot is always inside the circle drawn around its jittered point.
  */
 export const PRIVACY_RADIUS_M = 500;
+

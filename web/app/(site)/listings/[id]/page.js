@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import { getLocale, getT, localizedAlternates } from '@/lib/i18n/server';
 import { listingStaticMapSrc } from '@/lib/staticMap';
+import { approximateZone } from '@/lib/listingZone';
+import { storedPosition } from '@/lib/listingPin';
 import Link from '@/components/LocaleLink';
 import { MapPin, ArrowRight } from 'lucide-react';
 import Breadcrumb from '@/components/Breadcrumb';
@@ -206,6 +208,9 @@ export default async function ListingDetailPage({ params, searchParams }) {
   // little to search on (lib/similarSearch.js).
   const alertQuery = similarAlertQuery(listing);
   const staticMapSrc = await listingStaticMapSrc(listing, await getLocale());
+  // No stored point: the quartier's / commune's zone from our own data, never a
+  // Geocoding call in the visitor's browser (lib/listingZone.js, 2026-12-02).
+  const mapZone = storedPosition(listing) ? null : approximateZone(listing);
 
   return (
     // pb-28: clears MobileListingBar.js, fixed at the true `bottom-0` now
@@ -378,7 +383,7 @@ export default async function ListingDetailPage({ params, searchParams }) {
 
             <div id="emplacement" className={`flex scroll-mt-32 flex-col gap-3 ${RULE}`}>
               <h2 className="u-h2 text-ink">{t('listings.detail.location')}</h2>
-              <ListingLocationMap listing={listing} staticMapSrc={staticMapSrc} />
+              <ListingLocationMap listing={listing} staticMapSrc={staticMapSrc} approximateZone={mapZone} />
             </div>
 
           </div>

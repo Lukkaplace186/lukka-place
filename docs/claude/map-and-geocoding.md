@@ -86,3 +86,29 @@ building glyph and the unit count, then "dès $650" (`mapPinLayer`
 `#setUnits`, `pin.units`; `.lkp-pin__units` in globals.css; the pin's
 aria-label says "3 unités, dès $650"). Not chosen: a stack of tag edges
 behind the tag, and stack + badge.
+
+## No browser geocoding on the listing page (2026-12-02)
+
+Google Maps billing (account "My Billing Account", project "My First
+Project"): November cost £15.10, nearly all Geocoding (13,887 calls, 10,000
+free a month); the free allowance ran out on 27 Nov and by 29 Nov it was
+~1,100 Geocoding calls and ~1,000 map loads a day (~£4/day). The cause was
+`/listings/[id]`: a listing with no stored coordinate (459 of 1,364 public
+listings) mounted `PropertyMap`, whose cascade geocoded in the visitor's
+browser on every view — 908 such views that day against 1,128 calls. These
+are the listings the engine's name-checked cascade had already failed to
+place, so the browser mostly landed on the same commune fallback anyway.
+
+Now `lib/listingZone.js` `approximateZone` (server-side, passed as a prop so
+the quartier table stays out of the page bundle) gives the quartier's checked
+point with an 800 m circle, else the commune centre with the radius
+`/listings` scatters that commune over (`scatterRadiusMeters`, zoom 13 when
+over 1 km), drawn by `ListingPinMap` without jitter; the caption says
+"à l'échelle de la commune". No commune → no map, "Emplacement non précisé
+par l'agent" (24 listings on 2026-12-02, city only). On that date: 0 quartier
+zones, 435 commune zones. `PropertyMap` is no longer used by the detail page.
+Remaining Google calls in the browser: the Maps JS load itself (Dynamic Maps,
+also 10,000 free a month) and `/listings` map's opening-view geocode of a
+named commune/quartier (cached per tab). Tests:
+`web/tests/unit/listing-zone.test.js`, `mobile-performance.test.js`.
+

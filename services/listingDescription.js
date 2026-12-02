@@ -47,7 +47,7 @@
 const crypto = require('crypto');
 
 /** Bump when the prompt or the facts change shape: every listing is rewritten on its next sync. */
-const WRITER_VERSION = 5;
+const WRITER_VERSION = 7;
 const DEFAULT_MODEL = 'gpt-4o';
 const MIN_CHARS = 80;
 const MAX_CHARS = 1400;
@@ -69,6 +69,8 @@ function fold(text) {
     .toLowerCase();
 }
 
+const SEVERAL_OFFERS = /s[e]rie\s*[b2]\b|\btype\s*[b2]\b|categorie\s*[b2]\b|option\s*(2|b)\b|deuxieme offre|2e offre/;
+
 const UTILITY_WORDS = {
   snel_stable: 'courant SNEL stable',
   groupe: 'groupe électrogène',
@@ -81,6 +83,14 @@ const UTILITY_WORDS = {
   route_asphaltee: 'route asphaltée',
   acces_facile: 'accès facile',
 };
+
+/** The agent's own level of detail: the specific name only when they wrote it. */
+function utilityWords(code, sourceFolded) {
+  if (code === 'snel_stable') return /snel/.test(sourceFolded) ? 'courant SNEL stable' : 'électricité stable';
+  if (code === 'regideso') return /regideso/.test(sourceFolded) ? 'eau REGIDESO' : 'eau';
+  if (code === 'gardiennage') return /gardien|vigile|sentinelle/.test(sourceFolded) ? 'gardiennage' : 'sécurité';
+  return UTILITY_WORDS[code] || null;
+}
 
 const SUBTYPE_WORDS = {
   maison_type_locataire: 'maison type locataire',
@@ -107,12 +117,56 @@ function list(value) {
   return Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim()) : [];
 }
 
+const STOPWORDS = new Set(['avec', 'dans', 'pour', 'plus', 'sans', 'tres', 'bien', 'tout', 'toute', 'tous', 'toutes', 'sur', 'sous', 'chez', 'entre', 'mais', 'aussi', 'leur', 'leurs', 'cette', 'votre', 'notre', 'disponible', 'disponibles']);
+
+/** Every meaningful word of `text` (its first five letters) is in the agent's message. */
+function traceable(text, sourceFolded) {
+  const words = fold(text).match(/[a-z]{4,}/g) || [];
+  const meaningful = words.filter((w) => !STOPWORDS.has(w));
+  if (!meaningful.length) return false;
+  const joined = sourceFolded.replace(/\s+/g, ''); // "par tout" is "partout"
+  return meaningful.every((w) => sourceFolded.includes(w.slice(0, 5)) || joined.includes(w.slice(0, 5)));
+}
+
+/** A fact the extraction holds is used only when the message says it in words. */
+const STATED = {
+  snel_stable: /snel|courant|electricite|cash ?power/,
+  groupe: /groupe|electrog/,
+  solaire: /solaire|panneau/,
+  regideso: /regideso|eau/,
+  citerne: /citerne|reservoir|tank/,
+  forage: /forage|puits/,
+  gardiennage: /gardien|securi|vigile|sentinelle/,
+  cloture: /clotur|mur|enceinte|portail/,
+  route_asphaltee: /asphalt|goudron|macadam|route/,
+  acces_facile: /acces/,
+  has_generator: /groupe|electrog/,
+  has_pool: /piscine/,
+  has_gym: /gym|sport|fitness/,
+  has_solar: /solaire|panneau/,
+  electricity_meter: /compteur|cash ?power|prepay/,
+  furnished_yes: /meubl/,
+  furnished_no: /vide|non meubl|pas meubl/,
+  households_count: /famill|menage|locataire/,
+  landlord_on_site: /bailleur|proprietaire/,
+  road_frontage: /route|bord|facade|boulevard/,
+  truck_access: /camion|poids lourd|gros porteur/,
+  installments: /tranche|echelon|facilit/,
+};
+
+function said(sourceFolded, key) {
+  return STATED[key].test(sourceFolded);
+}
+
 /**
  * The facts the text may use, NULLs dropped (NULL = not stated). No price,
  * no entry costs, no contact: those are shown elsewhere on the page and kept
  * out of the prose on purpose.
  */
 function listingFacts(row, { kindLabel } = {}) {
+  const src = fold(String(row.raw_text || ''));
+  const has = (key) => said(src, key);
+  const furnished = bool(row.furnished);
   const facts = {
     type_de_bien: kindLabel || row.property_type || null,
     sous_type: SUBTYPE_WORDS[row.parcelle_subtype] || null,
@@ -124,31 +178,35 @@ function listingFacts(row, { kindLabel } = {}) {
     dimensions_terrain: row.plot_dimensions || null,
     // "X portes" in Kinshasa = X rental units in the compound, not doors.
     logements_dans_la_parcelle: Number(row.units_count) > 0 ? Number(row.units_count) : null,
-    meuble: bool(row.furnished),
+    meuble: (furnished === true && has('furnished_yes')) || (furnished === false && has('furnished_no')) ? furnished : null,
     niveau: Number(row.floor_level) > 0 ? Number(row.floor_level)
       : (Number(row.floor_level) === 0 && /rez|rdc|plain[- ]pied/i.test(String(row.raw_text || '')) ? 'rez-de-chaussée' : null),
     bureaux: Number(row.office_count) > 0 ? Number(row.office_count) : null,
-    facade_sur_route: bool(row.road_frontage),
-    acces_camion: bool(row.truck_access),
-    menages_dans_la_parcelle: Number(row.households_count) > 0 ? Number(row.households_count) : null,
-    bailleur_sur_place: bool(row.landlord_on_site),
-    groupe_electrogene: bool(row.has_generator) ? true : null,
-    piscine: bool(row.has_pool) ? true : null,
-    salle_de_sport: bool(row.has_gym) ? true : null,
-    solaire: bool(row.has_solar) ? true : null,
-    compteur: METER_WORDS[row.electricity_meter] || null,
-    paiement_echelonne: bool(row.installments_available) ? (row.installment_terms || true) : null,
-    services: list(row.utilities).map((code) => UTILITY_WORDS[code]).filter(Boolean),
-    points_forts_de_l_agent: list(row.features),
-    equipements: list(row.amenities),
+    facade_sur_route: bool(row.road_frontage) && has('road_frontage') ? true : null,
+    acces_camion: bool(row.truck_access) && has('truck_access') ? true : null,
+    menages_dans_la_parcelle: Number(row.households_count) > 0 && has('households_count') ? Number(row.households_count) : null,
+    bailleur_sur_place: bool(row.landlord_on_site) !== null && has('landlord_on_site') ? bool(row.landlord_on_site) : null,
+    groupe_electrogene: bool(row.has_generator) && has('has_generator') ? true : null,
+    piscine: bool(row.has_pool) && has('has_pool') ? true : null,
+    salle_de_sport: bool(row.has_gym) && has('has_gym') ? true : null,
+    solaire: bool(row.has_solar) && has('has_solar') ? true : null,
+    compteur: has('electricity_meter') ? METER_WORDS[row.electricity_meter] || null : null,
+    paiement_echelonne: bool(row.installments_available) && has('installments') ? (row.installment_terms || true) : null,
+    services: list(row.utilities).filter((code) => STATED[code] && has(code)).map((code) => utilityWords(code, src)).filter(Boolean),
+    points_forts_de_l_agent: list(row.features).filter((f) => traceable(f, src)),
+    equipements: list(row.amenities).filter((a) => traceable(a, src)),
     // The place exactly as the site writes it ("quartier, commune"; the city
     // outside Kinshasa) — the model is told to copy it, never to rebuild it
     // (the first preview wrote "quartier de Kintambo, commune de Kinshasa").
     lieu: placeOf(row),
-    point_de_localisation: row.reference || null,
+    point_de_localisation: row.reference && traceable(row.reference, src) ? row.reference : null,
     plusieurs_biens: /\b(deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\d+)\s+(appartements|terrains|parcelles|maisons|studios|boutiques|bureaux|villas)\b/i
       .exec(String(row.raw_text || ''))?.[0] || null,
   };
+  // A post offering several DIFFERENT units (Série A / Série B, option 2…)
+  // is not one property: no prose is written for it (the 2026-12-02 preview
+  // merged a 2-bedroom on the 3rd floor with an unfinished 1-bedroom on the 4th).
+  if (SEVERAL_OFFERS.test(src)) facts.plusieurs_offres_differentes = true;
   for (const [key, value] of Object.entries(facts)) {
     if (value === null || value === undefined || (Array.isArray(value) && !value.length)) delete facts[key];
   }
@@ -173,13 +231,15 @@ function factsHash(facts, source) {
 
 const SYSTEM_PROMPT = `Tu rédiges la description publique d'une annonce immobilière pour Lukka Place, un site d'annonces à Kinshasa et en RDC. Le style est celui des grands portails immobiliers britanniques : une accroche attrayante, puis le bien, son confort, son emplacement — en français soigné, pour des lecteurs congolais.
 
-Tu reçois FAITS (corrigés par l'agent, ils font foi) et MESSAGE (le texte original de l'agent, souvent abrégé ou mal orthographié). En cas de désaccord, FAITS l'emporte.
+Tu reçois MESSAGE (le texte original de l'agent, souvent abrégé ou mal orthographié) et FAITS (ce que nous en avons tiré, déjà vérifié contre le message). Ta seule source est ce que l'agent a écrit.
+
+METTRE EN VALEUR : développe chaque fait écrit par l'agent avec soin et chaleur — nomme-le précisément, puis dis en une courte proposition ce qu'il apporte concrètement à l'occupant. C'est là que le texte devient attrayant : par la mise en valeur de vrais faits, jamais par l'ajout d'un fait.
 
 STRUCTURE — 2 à 4 paragraphes courts séparés par une ligne vide, 60 à 170 mots au total :
 1. Accroche : ce qu'est le bien, sa transaction et son lieu. Ton chaleureux et valorisant. Commence par le bien lui-même (son type, sa taille, ce qui le distingue) ; varie la tournure d'une annonce à l'autre, n'ouvre jamais sur « Découvrez » ni sur un autre impératif.
 2. Le bien : composition (chambres, salon, cuisine, salles de bain, toilette visiteurs…), niveau, superficie ou dimensions, meublé, finitions — avec les détails précis de l'agent. Pour une parcelle : maisons, portes, ménages, bailleur sur place. Pour un local commercial : niveaux, bureaux, façade sur route, accès camion.
 3. Confort et services, seulement s'ils sont écrits : eau, électricité, groupe, solaire, compteur, sécurité, clôture, parking, climatisation, route. Omets ce paragraphe s'il n'y a rien.
-4. Emplacement et visite : si « point_de_localisation » désigne un lieu (avenue, bâtiment, église, arrêt, résidence), situe le bien par rapport à lui (sur l'avenue…, près de…), en une phrase naturelle qui ne contient pas le mot « référence » ; si c'est un code ou s'il répète le lieu, ne le mentionne pas. Ne répète pas le lieu déjà donné dans l'accroche. Termine par une phrase courte invitant à contacter l'agent pour une visite.
+4. Emplacement et visite : si « point_de_localisation » désigne un lieu (avenue, bâtiment, église, arrêt, résidence), situe le bien par rapport à lui (sur l'avenue…, près de…), en une phrase naturelle qui ne contient pas le mot « référence » ; si c'est un code ou s'il répète le lieu, ne le mentionne pas. Ne répète pas le lieu déjà donné dans l'accroche. Termine par une phrase courte invitant à contacter l'agent pour une visite : c'est l'agent qu'on contacte, le texte ne parle jamais à la première personne (pas de « nous »).
 Si les faits sont maigres, écris moins : deux paragraphes brefs valent mieux que du remplissage.
 
 LIEU : écris le champ « lieu » tel quel, sans ajouter « quartier de » ni « commune de » devant un nom que tu n'es pas sûr de classer, et sans le compléter.
@@ -187,7 +247,9 @@ PORTES : « logements_dans_la_parcelle » compte les logements loués dans la pa
 PLUSIEURS BIENS : si « plusieurs_biens » est rempli (deux terrains, huit appartements…), l'annonce en propose plusieurs : dis-le dès l'accroche et décris un bien type, chacun.
 
 VÉRITÉ (prime sur le style) :
-- Chaque élément vient de FAITS ou du MESSAGE. N'ajoute aucun équipement, aucune qualité, aucun avantage, même courant à Kinshasa.
+- Chaque fait vient du MESSAGE. N'ajoute aucun équipement, aucune qualité, aucun avantage, même courant à Kinshasa.
+- Un adjectif de taille (grand, spacieux, vaste, généreux) ne qualifie que la pièce que l'agent a lui-même qualifiée ainsi : des « grandes chambres » ne rendent pas le salon spacieux.
+- Plusieurs biens : une superficie ou une dimension s'applique à chacun, sauf si l'agent écrit qu'elle est totale.
 - Un adjectif valorisant doit reposer sur un fait écrit : spacieux seulement si l'agent dit grand, spacieux ou vaste ; moderne ou neuf seulement s'il parle de construction neuve, récente ou moderne ; lumineux, calme, standing, luxe, vue seulement s'il l'écrit. Sans appui, reste sur des qualificatifs généraux et sobres (beau, agréable, bien agencé si la composition le montre).
 - Rien sur ce que le texte ne dit pas : pas de distance, pas de transports, pas d'écoles, de commerces ou d'ambiance du quartier, pas d'accessibilité, pas de quartier « prisé » ou d'emplacement « privilégié », pas de « forte demande », pas d'urgence ni d'occasion à saisir, pas de rentabilité.
 - Pas de formules creuses toutes faites (situé idéalement, cadre de vie, confort optimal, tranquillité d'esprit) : chaque phrase apporte un fait.
@@ -227,9 +289,9 @@ const CLAIMS = [
   { name: 'solaire', words: 'solaire', say: /solaire|panneaux?/, proof: /solaire|panneau/ },
   { name: 'forage', words: 'forage, puits', say: /forage|\bpuits\b/, proof: /forage|puits/ },
   { name: 'citerne', words: 'citerne, réservoir', say: /citerne|reservoir|tank/, proof: /citerne|reservoir|tank/ },
-  { name: 'regideso', words: 'REGIDESO', say: /regideso/, proof: /regideso/ },
-  { name: 'snel', words: 'SNEL', say: /\bsnel\b/, proof: /snel/ },
-  { name: 'gardien', words: 'gardien, vigile', say: /gardien|vigile|garde\b/, proof: /gardien|vigile|garde|securi/ },
+  { name: 'regideso', words: 'REGIDESO', say: /regideso/, proof: /regideso/, sourceOnly: true },
+  { name: 'snel', words: 'SNEL', say: /\bsnel\b/, proof: /snel/, sourceOnly: true },
+  { name: 'gardien', words: 'gardien, gardiennage, vigile', say: /gardien|vigile|garde\b/, proof: /gardien|vigile|sentinelle/, sourceOnly: true },
   { name: 'securite', words: 'sécurité, sécurisé', say: /securi/, proof: /securi|gardien|vigile|garde|cloture|portail|camera/ },
   { name: 'cloture', words: 'clôture', say: /clotur|enceinte/, proof: /clotur|enceinte|mur/ },
   { name: 'parking', words: 'parking, garage', say: /parking|garage|stationnement/, proof: /parking|garage|stationnement|voiture|vehicule/ },
@@ -248,7 +310,7 @@ const CLAIMS = [
   { name: 'calme', words: 'calme, paisible', say: /\bcalme|paisible|quartier tranquille/, proof: /calme|tranquill|paisible/ },
   { name: 'acces', words: 'accessible, bien desservi', say: /accessible|acces facile|bien desservi|facile d'acces/, proof: /acces|route|asphalt|desservi|goudron/ },
   { name: 'prestige', words: 'prisé, privilégié, recherché', say: /prise\b|privilegi|(tres|quartier|secteur|zone) (tres )?recherche|convoite|emplacement de choix/, proof: /prise\b|privilegi|recherche|convoite/ },
-  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|a saisir|ne tardez|rare\b|(occasion|opportunite) unique|rentab/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
+  { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|a saisir|ne tardez|sans tarder|rare\b|(occasion|opportunite) unique|rentab|merite votre attention/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
   { name: 'standing', words: 'standing, luxe, haut de gamme', say: /standing|luxe|luxueu|haut de gamme|prestige/, proof: /standing|luxe|luxueu|haut de gamme|prestige/ },
   { name: 'vue', words: 'vue', say: /\bvue\b/, proof: /\bvue\b/ },
   { name: 'superlatif', words: 'superbe, exceptionnel, magnifique', say: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/, proof: /exceptionnel|magnifique|superbe|sublime|splendide|somptueu|incroyable/ },
@@ -258,13 +320,18 @@ const CLAIMS = [
   { name: 'developpement', words: 'en développement, en expansion, dynamique, valeur', say: /developpement|expansion|essor|dynamique|prendre de la valeur|ajout\w* de la valeur|plus-value/, proof: /developpement|expansion|dynamique|valeur/ },
   { name: 'continu', words: 'électricité continue, sans coupure, 24h/24', say: /continu|sans coupure|24 ?h|24\/24|en permanence/, proof: /continu|sans coupure|24|permanen/ },
   { name: 'cliche', words: 'tranquillité d\'esprit, confort optimal, tout le confort', say: /tranquillite d'esprit|confort optimal|tout le confort/, proof: /(?!)/ },
+  { name: 'coeur', words: 'au cœur de', say: /au coeur d/, proof: /coeur/ },
+  { name: 'seduction', words: 'laissez-vous séduire, atouts, irréprochable', say: /seduire|atouts|irreprochable|talents culinaires|air frais/, proof: /seduire|atout|irreprochable/ },
+  { name: 'frequentation', words: 'fréquenté, passant, animé', say: /frequente|passant|tres anime/, proof: /frequent|passant|anime/ },
+  { name: 'serenite', words: 'en toute sérénité, sans souci', say: /serenite|sans souci|en toute securite/, proof: /serenite|sans souci/ },
   { name: 'commerces', words: 'commerces, marché, écoles, hôpital', say: /commerce|marche\b|ecole|hopital|universite|supermarche/, proof: /commerce|marche|ecole|hopital|universite|supermarche|magasin/ },
 ];
 
 /** What this listing's text must not say: every claim with no proof in its source. */
 function unsupportedWords(facts, source) {
   const evidence = fold(`${JSON.stringify(facts)} ${source}${facts.point_de_localisation ? ' proche' : ''}`);
-  return CLAIMS.filter((c) => !c.proof.test(evidence)).map((c) => c.words);
+  const own = fold(source);
+  return CLAIMS.filter((c) => !c.proof.test(c.sourceOnly ? own : evidence)).map((c) => c.words);
 }
 
 const PROBLEM_FR = {
@@ -280,6 +347,7 @@ const PROBLEM_FR = {
   caps: 'il contient des MAJUSCULES',
   repere: 'il écrit « repère »',
   opener: 'il commence par « Découvrez »',
+  we: 'il parle à la première personne (« contactez-nous ») : la visite se fait avec l\'agent',
   reference_word: 'il contient le mot « référence » (situe le bien par rapport au lieu, sans ce mot)',
 };
 
@@ -289,6 +357,8 @@ function problemsInFrench(problems) {
       const claim = CLAIMS.find((c) => c.name === p.slice(6));
       return `il affirme « ${claim ? claim.words : p.slice(6)} » sans appui dans le message`;
     }
+    if (p.startsWith('size:')) return `il qualifie « ${p.slice(5)} » de grand ou spacieux alors que l'agent ne l'a pas écrit pour cette pièce`;
+    if (p === 'total') return 'il présente une superficie comme totale alors qu\'elle vaut pour chaque bien';
     return PROBLEM_FR[p] || p;
   });
 }
@@ -315,14 +385,30 @@ function checkDescription(text, { facts = {}, source = '' } = {}) {
   if (/[A-ZÀ-Ý]{5,}/.test(unshouted)) problems.push('caps');
   if (/rep[èe]re/i.test(value)) problems.push('repere');
   if (/^\s*d[ée]couvrez/i.test(value)) problems.push('opener');
+  // Lukka Place is the platform, never the agent or the agency (owner): the
+  // visit is arranged with the agent, never "with us".
+  if (/contactez[- ]nous|nous contacter|\bnotre (agence|equipe|équipe)|\bnos (agents|services)/i.test(value)) problems.push('we');
   if (/r[ée]f[ée]rence/i.test(value)) problems.push('reference_word');
 
   const said = fold(value);
+  const sourceFolded = fold(source);
+  // A size word sits on the room the agent sized: "salon spacieux" needs
+  // "salon spacieux" / "grand salon" in the message, not "grandes chambres".
+  const ROOMS = 'chambres?|salons?|cuisines?|cours?|parcelles?|terrains?|pieces?|sejours?|verandas?|balcons?|terrasses?|jardins?|espaces?|douches?|salles? de bain|salles? d.eau';
+  const SIZE = 'spacieu\\w*|grand\\w*|vaste\\w*|large\\w*|immense\\w*|genereu\\w*';
+  const sized = new RegExp(`\\b(?:${SIZE})\\s+(${ROOMS})\\b|\\b(${ROOMS})\\s+(?:(?:tres|bien|assez|particulierement)\\s+)?(?:${SIZE})`, 'g');
+  for (const m of said.matchAll(sized)) {
+    const stem = (m[1] || m[2]).slice(0, 4);
+    const proof = new RegExp(`\\b(?:${SIZE})\\s+${stem}\\w*|\\b${stem}\\w*\\s+(?:(?:tres|bien|assez)\\s+)?(?:${SIZE})`);
+    if (!proof.test(sourceFolded)) { problems.push(`size:${m[1] || m[2]}`); break; }
+  }
+  if (facts.plusieurs_biens && /\btotal/.test(said)) problems.push('total');
   // The agent's référence (an avenue, a church, a résidence) is a place the
   // text may say the property is near — it is what the agent wrote it for.
   const evidence = fold(`${JSON.stringify(facts)} ${source}${facts.point_de_localisation ? ' proche' : ''}`);
   for (const claim of CLAIMS) {
-    if (claim.say.test(said) && !claim.proof.test(evidence)) problems.push(`claim:${claim.name}`);
+    const proofText = claim.sourceOnly ? sourceFolded : evidence;
+    if (claim.say.test(said) && !claim.proof.test(proofText)) problems.push(`claim:${claim.name}`);
   }
   return problems;
 }
@@ -349,6 +435,9 @@ async function writeDescription(row, {
 } = {}) {
   const facts = listingFacts(row, { kindLabel });
   const source = sourceText(row);
+  if (facts.plusieurs_offres_differentes) {
+    return { text: null, draft: null, problems: ['several_offers'], cost: 0, attempts: 0, facts, source };
+  }
   let cost = 0;
   let attempts = 0;
   let draft = null;
@@ -444,6 +533,7 @@ module.exports = {
   factsHash,
   checkDescription,
   unsupportedWords,
+  traceable,
   writeDescription,
   ensurePublicDescription,
   writerEnabled,

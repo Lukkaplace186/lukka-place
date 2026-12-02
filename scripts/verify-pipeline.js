@@ -21584,7 +21584,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       commune: 'Kalamu', quartier: 'Matonge', reference: 'avenue Kanda-Kanda', price: 550, currency: 'USD',
       deposit_months: 3, advance_months: 1, commission_months: 1, floor_level: 3,
       features: ['Nouvelle construction', 'Climatiseur installé', 'Parking disponible'], utilities: ['groupe'],
-      raw_text: 'Appart 2ch 2sdb salon cuisine 3e niveau nouvelle construction clim parking groupe 550$ 3+1+1 tel 0812345678',
+      raw_text: 'Appart 2ch 2sdb salon cuisine 3e niveau nouvelle construction clim parking groupe 550$ 3+1+1 réf avenue Kanda-Kanda tel 0812345678',
     };
     const good = "Bel appartement de deux chambres à louer à Matonge, Kalamu, dans une construction neuve.\n\nAu troisième niveau, il comprend un salon, une cuisine et deux salles de bain. La climatisation est installée.\n\nUn groupe électrogène et un parking complètent le confort. Il se trouve avenue Kanda-Kanda ; contactez l'agent pour organiser une visite.";
     const reply145 = (text) => ({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 200 }, choices: [{ message: { content: JSON.stringify({ description_fr: text }) } }] });
@@ -21629,6 +21629,48 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.ok(ld.checkDescription(`Découvrez ${good}`, { facts, source }).includes('opener'));
       assert.ok(ld.checkDescription(`${good} Référence avenue Kanda-Kanda.`, { facts, source }).includes('reference_word'));
       assert.ok(ld.checkDescription(`${good} Un emplacement idéalement situé dans un quartier en plein essor.`, { facts, source }).includes('claim:localisation'));
+    });
+    check('§145 agent words only: an extracted fact the message does not say never reaches the writer (2026-12-02 audit)', () => {
+      const raw = 'Commune de Lingwala, avenue Macadam. Bel appartement au rez-de-chaussée 2 chambres 1 salon 1 cuisine 2 salles de bain, climatisation par tout';
+      const facts = ld.listingFacts({
+        property_type: 'appartement', bedrooms: 2, raw_text: raw, electricity_meter: 'individuel', has_generator: 1,
+        features: ['2 chambres', 'Sécurité permanente', 'Parking extérieur', 'Climatisation partout', 'Salon spacieux'],
+        utilities: ['snel_stable', 'gardiennage'], reference: 'Collège Saint-André',
+      }, { kindLabel: 'Appartement' });
+      assert.deepStrictEqual(facts.points_forts_de_l_agent, ['2 chambres', 'Climatisation partout']);
+      assert.strictEqual(facts.services, undefined);
+      assert.strictEqual(facts.compteur, undefined);
+      assert.strictEqual(facts.groupe_electrogene, undefined);
+      assert.strictEqual(facts.point_de_localisation, undefined);
+    });
+    check('§145 a size word sits on the room the agent sized; a total area is refused on several units', () => {
+      const source = 'Appartement 3 grandes chambres salon cuisine équipée';
+      const facts = ld.listingFacts({ raw_text: source }, {});
+      const base = 'Un appartement de trois grandes chambres à Kintambo, avec une cuisine équipée et un salon pour recevoir, à louer dès maintenant pour une famille.';
+      assert.deepStrictEqual(ld.checkDescription(base, { facts, source }), []);
+      assert.ok(ld.checkDescription(base.replace('un salon', 'un salon spacieux'), { facts, source }).includes('size:salon'));
+      const several = ld.listingFacts({ raw_text: 'Au total 8 appartements chacun dans son enclos de 20/20m' }, {});
+      assert.strictEqual(several.plusieurs_biens, '8 appartements');
+      assert.ok(ld.checkDescription(`${base} Une superficie totale de 400 m².`, { facts: several, source: 'Au total 8 appartements chacun 20/20m' }).includes('total'));
+    });
+    await checkAsync('§145 a post offering different units (Série A / Série B) gets no prose and costs no call', async () => {
+      let n = 0;
+      const client = { chat: { completions: { create: async () => { n += 1; return reply145(good); } } } };
+      const result = await ld.writeDescription({ ...row145, raw_text: '2 chambres salon 3e niveau. SERIE B chambre salon 4e niveau' }, { kindLabel: 'Appartement', client });
+      assert.strictEqual(result.text, null);
+      assert.deepStrictEqual(result.problems, ['several_offers']);
+      assert.strictEqual(n, 0);
+    });
+    check('§145 never "contactez-nous" (we are the platform); SNEL, REGIDESO and a gardien only in the agent\'s own words', () => {
+      const raw = 'maison basse très propre deux chambres salon cuisine parking. L\'eau et l\'électricité stable, sécurité assurée';
+      const facts = ld.listingFacts({ utilities: ['snel_stable', 'regideso', 'gardiennage'], raw_text: raw }, {});
+      assert.deepStrictEqual(facts.services, ['électricité stable', 'eau', 'sécurité']);
+      const source = ld.sourceText({ raw_text: raw });
+      const base = 'Cette maison basse à louer à Limete offre deux chambres, un salon et une cuisine, avec un parking. L\'électricité est stable et la sécurité assurée.';
+      assert.deepStrictEqual(ld.checkDescription(`${base} Contactez l'agent pour une visite.`, { facts, source }), []);
+      const bad = ld.checkDescription(`${base} Courant SNEL, eau REGIDESO et gardien. Contactez-nous pour une visite.`, { facts, source });
+      for (const p of ['we', 'claim:snel', 'claim:regideso', 'claim:gardien']) assert.ok(bad.includes(p), p);
+      assert.strictEqual(ld.listingFacts({ raw_text: 'CATEGORIE A : 3 chambres / CATEGORIE B : 2 chambres' }).plusieurs_offres_differentes, true);
     });
     check('§145 the prompt states rules, not pasteable sentences (CLAUDE.md)', () => {
       const quotes = ld.SYSTEM_PROMPT.match(/«[^»]*»|"[^"]*"/g) || [];

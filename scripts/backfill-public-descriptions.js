@@ -36,6 +36,7 @@ async function main() {
   const limit = Number(arg('--limit')) || null;
   const ids = (arg('--ids') || '').split(',').map((v) => Number(v.trim())).filter(Boolean);
   const out = arg('--out');
+  const showSource = process.argv.includes('--show-source');
 
   const db = require('../services/db');
   const pg = require('../services/postgres');
@@ -99,7 +100,7 @@ async function main() {
 
     const after = pg.buildDescription({ ...row, public_description: result.text });
     report.changes.push({ propertyId, listingId: row.id, before, after });
-    console.log(`\n=== #${propertyId} ===\nAVANT : ${before}\nAPRÈS :\n${after}`);
+    console.log(`\n=== #${propertyId} ===${showSource ? `\nMESSAGE : ${result.source.replace(/\s+/g, ' ')}` : ''}\nAVANT : ${before}\nAPRÈS :\n${after}`);
 
     if (!write) continue;
     const hash = ld.factsHash(ld.listingFacts(row, { kindLabel }), ld.sourceText(row));

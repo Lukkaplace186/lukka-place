@@ -36,3 +36,23 @@ test('inside the app the page does not draw under the status bar; browsers keep 
   assert.equal(config.ios.contentInset, 'always', 'iOS keeps the page below the notch');
   assert.equal(config.server.url, 'https://lukkaplace.com/app');
 });
+
+test('the iPhone build: Firebase Messaging linked, push entitlement, shared scheme, Codemagic to TestFlight', () => {
+  const pbx = read('mobile/ios/App/App.xcodeproj/project.pbxproj');
+  assert.match(pbx, /repositoryURL = "https:\/\/github\.com\/firebase\/firebase-ios-sdk";/);
+  assert.match(pbx, /productName = FirebaseMessaging;/);
+  assert.match(pbx, /FirebaseMessaging in Frameworks \*\/,/);
+  assert.match(pbx, /GoogleService-Info\.plist in Resources \*\/,/);
+  assert.equal(pbx.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g)?.length, 2);
+  assert.equal(pbx.match(/MARKETING_VERSION = 1\.0\.1;/g)?.length, 2, 'same version as Android');
+  assert.match(read('mobile/ios/App/App/App.entitlements'), /<key>aps-environment<\/key>/);
+  assert.match(read('mobile/ios/App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme'), /BlueprintIdentifier = "504EC3031FED79650016851F"/);
+  // The Firebase file stays out of git; the build writes it from a secret.
+  assert.match(read('mobile/.gitignore'), /^ios\/App\/App\/GoogleService-Info\.plist$/m);
+  const yml = read('codemagic.yaml');
+  assert.match(yml, /app_store_connect: lukka_place_asc/);
+  assert.match(yml, /bundle_identifier: com\.lukkaplace\.app/);
+  assert.match(yml, /base64 --decode > "\$PLIST"/);
+  assert.match(yml, /--archive-xcargs "CURRENT_PROJECT_VERSION=\$BUILD_NUMBER"/);
+  assert.match(yml, /submit_to_testflight: true/);
+});

@@ -147,6 +147,37 @@ wording, no export-encryption question), icons and splash, and
    APNs key (.p8) from the Apple developer account.
 6. Product → Archive → upload to App Store Connect / TestFlight.
 
+## iPhone build with Codemagic (no Mac needed)
+
+Since 2026-12-02 the iPhone app is built by Codemagic on its Macs, from the
+`codemagic.yaml` at the repo root (workflow `ios-testflight`), and sent to
+TestFlight. Already in the project (no Xcode clicks needed): the
+FirebaseMessaging Swift package on the App target, a `GoogleService-Info.plist`
+reference in the App resources (the file itself is written by the build from a
+secret), `App/App.entitlements` with push (`aps-environment`), a shared `App`
+scheme, version 1.0.1. The build number is Codemagic's build counter.
+
+One-time setup (owner):
+
+1. **App Store Connect API key**: App Store Connect → Users and Access →
+   Integrations → App Store Connect API → Team Keys → generate, role **App
+   Manager**. Note the Issuer ID and Key ID, download the `.p8` (once only).
+2. **Codemagic**: sign up with GitHub, add the `lukka-place` repository.
+   Team settings → Integrations → Developer Portal → Connect: name it exactly
+   `lukka_place_asc`, paste the Issuer ID and Key ID, upload the `.p8`.
+3. **Firebase config secret**: the app's Environment variables → add
+   `GOOGLE_SERVICE_INFO_PLIST`, value = the contents of
+   `%USERPROFILE%\lukka-app-keys\GoogleService-Info.plist.base64.txt`, group
+   `firebase_ios`, **Secure** ticked.
+4. **Push on iPhone**: Apple Developer → Keys → + → tick **Apple Push
+   Notifications service (APNs)** → download the `.p8`; Firebase → Project
+   settings → Cloud Messaging → Apple app → APNs Authentication Key → upload it
+   with its Key ID and your Team ID.
+5. Start a build: Codemagic → the app → Start new build → branch
+   `feat/app-design-customer`, workflow `iPhone → TestFlight`. ~15–20 min; the
+   build then appears in App Store Connect → TestFlight after Apple's
+   processing (often 10–30 min more).
+
 ## Store review notes
 
 - **Apple 4.2 (minimum functionality)**: the app is more than a website in a

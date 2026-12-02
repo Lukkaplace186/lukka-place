@@ -91,6 +91,10 @@ async function main() {
 
     done += 1;
     const result = await ld.writeDescription(row, { kindLabel });
+    if (!result.text && !result.error) {
+      const plain = ld.plainDescription(result.facts);
+      if (plain) { result.text = plain; result.plain = true; }
+    }
     report.costUsd += result.cost || 0;
     if (!result.text) {
       (result.error ? report.failed : report.refused).push({ propertyId, why: result.error || result.problems, draft: result.draft || null });
@@ -99,7 +103,7 @@ async function main() {
     }
 
     const after = pg.buildDescription({ ...row, public_description: result.text });
-    report.changes.push({ propertyId, listingId: row.id, before, after });
+    report.changes.push({ propertyId, listingId: row.id, before, after, how: result.plain ? 'plain' : result.salvaged ? 'salvaged' : 'written' });
     console.log(`\n=== #${propertyId} ===${showSource ? `\nMESSAGE : ${result.source.replace(/\s+/g, ' ')}` : ''}\nAVANT : ${before}\nAPRÈS :\n${after}`);
 
     if (!write) continue;

@@ -21619,6 +21619,11 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.ok(bad('Un certificat garantit une transaction en règle.').includes('claim:serenite'));
       assert.ok(bad('Un vrai bijou, idéal pour générer des revenus locatifs.').includes('claim:revenus'));
       assert.ok(bad('Un véritable cocon, proche des commodités locales.').includes('claim:commerces'));
+      assert.ok(bad('Il vous place au cœur de Kintambo.').includes('claim:coeur'), 'œ folds to oe');
+      assert.ok(bad('Proche du point de localisation Témoin de Jéhovah.').includes('jargon'));
+      assert.strictEqual(ld.listingFacts({ utilities: ['route_asphaltee'], raw_text: 'derrière pharmacie du vélodrome sur macadam' }, {}).services, undefined, 'Macadam is a quartier');
+      assert.ok(ld.checkDescription('Un appartement avec une chambre spacieuse et un grand salon, à louer à Limete pour une personne seule ou un couple qui aime recevoir.', { facts: {}, source: 'Une chambre Grande salon Cuisine' }).includes('size:chambre'));
+      assert.strictEqual(ld.listingFacts({ raw_text: 'Immeuble R+4 Superficie 12m/26m Prix à discuter. Parcelle avenue begonias Dimension: 20/25M Prix: à discuter' }, {}).plusieurs_offres_differentes, true);
       assert.ok(ld.listingFacts({ landlord_on_site: 1, raw_text: 'Document : Complet ◇ Propriétaire vivant' }, {}).bailleur_sur_place === undefined, 'owner alive is not owner on site');
       assert.strictEqual(ld.listingFacts({ raw_text: 'Nouveaux appartements - 2 chambres: 4+1 - 3 chambres: 4 +1 salon cuisine' }, {}).plusieurs_offres_differentes, true);
       assert.strictEqual(ld.listingFacts({ raw_text: 'Parcelle avec 2 maisons : une maison de 3 chambres et une maison de une chambre. Prix à discuter' }, {}).plusieurs_offres_differentes, undefined);
@@ -21713,21 +21718,26 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         assert.match(seen[1][seen[1].length - 1].content, /calme/);
         assert.match(seen[0][1].content, /À NE PAS ÉCRIRE/);
       });
-      await checkAsync('§145 a refused text is neither stored nor published; writer off makes no call; a failure never throws', async () => {
+      await checkAsync('§145 a refused draft loses only its bad sentence; nothing passes = plain text without the price; writer off makes no call; a failure never throws', async () => {
         let n = 0;
-        const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec piscine.`); } } } };
+        const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec une piscine.`); } } } };
         const stored = [];
         const out = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
-        assert.strictEqual(out.public_description, null);
-        assert.strictEqual(stored.length, 0);
+        assert.strictEqual(out.public_description, good, 'the piscine sentence is cut, the rest published');
+        assert.strictEqual(n, 3);
+        const hopeless = { chat: { completions: { create: async () => reply145('Une piscine et un jardin, dans un quartier calme et prisé, proche des commerces. Une occasion unique à ne pas manquer pour toute votre famille.') } } };
+        const plain = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: hopeless, save: (...a) => stored.push(a) });
+        assert.match(plain.public_description, /^Appartement de 2 chambres à louer à Matonge, Kalamu\./);
+        assert.doesNotMatch(plain.public_description, /550|\$|garantie/);
         process.env.LISTING_DESCRIPTION_WRITER = 'off';
+        const before = n;
         const off = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
         assert.strictEqual(off.public_description, null);
-        assert.strictEqual(n, 3, 'one draft and two repair turns, then the summary stays');
+        assert.strictEqual(n, before);
         process.env.LISTING_DESCRIPTION_WRITER = '';
         const failing = { chat: { completions: { create: async () => { throw new Error('boom'); } } } };
         const failed = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: failing, save: () => {} });
-        assert.strictEqual(failed.public_description, null);
+        assert.strictEqual(failed.public_description, null, 'a model outage keeps the summary, never throws');
       });
     } finally {
       if (saved145 === undefined) delete process.env.LISTING_DESCRIPTION_WRITER; else process.env.LISTING_DESCRIPTION_WRITER = saved145;

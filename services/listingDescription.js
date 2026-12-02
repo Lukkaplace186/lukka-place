@@ -47,7 +47,7 @@
 const crypto = require('crypto');
 
 /** Bump when the prompt or the facts change shape: every listing is rewritten on its next sync. */
-const WRITER_VERSION = 11;
+const WRITER_VERSION = 13;
 const DEFAULT_MODEL = 'gpt-4o';
 const MIN_CHARS = 80;
 const MAX_CHARS = 1400;
@@ -64,6 +64,7 @@ function writerModel() {
 /** Lower-case, accents removed — for evidence matching only. */
 function fold(text) {
   return String(text || '')
+    .replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/æ/g, 'ae')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase();
@@ -138,7 +139,7 @@ const STATED = {
   forage: /forage|puits/,
   gardiennage: /gardien|securi|vigile|sentinelle/,
   cloture: /clotur|mur|enceinte|portail/,
-  route_asphaltee: /asphalt|goudron|macadam|route/,
+  route_asphaltee: /asphalt|goudron|route (bitumee|asphaltee|goudronnee)/,
   acces_facile: /acces/,
   has_generator: /groupe|electrog/,
   has_pool: /piscine/,
@@ -208,7 +209,11 @@ function listingFacts(row, { kindLabel } = {}) {
   // merged a 2-bedroom on the 3rd floor with an unfinished 1-bedroom on the 4th).
   const roomCounts = new Set([...src.matchAll(/\b(\d+|une?|deux|trois|quatre|cinq)\s+chambres?\b/g)].map((m) => m[1]));
   const termsCount = (src.match(/\b\d\s*\+\s*\d\b|\bloyer\b|\bprix\b/g) || []).length;
-  if (SEVERAL_OFFERS.test(src) || (roomCounts.size >= 2 && termsCount >= 2)) facts.plusieurs_offres_differentes = true;
+  const sizes = (src.match(/\bdimension|\bsuperficie/g) || []).length;
+  const prices = (src.match(/\bprix\b/g) || []).length;
+  if (SEVERAL_OFFERS.test(src) || (roomCounts.size >= 2 && termsCount >= 2) || (sizes >= 2 && prices >= 2)) {
+    facts.plusieurs_offres_differentes = true;
+  }
   for (const [key, value] of Object.entries(facts)) {
     if (value === null || value === undefined || (Array.isArray(value) && !value.length)) delete facts[key];
   }
@@ -240,10 +245,11 @@ TON PUBLICITAIRE :
 - Phrases courtes et vivantes, verbes d'invitation, formules de séduction générales permises — tant qu'elles n'apportent aucun fait nouveau.
 - Chaque fait écrit par l'agent est mis en avant comme un atout : nomme-le précisément, puis dis ce qu'il apporte. C'est la seule source d'attrait : la mise en valeur de vrais faits, jamais l'ajout d'un fait.
 - Varie tes tournures d'une annonce à l'autre : aucune formule ne doit revenir systématiquement.
+- VENDS, NE LISTE PAS. La page affiche déjà, autour de ta description, le prix, les frais d'entrée et la liste complète des équipements : ne les recopie pas. Choisis les deux ou trois atouts les plus forts que l'agent a écrits et fais-les vivre : dis ce qu'ils changent concrètement au quotidien (le confort, la tranquillité, le temps gagné, la place pour la famille, l'emménagement sans travaux d'une construction neuve). Le reste de la composition tient en une phrase.
 
 STRUCTURE — 3 paragraphes courts séparés par une ligne vide (2 si les faits sont maigres), 60 à 140 mots au total :
 1. Accroche : le bien, sa transaction et son lieu, avec son atout le plus fort, puis à qui il s'adresse et ce qu'il lui offre. Commence par le bien lui-même ; n'ouvre jamais sur « Découvrez » ni sur un autre impératif.
-2. L'intérieur et le confort : composition (chambres, salon, cuisine, salles de bain, toilette visiteurs…), niveau, superficie ou dimensions, meublé, finitions ; puis les services écrits par l'agent (eau, électricité, groupe, solaire, compteur, sécurité, clôture, parking, climatisation). Pour une parcelle : maisons, portes, ménages, bailleur sur place. Pour un local commercial : niveaux, bureaux, façade sur route, accès camion.
+2. La vie dans le bien : les deux ou trois atouts les plus forts écrits par l'agent, chacun avec ce qu'il apporte (niveau, finitions, meublé, eau, électricité, groupe, solaire, sécurité, parking, climatisation, balcon…), puis le reste de la composition en une seule phrase. Pour une parcelle : maisons, portes, ménages, bailleur sur place. Pour un local commercial : niveaux, bureaux, façade sur route, accès camion.
 3. Emplacement et visite : si « point_de_localisation » désigne un lieu (avenue, bâtiment, église, arrêt, résidence), situe le bien par rapport à lui (sur l'avenue…, près de…), en une phrase naturelle qui ne contient pas le mot « référence » ; si c'est un code ou s'il répète le lieu, ne le mentionne pas. Ne répète pas le lieu déjà donné dans l'accroche. Termine par une phrase courte invitant à contacter l'agent pour une visite : c'est l'agent qu'on contacte, le texte ne parle jamais à la première personne (pas de « nous »).
 Si les faits sont maigres, écris moins : deux paragraphes brefs valent mieux que du remplissage. Chaque phrase est grammaticalement juste : le sujet d'une phrase qui commence par « Situé… » est le bien.
 
@@ -356,6 +362,7 @@ const PROBLEM_FR = {
   opener: 'il commence par « Découvrez »',
   we: 'il parle à la première personne (« contactez-nous ») : la visite se fait avec l\'agent',
   reference_word: 'il contient le mot « référence » (situe le bien par rapport au lieu, sans ce mot)',
+  jargon: 'il recopie un nom de champ (point de localisation…) : écris seulement le lieu',
 };
 
 function problemsInFrench(problems) {
@@ -396,6 +403,7 @@ function checkDescription(text, { facts = {}, source = '' } = {}) {
   // visit is arranged with the agent, never "with us".
   if (/contactez[- ]nous|nous contacter|\bnotre (agence|equipe|équipe)|\bnos (agents|services)/i.test(value)) problems.push('we');
   if (/r[ée]f[ée]rence/i.test(value)) problems.push('reference_word');
+  if (/point de localisation|logements_dans|plusieurs_biens|point_de_|type_de_bien/i.test(value)) problems.push('jargon');
 
   const said = fold(value);
   const sourceFolded = fold(source);
@@ -406,7 +414,7 @@ function checkDescription(text, { facts = {}, source = '' } = {}) {
   const sized = new RegExp(`\\b(?:${SIZE})\\s+(${ROOMS})\\b|\\b(${ROOMS})\\s+(?:(?:tres|bien|assez|particulierement)\\s+)?(?:${SIZE})`, 'g');
   for (const m of said.matchAll(sized)) {
     const stem = (m[1] || m[2]).slice(0, 4);
-    const proof = new RegExp(`\\b(?:${SIZE})\\s+${stem}\\w*|\\b${stem}\\w*\\s+(?:(?:tres|bien|assez)\\s+)?(?:${SIZE})`);
+    const proof = new RegExp(`\\b(?:${SIZE})\\s+${stem}\\w*|\\b${stem}\\w*\\s+(?:(?:tres|bien|assez)\\s+)?(?:${SIZE})\\b(?!\\s+(?:${ROOMS})\\b)`);
     if (!proof.test(sourceFolded)) { problems.push(`size:${m[1] || m[2]}`); break; }
   }
   if (facts.plusieurs_biens && /\btotal/.test(said)) problems.push('total');
@@ -483,10 +491,50 @@ async function writeDescription(row, {
           + 'Réécris-le en retirant ces mots et les phrases qui les portent, sans rien ajouter d\'autre.',
       });
     }
+    const rescued = salvage(draft, { facts, source });
+    if (rescued) return { text: rescued, draft, problems, cost, attempts, facts, source, salvaged: true };
     return { text: null, draft, problems, cost, attempts, facts, source };
   } catch (err) {
     return { text: null, draft, error: err.message, problems, cost, attempts, facts, source };
   }
+}
+
+const SENTENCE_ONLY = new Set(['too_short', 'too_long', 'opener']);
+const CLOSING = "Contactez l'agent pour organiser une visite.";
+
+/**
+ * Drop each sentence the net refuses on its own; keep the rest when what
+ * remains passes as a whole. Returns the text or null.
+ */
+function salvage(draft, { facts, source }) {
+  if (!draft) return null;
+  const paragraphs = String(draft).split(/\n\s*\n/).map((para) => {
+    const sentences = para.split(/(?<=[.!?])\s+/).filter(Boolean);
+    return sentences
+      .filter((sentence) => checkDescription(sentence, { facts, source }).every((p) => SENTENCE_ONLY.has(p)))
+      .join(' ');
+  }).filter((para) => para.trim());
+  if (!paragraphs.length) return null;
+  let text = paragraphs.join('\n\n');
+  if (!/contact\w* l'agent|l'agent pour/i.test(text)) text = `${text}\n\n${CLOSING}`;
+  text = tidy(text);
+  return checkDescription(text, { facts, source }).length ? null : text;
+}
+
+/**
+ * The last resort, no model involved: what it is, where, its stated strong
+ * points, the visit. Never the price (shown on the page) — the old summary
+ * repeated it, which is what the owner saw on the refused listings.
+ */
+function plainDescription(facts) {
+  if (!facts.type_de_bien || facts.plusieurs_offres_differentes) return null;
+  const kind = String(facts.type_de_bien);
+  const rooms = facts.chambres === 1 ? " d'une chambre" : facts.chambres ? ` de ${facts.chambres} chambres` : '';
+  const where = facts.lieu ? ` à ${facts.lieu}` : '';
+  const head = `${kind.charAt(0).toUpperCase()}${kind.slice(1).toLowerCase()}${rooms} ${facts.transaction || ''}${where}.`.replace(/\s+/g, ' ').replace(' .', '.');
+  const points = (facts.points_forts_de_l_agent || []).slice(0, 5).map((f) => f.charAt(0).toLowerCase() + f.slice(1));
+  const body = points.length ? `\n\nAtouts mis en avant par l'agent : ${points.join(', ')}.` : '';
+  return `${head}${body}\n\nPour visiter ce bien, contactez l'agent.`;
 }
 
 function saveToSqlite(id, text, hash) {
@@ -516,8 +564,10 @@ async function ensurePublicDescription(row, { kindLabel, client = null, save = s
 
     const result = await writeDescription(row, { kindLabel, client });
     if (!result.text) {
-      console.warn(`[description] listing #${row.id}: not written (${result.error || result.problems.join(', ')}) — summary kept`);
-      return { ...row, public_description: null };
+      const plain = result.error ? null : plainDescription(result.facts || facts);
+      console.warn(`[description] listing #${row.id}: not written (${result.error || result.problems.join(', ')}) — ${plain ? 'plain text' : 'summary kept'}`);
+      if (!plain) return { ...row, public_description: null };
+      result.text = plain;
     }
     try {
       if (row.id) save(row.id, result.text, hash);
@@ -541,6 +591,8 @@ module.exports = {
   checkDescription,
   unsupportedWords,
   traceable,
+  salvage,
+  plainDescription,
   writeDescription,
   ensurePublicDescription,
   writerEnabled,

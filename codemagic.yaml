@@ -42,7 +42,22 @@ workflows:
             exit 1
           fi
           PLIST=mobile/ios/App/App/GoogleService-Info.plist
-          echo "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > "$PLIST"
+          # Pasted as the file itself (XML) or as its base64; spaces and line
+          # breaks from the paste are ignored. Only lengths are printed, never
+          # the value.
+          RAW="$GOOGLE_SERVICE_INFO_PLIST"
+          if printf '%s' "$RAW" | head -c 200 | grep -q '<?xml\|<plist'; then
+            printf '%s' "$RAW" > "$PLIST"
+            echo "GOOGLE_SERVICE_INFO_PLIST: plain XML, ${#RAW} characters"
+          else
+            CLEAN=$(printf '%s' "$RAW" | tr -d '[:space:]')
+            echo "GOOGLE_SERVICE_INFO_PLIST: base64, ${#CLEAN} characters (the original encodes to 1168)"
+            printf '%s' "$CLEAN" | base64 --decode > "$PLIST"
+          fi
+          if ! plutil -lint "$PLIST"; then
+            echo "GOOGLE_SERVICE_INFO_PLIST does not hold a valid GoogleService-Info.plist: paste it again (see codemagic.yaml header)."
+            exit 1
+          fi
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :BUNDLE_ID" "$PLIST")
           if [ "$BUNDLE" != "com.lukkaplace.app" ]; then
             echo "GoogleService-Info.plist is for $BUNDLE, not com.lukkaplace.app"

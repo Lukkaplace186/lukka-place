@@ -47,7 +47,7 @@
 const crypto = require('crypto');
 
 /** Bump when the prompt or the facts change shape: every listing is rewritten on its next sync. */
-const WRITER_VERSION = 7;
+const WRITER_VERSION = 8;
 const DEFAULT_MODEL = 'gpt-4o';
 const MIN_CHARS = 80;
 const MAX_CHARS = 1400;
@@ -308,7 +308,7 @@ const CLAIMS = [
   { name: 'spacieux', words: 'spacieux, vaste, grand(e)', say: /spacieu|vaste|grande? (piece|chambre|salon|cour|parcelle|espace)/, proof: /spacieu|vaste|grand|large|immense/ },
   { name: 'lumineux', words: 'lumineux', say: /lumineu/, proof: /lumineu|clair|lumiere/ },
   { name: 'calme', words: 'calme, paisible', say: /\bcalme|paisible|quartier tranquille/, proof: /calme|tranquill|paisible/ },
-  { name: 'acces', words: 'accessible, bien desservi', say: /accessible|acces facile|bien desservi|facile d'acces/, proof: /acces|route|asphalt|desservi|goudron/ },
+  { name: 'acces', words: 'accessible, bien desservi', say: /accessible|acces facile|facilit\w* (l')?acces|acces (aux|a la|au) (principa|grand|route|axe)|bien desservi|facile d'acces|principales voies/, proof: /acces|route|asphalt|desservi|goudron/ },
   { name: 'prestige', words: 'prisé, privilégié, recherché', say: /prise\b|privilegi|(tres|quartier|secteur|zone) (tres )?recherche|convoite|emplacement de choix/, proof: /prise\b|privilegi|recherche|convoite/ },
   { name: 'urgence', words: 'à ne pas manquer, à saisir, rare, rentable', say: /a ne pas manquer|a saisir|ne tardez|sans tarder|rare\b|(occasion|opportunite) unique|rentab|merite votre attention/, proof: /ne pas manquer|a saisir|ne tardez|rare\b|occasion|rentab/ },
   { name: 'standing', words: 'standing, luxe, haut de gamme', say: /standing|luxe|luxueu|haut de gamme|prestige/, proof: /standing|luxe|luxueu|haut de gamme|prestige/ },
@@ -323,7 +323,7 @@ const CLAIMS = [
   { name: 'coeur', words: 'au cœur de', say: /au coeur d/, proof: /coeur/ },
   { name: 'seduction', words: 'laissez-vous séduire, atouts, irréprochable', say: /seduire|atouts|irreprochable|talents culinaires|air frais/, proof: /seduire|atout|irreprochable/ },
   { name: 'frequentation', words: 'fréquenté, passant, animé', say: /frequente|passant|tres anime/, proof: /frequent|passant|anime/ },
-  { name: 'serenite', words: 'en toute sérénité, sans souci', say: /serenite|sans souci|en toute securite/, proof: /serenite|sans souci/ },
+  { name: 'serenite', words: 'en toute sérénité, sans souci', say: /serenite|sans souci|en toute securite|en regle|en toute legalite|juridiquement/, proof: /serenite|sans souci|en regle|legal/ },
   { name: 'commerces', words: 'commerces, marché, écoles, hôpital', say: /commerce|marche\b|ecole|hopital|universite|supermarche/, proof: /commerce|marche|ecole|hopital|universite|supermarche|magasin/ },
 ];
 

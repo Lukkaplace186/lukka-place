@@ -21615,6 +21615,8 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.ok(bad('Le quartier est calme.').includes('claim:calme'));
       assert.ok(bad('Proche des commerces et des écoles.').includes('claim:commerces'));
       assert.ok(bad('Un appartement exceptionnel.').includes('claim:superlatif'));
+      assert.ok(bad('L\'avenue facilite l\'accès aux principales voies.').includes('claim:acces'));
+      assert.ok(bad('Un certificat garantit une transaction en règle.').includes('claim:serenite'));
       assert.ok(ld.checkDescription('Trop court.', { facts, source }).includes('too_short'));
     });
     check('§145 per-listing words to avoid; "portes" are units; a "Découvrez" opener and the word référence are refused', () => {

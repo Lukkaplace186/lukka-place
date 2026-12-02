@@ -25,7 +25,7 @@ export const LISTING_MAP_ZOOM = 14;
  * coordinate), and the circle is wider than that jitter, so the real spot is
  * always inside it. `position` is the stored coordinate.
  *
- * `zone` (lib/listingPin.js approximateZone) replaces it for a listing with no
+ * `zone` (lib/listingZone.js approximateZone) replaces it for a listing with no
  * stored coordinate (2026-12-02): the quartier's point or the commune's
  * centre, drawn as it is (no jitter — it is not the listing's spot) with its
  * own wider radius, zoomed out to 13 when the circle would not fit at 14.
@@ -41,7 +41,9 @@ export default function ListingPinMap({ listing, position = null, zone = null })
       return undefined;
     }
     let cancelled = false;
-    let zone = null;
+    // Not `zone`: that is the prop (a 2026-12-02 shadowing bug left every
+    // zone-only listing on "La carte n'a pas pu se charger").
+    let circle = null;
     setOptions({ key: MAPS_API_KEY, v: 'weekly' });
 
     importLibrary('maps')
@@ -65,7 +67,7 @@ export default function ListingPinMap({ listing, position = null, zone = null })
         });
         // The approximate zone. Colours are the earlier navy, kept on product
         // direction; the Maps API cannot read CSS variables.
-        zone = new google.maps.Circle({
+        circle = new google.maps.Circle({
           map,
           center: point,
           radius,
@@ -85,7 +87,7 @@ export default function ListingPinMap({ listing, position = null, zone = null })
 
     return () => {
       cancelled = true;
-      zone?.setMap(null);
+      circle?.setMap(null);
     };
   }, [listing, position, zone]);
 

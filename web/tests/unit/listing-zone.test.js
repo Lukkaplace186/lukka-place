@@ -40,4 +40,8 @@ test('the listing page builds the zone on the server and nothing geocodes in the
   assert.doesNotMatch(frame, /<PropertyMap|<ResponsiveMapPane|from '@\/lib\/(listingZone|geocoding)'/);
   const map = readFileSync('components/ListingPinMap.js', 'utf8');
   assert.doesNotMatch(map, /Geocoder|importLibrary\('geocoding'\)/);
+  // The zone prop must reach the map: a local `let zone` (the circle) once
+  // shadowed it and every zone-only listing showed the load error.
+  const effect = map.slice(map.indexOf('useEffect('));
+  assert.doesNotMatch(effect, /(let|const|var)\s+zone/);
 });

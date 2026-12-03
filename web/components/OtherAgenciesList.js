@@ -5,7 +5,7 @@ import Price from '@/components/Price';
 import SafeImage from '@/components/SafeImage';
 import { feedLocationLine, listingImages } from '@/lib/listingView';
 import { trackWhatsAppSheet } from '@/lib/analyticsClient';
-import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { ICON_STROKE_WIDTH } from '@/lib/iconStyle';
 import { useT } from '@/lib/i18n/client';
 import ReturnAlertOffer from './ReturnAlertOffer';
 

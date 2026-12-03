@@ -371,7 +371,6 @@ async function runSalesCommissions({ fetchImpl = fetch } = {}) {
 }
 
 registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => runSalesCommissions() });
-
 /**
  * Everyone on the Pilot plan until PILOT_UNTIL (services/pilotExtension.js,
  * owner 2026-11-27): hourly, extends active Pilot memberships and gives one
@@ -381,6 +380,7 @@ registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => r
   // eslint-disable-next-line global-require
   registerJob(require('./pilotExtension').pilotExtensionJob);
 }
+
 
 /**
  * The launch morning run (services/growthDaily.js): the agents' referral
@@ -485,6 +485,16 @@ registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => r
   registerJob(portal.portalDailyJob);
   registerJob(portal.weeklySummaryJob);
   registerJob(portal.monthlyMarketJob);
+}
+
+/**
+ * « Clients sans réponse d'agent » (services/unansweredContacts.js): at 8:30
+ * Kinshasa, one message to the ops desk listing the direct contacts whose
+ * agent has not answered our alert after 4 h. UNANSWERED_CONTACTS_DIGEST=off.
+ */
+{
+  // eslint-disable-next-line global-require
+  registerJob(require('./unansweredContacts').unansweredContactsJob);
 }
 
 /**

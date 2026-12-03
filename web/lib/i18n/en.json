@@ -266,17 +266,7 @@
         "other": "{count} beds"
       },
       "bedsMinAria": "Minimum bedrooms",
-      "bedsMaxAria": "Maximum bedrooms",
-      "popularCommunesIn": "Popular Communes · {city}",
-      "seeCountIn": {
-        "one": "See {count} listing in {place}",
-        "other": "See {count} listings in {place}"
-      },
-      "seeCountNational": {
-        "one": "See {count} listing in the DRC",
-        "other": "See {count} listings in the DRC"
-      },
-      "heroPlaceholderIn": "e.g. {examples}"
+      "bedsMaxAria": "Maximum bedrooms"
     },
     "value": {
       "verifiedTitle": "Reviewed Listings",

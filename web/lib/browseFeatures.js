@@ -7,7 +7,6 @@ import { VIDEO_COUNT_SQL } from './listingVideos';
 import { communeSlug } from './seoPages';
 import { BLENDED_GUIDES_SQL, queryPriceGuides } from './marketGuide';
 import { ALL_CITIES } from './cities';
-import { memo } from './memo';
 
 /**
  * Things to browse for fun (growth plan items 27–31): the listing of the day,
@@ -161,14 +160,6 @@ export async function cachedPriceGuides() {
     return [];
   }
 }
-
-/**
- * getPriceGuides, five minutes old at most: every listing page links to its
- * price page (components/listings/ListingExploreLinks.js) and each price page
- * links to its neighbours, so the read would otherwise run per page view. The
- * medians move with the monthly snapshots and new listings, not by the minute.
- */
-export const cachedPriceGuides = () => memo('price-guides', 5 * 60_000, getPriceGuides);
 
 export async function getPriceGuide(slug) {
   const guides = await cachedPriceGuides();

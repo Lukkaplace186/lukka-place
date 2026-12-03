@@ -266,17 +266,7 @@
         "other": "{count} ch."
       },
       "bedsMinAria": "Chambres minimum",
-      "bedsMaxAria": "Chambres maximum",
-      "popularCommunesIn": "Communes populaires · {city}",
-      "seeCountIn": {
-        "one": "Voir {count} bien à {place}",
-        "other": "Voir {count} biens à {place}"
-      },
-      "seeCountNational": {
-        "one": "Voir {count} bien en RDC",
-        "other": "Voir {count} biens en RDC"
-      },
-      "heroPlaceholderIn": "Ex. : {examples}"
+      "bedsMaxAria": "Chambres maximum"
     },
     "value": {
       "verifiedTitle": "Annonces relues",

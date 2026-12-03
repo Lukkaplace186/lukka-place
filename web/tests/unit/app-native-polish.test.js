@@ -8,7 +8,8 @@ import path from 'node:path';
 
 const repo = path.join(process.cwd(), '..');
 const read = (rel) => readFileSync(path.join(repo, rel), 'utf8');
-const web = (rel) => readFileSync(path.join(process.cwd(), rel), 'utf8');
+// Line endings differ by checkout (CRLF on Windows): compare with LF.
+const web = (rel) => readFileSync(path.join(process.cwd(), rel), 'utf8').replace(/\r\n/g, '\n');
 
 test('iPhone: the page sits below the status bar on a white band, and does not bounce', () => {
   const vc = read('mobile/ios/App/App/MainViewController.swift');

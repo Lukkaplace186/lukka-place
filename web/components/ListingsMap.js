@@ -39,6 +39,7 @@ import {
   padBounds,
   parseBounds,
   targetView,
+  viewForBounds,
 } from '@/lib/mapViewport';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
@@ -812,20 +813,32 @@ export default function ListingsMap({
     }
 
     // Several communes ("Ngaliema ou Gombe"), 2026-12-03: framed on the
-    // listings that match them — the same extent the list counts — rather
-    // than the whole city (which showed five times the list's results) or
-    // the first commune alone. No match with a position: the city view.
+    // listings that match them — the same 83 the list counts, which the map
+    // then keeps showing (lib/listings.js mapKeepsCommunes) — rather than the
+    // whole city or the first commune alone. The zoom is computed for the
+    // part of the map the search bar and the count sheet leave clear: a
+    // fitBounds padded by both zoomed a phone out to Brazzaville. Never
+    // wider than one step out from the city view, so a stray coordinate
+    // cannot pull it out further. No match with a position: the city view.
     if (severalCommunes) {
       let cancelledCommunes = false;
       req.positioning = true;
       (async () => {
-        const extent = await fetchExtent(filterQuery);
+        const map = mapRef.current;
+        const extent = await fetchExtent(filterQuery, { pad: false });
+        if (cancelledCommunes) return;
+        const div = map.getDiv();
+        const { top, bottom } = chromeInsets(map);
+        const view = extent
+          ? viewForBounds(extent, { width: div?.clientWidth, height: (div?.clientHeight || 0) - top - bottom }, { padding: 20, minZoom: 11, maxZoom: 14 })
+          : null;
+        if (view) showView(map, view);
+        else fitTo(map, null, { home: homeViewRef.current });
+        await settled(map);
         if (cancelledCommunes) return;
         req.positioning = false;
-        // fitBounds settles asynchronously: the next idle is the baseline.
-        areaRef.current = { baseline: null, reported: null };
-        fitTo(mapRef.current, extent, { home: homeViewRef.current });
-        scheduleFetch();
+        areaRef.current = { baseline: viewKey(map), reported: null };
+        fetchMarkers({ force: true });
       })();
       return () => {
         cancelledCommunes = true;

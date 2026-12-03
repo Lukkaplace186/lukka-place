@@ -12,6 +12,7 @@ import { marketChipPct } from '../../lib/marketChip.js';
 import { chosenCommunes, opensOnCommunes } from '../../lib/mapViewport.js';
 import { equipmentConcepts, repeatsEquipment, withoutEquipmentRepeats } from '../../lib/equipmentOverlap.js';
 import { activeSectionId } from '../../lib/sectionSpy.js';
+import { mapKeepsCommunes } from '../../lib/listings.js';
 
 const web = (rel) => readFileSync(path.join(process.cwd(), rel), 'utf8').replace(/\r\n/g, '\n');
 const fr = JSON.parse(web('lib/i18n/fr.json'));
@@ -71,7 +72,16 @@ test('map: several communes open on their listings, one commune and no commune u
   assert.equal(opensOnCommunes(p('price_max=800')), false, 'no place: the city view');
   const map = web('components/ListingsMap.js');
   assert.match(map, /const severalCommunes = opensOnCommunes\(/);
-  assert.match(map, /if \(severalCommunes\) \{[\s\S]*?const extent = await fetchExtent\(filterQuery\);[\s\S]*?fitTo\(mapRef\.current, extent, \{ home: homeViewRef\.current \}\);/);
+  // Framed for the part of the map the controls leave clear (a padded fitBounds
+  // zoomed a phone out to Brazzaville), never wider than one step past the city view.
+  assert.match(map, /if \(severalCommunes\) \{[\s\S]*?const extent = await fetchExtent\(filterQuery, \{ pad: false \}\);[\s\S]*?viewForBounds\(extent, \{ width: div\?\.clientWidth, height: \(div\?\.clientHeight \|\| 0\) - top - bottom \}, \{ padding: 20, minZoom: 11, maxZoom: 14 \}\)[\s\S]*?if \(view\) showView\(map, view\);/);
+  // And the map keeps those communes: the same listings as the list.
+  assert.equal(mapKeepsCommunes({ commune: 'Ngaliema', communes: ['Ngaliema', 'Gombe'] }), true);
+  assert.equal(mapKeepsCommunes({ communes: ['Ngaliema', 'Gombe'] }), true);
+  assert.equal(mapKeepsCommunes({ commune: 'Gombe' }), false, 'one commune: the viewport model');
+  assert.equal(mapKeepsCommunes({ communes: ['Ngaliema', 'Gombe'], quartier: 'Binza' }), false);
+  assert.equal(mapKeepsCommunes({ communes: ['Ngaliema', 'Gombe'], radius: 'citywide' }), false);
+  assert.match(web('lib/listings.js'), /const dropPlace = bounds && !mapKeepsCommunes\(options\);\n  const \{ whereClause, params \} = buildFilters\(dropPlace \? withoutLocationFilters\(options\) : options\);/);
   assert.ok(map.indexOf('if (severalCommunes) {') < map.indexOf('if (!target) {'), 'before the city view');
 });
 

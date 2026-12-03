@@ -1715,9 +1715,21 @@ function withoutLocationFilters(options) {
  * @param {{south:number, west:number, north:number, east:number}|null} bounds
  * @returns {Promise<{markers: Object[], approximate: number, unlocated: number, unlocatedIds: Array<string|number>, truncated: boolean}>}
  */
+/**
+ * Several communes chosen ("Ngaliema ou Gombe", no quartier or landmark)
+ * stay a filter on the map (2026-12-03, owner review): the visitor picked
+ * them, and dropping them for the viewport showed "454 biens sur la carte"
+ * beside "83 résultats" in the list. One commune keeps the viewport model
+ * above (it opens on the commune, then panning out widens the area).
+ */
+export function mapKeepsCommunes(options = {}) {
+  return communeListOf(options).length > 1 && !options.quartier && !options.near && options.radius !== 'citywide';
+}
+
 export async function getMapMarkers(options = {}, bounds = null) {
   const zone = Array.isArray(options.zone) && options.zone.length >= 3 ? options.zone : null;
-  const { whereClause, params } = buildFilters(bounds ? withoutLocationFilters(options) : options);
+  const dropPlace = bounds && !mapKeepsCommunes(options);
+  const { whereClause, params } = buildFilters(dropPlace ? withoutLocationFilters(options) : options);
   const conditions = [whereClause];
   const values = [...params];
 

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from '@/components/IntentLink';
-import { useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { m } from 'motion/react';
 import { Bell, CircleDollarSign, History, LocateFixed, Sparkles } from 'lucide-react';
 import SearchBar from './SearchBar';
@@ -12,6 +12,8 @@ import AppPromoCarousel from './app/AppPromoCarousel';
 import RecentlyViewed from './RecentlyViewed';
 import HomeMarketExplorer from './HomeMarketExplorer';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { ALL_CITIES, DEFAULT_CITY, communeLabel } from '@/lib/cities';
+import { cityCommuneChips, communeResultsHref } from '@/lib/placeSuggestions';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { localizeHref } from '@/lib/localePaths';
 import { getEmptyRecentSearches, readRecentSearches, subscribeRecentSearches } from '@/lib/searchHistory';
@@ -31,6 +33,8 @@ const slide = {
   shown: (i = 0) => ({ x: 0, transition: { delay: 0.16 + 0.05 * i, type: 'spring', stiffness: 220, damping: 28 } }),
 };
 const RAIL_SIZE = 5;
+// Commune chips under the shortcuts: the chosen city's busiest.
+const CHIP_COUNT = 8;
 const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
 
 /**
@@ -51,6 +55,8 @@ export default function AppHomeTop({
   propertyTypes = [],
   communes = [],
   initialCount = null,
+  // Each city's live count per tab, for the card's city select ("Lubumbashi (21)").
+  cityCounts = null,
   savedSearch = null,
   listings = [],
   heroImage = null,
@@ -61,6 +67,11 @@ export default function AppHomeTop({
 }) {
   const t = useT();
   const locale = useLocale();
+  // The city chosen on the search card (SearchBar reports it): the commune
+  // chips are that city's, busiest first ("Toutes les villes": the busiest
+  // anywhere). `communes` holds every city's, most listings first.
+  const [ville, setVille] = useState(DEFAULT_CITY);
+  const chips = useMemo(() => cityCommuneChips(communes, ville, CHIP_COUNT), [communes, ville]);
   const rail = listings.slice(0, RAIL_SIZE);
   // "Reprendre" (app design 2026-11-26, the mockup's "continue where you left
   // off"): the latest saved search when the customer has one, else the last
@@ -85,7 +96,14 @@ export default function AppHomeTop({
       <AppHomeHero image={heroImage} />
 
       <m.div variants={rise} initial="hidden" animate="shown" custom={2} className="relative z-20 -mt-14 px-4">
-        <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} compact />
+        <SearchBar
+          propertyTypes={propertyTypes}
+          communes={communes}
+          initialCount={initialCount}
+          cityCounts={cityCounts}
+          onVilleChange={setVille}
+          compact
+        />
       </m.div>
 
       {/* One row under the search card (2026-12-03: two full rows pushed the
@@ -183,19 +201,23 @@ export default function AppHomeTop({
         {/* The popular communes: real names with listings behind them
             (cachedPopularCommunes), each with its live count ("Limete 316"),
             which replaced the "Où chercher" bar chart that repeated the same
-            numbers further down (2026-12-03). One of Kinshasa's 24 opens its
-            guide (/commune/<slug>); a commune of another city opens its
-            results. The row fades at its right edge so a cut-off chip reads
-            as "more", never as a chopped word. */}
-        {communes.length > 0 ? (
-          <nav aria-label={t('home.search.popularCommunes')} className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8">
-            {communes.map(({ commune, count, guideSlug }) => (
+            numbers further down (2026-12-03), of the city chosen on the card.
+            One of Kinshasa's 24 opens its guide (/commune/<slug>); a commune
+            of another city opens its results in that city. The row fades at
+            its right edge so a cut-off chip reads as "more", never as a
+            chopped word. */}
+        {chips.length > 0 ? (
+          <nav
+            aria-label={ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}
+            className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8"
+          >
+            {chips.map(({ commune, count, guideSlug }) => (
               <Link
                 key={commune}
-                href={localizeHref(guideSlug ? `/commune/${guideSlug}` : `/listings?commune=${encodeURIComponent(commune)}`, locale)}
+                href={localizeHref(guideSlug ? `/commune/${guideSlug}` : communeResultsHref(commune), locale)}
                 className="u-press u-chip"
               >
-                {commune}
+                {communeLabel(commune)}
                 {Number.isFinite(Number(count)) && Number(count) > 0 ? (
                   <span className="u-tabular font-normal text-ink-45">{Number(count)}</span>
                 ) : null}

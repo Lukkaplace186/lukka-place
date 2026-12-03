@@ -174,7 +174,7 @@ async function latestSavedSearch() {
  * listings. The website's marketing sections and the SEO markup are left
  * out; the tab bar replaces the footer.
  */
-async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
+async function AppHomePage({ propertyTypes, communes, total, cityCounts, heroImage }) {
   const t = await getT();
   const locale = await getLocale();
   const [savedSearch, featured, guides, articles] = await Promise.all([
@@ -195,6 +195,7 @@ async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
       // Each of Kinshasa's 24 communes carries the slug of its guide (/commune/<slug>).
       communes={communes.map((c) => ({ ...c, guideSlug: communeFromSlug(communeSlug(c.commune)) === c.commune ? communeSlug(c.commune) : null }))}
       initialCount={total}
+      cityCounts={cityCounts}
       savedSearch={savedSearch ? { query: savedSearch.query, label: savedSearch.label } : null}
       listings={featured.data || []}
       heroImage={heroImage}
@@ -223,8 +224,9 @@ export default async function HomePage() {
     getCityListingCounts('vente'),
   ]);
   const cityCounts = { location: rentCities, vente: saleCities };
-  // The app home draws a pill per commune it gets: its 8, as before.
-  if (app) return <AppHomePage propertyTypes={propertyTypes} communes={communes.slice(0, 8)} total={total} heroImage={heroImage} />;
+  // The app home gets every city's communes too: its chip row shows the eight
+  // of the city chosen on its card (2026-12-03).
+  if (app) return <AppHomePage propertyTypes={propertyTypes} communes={communes} total={total} cityCounts={cityCounts} heroImage={heroImage} />;
   // The profiles the footer shows, so Google ties them to the site (sameAs).
   const profiles = mergeSocialLinks(await getSocialLinks(), socialProfiles());
 

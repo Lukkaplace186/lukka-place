@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, MapPin, SlidersHorizontal } from 'lucide-react';
 import LocationAutocomplete from './LocationAutocomplete';
 import QueryAlertButton from './QueryAlertButton';
 import { feedAlertQuery, feedAlertReady } from '@/lib/feedAlertRules';
@@ -144,11 +144,18 @@ const FIELD_SELECT =
 
 /*
  * `compact` is the app's home screen (components/AppHomeTop.js, 2026-11-12):
- * tabs, one field with the criteria button beside it, and the button, so the
- * first listings reach the first screen. The field's label stays for screen
- * readers, and the commune pills move under the card (AppHomeTop draws them).
+ * tabs, the city, one field with the criteria button beside it, and the
+ * button, so the first listings reach the first screen. The labels stay for
+ * screen readers, and the commune pills move under the card (AppHomeTop draws
+ * them, for the city `onVilleChange` reports).
+ *
+ * The app's city is on screen too (2026-12-03, same rule as the website's
+ * hero, THE CITY IS ALWAYS ON SCREEN above): it used to sit in the criteria
+ * fold, so the card read "Voir 1038 biens à Kinshasa" and Lubumbashi could
+ * only be found by opening it. On the card it is a select with a pin and no
+ * visible label, to keep the first listings on the first screen.
  */
-export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null, compact = false }) {
+export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null, compact = false, onVilleChange = null }) {
   const t = useT();
   const [homeTab, setHomeTab] = useState(HERO_DEFAULT_TAB);
   const [propertyType, setPropertyType] = useState('');
@@ -258,13 +265,25 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
     if (next && next !== ALL_CITIES && typed && typed !== next) locationRef.current?.setQuery('');
   }
 
+  // The app home's commune chips follow the city chosen here.
+  useEffect(() => {
+    onVilleChange?.(ville);
+  }, [ville, onVilleChange]);
+
   // ---- Live result count -------------------------------------------------
   // Real `/api/listings/count` (the same endpoint FilterBar's Prix popover
   // uses — same parseListingsSearchParams, same getListings, same approved
   // filter), never a client-side guess. `initialCount` is the server's own
   // total for the default tab so the button ships with a real number in its
   // first paint instead of flashing a placeholder.
-  const [count, setCount] = useState(initialCount);
+  // The button names the city ("Voir 871 biens à Kinshasa"), so its first
+  // number is that city's own count for the default tab when the server sent
+  // one — the same figure the select shows beside "Kinshasa" — and the whole
+  // network's total otherwise.
+  const [count, setCount] = useState(() => {
+    const own = cityCounts?.[HERO_TRANSACTION_BY_TAB[HERO_DEFAULT_TAB]]?.cities?.[DEFAULT_CITY];
+    return Number.isFinite(own) ? own : initialCount;
+  });
   // Alternatives the results page would show when the exact count is zero
   // (the count endpoint's `suggested`) — see lib/listings.js relaxSearch.
   const [suggested, setSuggested] = useState(0);
@@ -425,13 +444,13 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   // call to action stands in; a zero-result search says it will show
   // suggestions when there are some.
   // Criteria set in the folded fields, so a closed fold never hides a choice.
-  const foldedActive = [compact && ville !== DEFAULT_CITY, Boolean(propertyType), Boolean(stagedBeds.beds_min || stagedBeds.beds_max), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
+  const foldedActive = [Boolean(propertyType), Boolean(stagedBeds.beds_min || stagedBeds.beds_max), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
   const folded = moreOpen ? '' : 'max-sm:hidden';
   const criteriaButton = (
     <button
       type="button"
       aria-expanded={moreOpen}
-      aria-controls={`hero-city hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
+      aria-controls={`hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
       aria-label={moreOpen ? t('home.search.fewerCriteria') : t('home.search.moreCriteria')}
       onClick={() => setMoreOpen((open) => !open)}
       className={`u-press relative flex h-[3.25rem] w-[3.25rem] flex-none items-center justify-center rounded-xl border transition-colors sm:hidden ${
@@ -511,7 +530,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
       {/* --- 2. Labelled fields ------------------------------------------ */}
       <div
-        className={`grid grid-cols-2 gap-x-3 gap-y-4 ${
+        className={`grid grid-cols-2 gap-x-3 ${compact ? 'gap-y-2.5' : 'gap-y-4'} ${
           isShortStay
             ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
             : bedsShown
@@ -519,14 +538,15 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
               : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)]'
         }`}
       >
-        {/* Never folded on the website: the city decides every result (see
-            THE CITY IS ALWAYS ON SCREEN above). The app's compact card keeps
-            it in its criteria fold, as that design has it. */}
-        <div className={`col-span-2 min-w-0 ${spanTop} ${compact ? folded : ''}`}>
-          <label htmlFor="hero-city" className={FIELD_LABEL}>
+        {/* Never folded, on the website or in the app: the city decides every
+            result (see THE CITY IS ALWAYS ON SCREEN above). The app's card
+            draws a pin where the website writes "Ville". */}
+        <div className={`col-span-2 min-w-0 ${spanTop}`}>
+          <label htmlFor="hero-city" className={compact ? 'max-sm:sr-only ' + FIELD_LABEL : FIELD_LABEL}>
             {t('home.search.city')}
           </label>
           <div className={FIELD_BOX}>
+            {compact ? <MapPin strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-45 sm:hidden" /> : null}
             <select
               id="hero-city"
               value={ville}
@@ -557,7 +577,9 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             id="hero-location"
             variant="hero"
             ariaLabel={t('home.search.locationLabel')}
-            placeholder={compact ? t('appShell.home.searchPlaceholder') : placeholder}
+            // The app's short "Commune ou quartier" while the city is Kinshasa
+            // or every city; another city's own places once one is chosen.
+            placeholder={compact && (ville === DEFAULT_CITY || ville === ALL_CITIES) ? t('appShell.home.searchPlaceholder') : placeholder}
             extraParams={extraParams}
             // Suggests the chosen city's communes first (empty box: all of them).
             city={ville}

@@ -5785,3 +5785,18 @@ simple as the desktop card.** Don't remove the select again.
   copy (`tests/unit/popular-searches.test.js`). Goma stays in the select.
 - Tests: `tests/unit/hero-city-select.test.js`; `hero-city-search` and
   `landing-conversion` updated.
+- **The store app's card too (2026-12-03).** `compact` (AppHomeTop) had kept
+  Ville in its criteria fold ("Voir 1038 biens à Kinshasa", Lubumbashi out of
+  sight). It is now the same unfolded select above the commune box, with a
+  pin instead of the visible "Ville" label; the fold's count no longer
+  includes it. The placeholder stays "Commune ou quartier" for Kinshasa and
+  Toutes les villes and names the city's own places otherwise. SearchBar
+  reports the city (`onVilleChange`) and AppHomeTop's commune chip row shows
+  that city's 8 (`cityCommuneChips`; the app home now gets all 60 communes
+  and `cityCounts`); a chip with no guide opens `/listings?ville=…&commune=…`
+  (`communeResultsHref`). Measured at 375×812: button ends at 492 px,
+  "Ajoutés récemment" at 578 px (630 px with "M'alerter" for another city).
+- **The button's first number is the default city's own count** when
+  `cityCounts` has it (`initialCount` is every city's total for the tab), so
+  "Kinshasa (1049)" and "Voir 1049 biens à Kinshasa" agree on first paint —
+  website and app.

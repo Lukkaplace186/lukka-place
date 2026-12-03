@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { enqueue, reset, calls } from '../support/fakePool.js';
 import { ALL_CITIES } from '@/lib/cities';
-import { HERO_CITY_ORDER, cityChoiceRows, matchCities, matchOtherCityCommunes, mergePlaceSuggestions } from '@/lib/placeSuggestions';
+import { HERO_CITY_ORDER, cityChoiceRows, cityCommuneChips, communeResultsHref, matchCities, matchOtherCityCommunes, mergePlaceSuggestions } from '@/lib/placeSuggestions';
 import { getCityListingCounts } from '@/lib/publicCities';
 import { searchGazetteer } from '@/lib/gazetteer';
 import fr from '../../lib/i18n/fr.json' with { type: 'json' };
@@ -135,4 +135,59 @@ test('the new strings exist in both languages, and no Goma in the copy', () => {
     assert.doesNotMatch(JSON.stringify(dict.home.search), /Goma/);
   }
   assert.equal(fr.home.search.locationLabel, 'Commune ou quartier');
+});
+
+// --- the app's card (2026-12-03) ------------------------------------------------
+// The store app's home card (compact) kept Ville in its criteria fold: the
+// button read "Voir 1038 biens à Kinshasa" and Lubumbashi was out of sight.
+
+test('the app card shows the city too, not in its criteria fold', () => {
+  const bar = read('components/SearchBar.js');
+  // Same unfolded box for every card; on the app's, a pin stands for "Ville".
+  assert.doesNotMatch(bar, /compact \? folded/);
+  assert.match(bar, /<label htmlFor="hero-city" className=\{compact \? 'max-sm:sr-only ' \+ FIELD_LABEL : FIELD_LABEL\}>/);
+  assert.match(bar, /\{compact \? <MapPin [^>]*sm:hidden" \/> : null\}/);
+  // The fold's count and its controls no longer include the city.
+  assert.match(bar, /const foldedActive = \[Boolean\(propertyType\),/);
+  assert.doesNotMatch(bar, /aria-controls=\{`hero-city /);
+  // The placeholder names the chosen city's places once it is not Kinshasa.
+  assert.match(bar, /placeholder=\{compact && \(ville === DEFAULT_CITY \|\| ville === ALL_CITIES\) \? t\('appShell\.home\.searchPlaceholder'\) : placeholder\}/);
+  // The card reports its city to the app home.
+  assert.match(bar, /onVilleChange\?\.\(ville\);/);
+});
+
+test('the app home passes the counts and every city’s communes', () => {
+  const page = read('app/(site)/(home)/page.js');
+  assert.match(page, /if \(app\) return <AppHomePage propertyTypes=\{propertyTypes\} communes=\{communes\} total=\{total\} cityCounts=\{cityCounts\}/);
+  assert.match(page, /cityCounts=\{cityCounts\}\s*savedSearch=/);
+  const top = read('components/AppHomeTop.js');
+  assert.match(top, /cityCounts=\{cityCounts\}\s*onVilleChange=\{setVille\}\s*compact/);
+  assert.match(top, /const chips = useMemo\(\(\) => cityCommuneChips\(communes, ville, CHIP_COUNT\), \[communes, ville\]\);/);
+  assert.match(top, /\{chips\.map\(/);
+  assert.match(top, /guideSlug \? `\/commune\/\$\{guideSlug\}` : communeResultsHref\(commune\)/);
+});
+
+test('the app’s commune chips are the chosen city’s, busiest first', () => {
+  const communes = [
+    { commune: 'Limete', count: 316 },
+    { commune: 'Gombe', count: 200 },
+    { commune: 'Kampemba', count: 9 },
+    { commune: 'Lubumbashi', count: 7 },
+    { commune: 'Ngaliema', count: 150 },
+  ];
+  assert.deepEqual(cityCommuneChips(communes, 'Kinshasa', 8).map((c) => c.commune), ['Limete', 'Gombe', 'Ngaliema']);
+  assert.deepEqual(cityCommuneChips(communes, 'Lubumbashi', 8).map((c) => c.commune), ['Kampemba', 'Lubumbashi']);
+  assert.deepEqual(cityCommuneChips(communes, ALL_CITIES, 2).map((c) => c.commune), ['Limete', 'Gombe']);
+  // A city with no listed commune draws no row.
+  assert.deepEqual(cityCommuneChips(communes, 'Matadi', 8), []);
+});
+
+test('a chip of another city opens its results in that city', () => {
+  assert.equal(communeResultsHref('Kampemba'), '/listings?ville=Lubumbashi&commune=Kampemba');
+  assert.equal(communeResultsHref('Limete'), '/listings?commune=Limete');
+});
+
+test('the button’s first number is the chosen city’s, as the select shows it', () => {
+  const bar = read('components/SearchBar.js');
+  assert.match(bar, /const own = cityCounts\?\.\[HERO_TRANSACTION_BY_TAB\[HERO_DEFAULT_TAB\]\]\?\.cities\?\.\[DEFAULT_CITY\];\s*return Number\.isFinite\(own\) \? own : initialCount;/);
 });

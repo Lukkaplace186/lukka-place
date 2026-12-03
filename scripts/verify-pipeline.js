@@ -21106,6 +21106,76 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       for (const c of ['public_description', 'public_description_hash', 'public_description_at']) assert.ok(cols.includes(c), c);
     });
   }
+  // ---------------------------------------------------------------------------
+  // §146 AI cover choice for WhatsApp listings (2026-12-03) — services/coverPhotoAi.js
+  // ---------------------------------------------------------------------------
+  console.log('\n§146 AI cover choice: off unless COVER_AI_PICK=on, one low-detail call, the agent\'s order otherwise');
+  {
+    const cover = require('../services/coverPhotoAi');
+    const sharp = require('sharp');
+    const os = require('os');
+    const dir146 = fs.mkdtempSync(path.join(os.tmpdir(), 'cover146-'));
+    const files146 = [];
+    const colours146 = [[40, 40, 40], [230, 230, 220], [120, 90, 60]];
+    for (let i = 0; i < colours146.length; i += 1) {
+      const [r, g, b] = colours146[i];
+      const file = path.join(dir146, `p${i}.jpg`);
+      await sharp({ create: { width: 800, height: 600, channels: 3, background: { r, g, b } } }).jpeg().toFile(file);
+      files146.push(file);
+    }
+    const photos146 = ['/uploads/p0.jpg', '/uploads/p1.jpg', '/uploads/p2.jpg'];
+    const resolve146 = (web) => files146[photos146.indexOf(web)];
+    const calls146 = [];
+    const fakeClient = (answer) => ({
+      chat: {
+        completions: {
+          create: async (req) => {
+            calls146.push(req);
+            return { model: 'gpt-4o', choices: [{ message: { content: answer } }], usage: { prompt_tokens: 300, completion_tokens: 5 } };
+          },
+        },
+      },
+    });
+    const quiet = { log() {}, warn() {} };
+    const before146 = process.env.COVER_AI_PICK;
+
+    await checkAsync('§146 off by default: no call, the agent\'s order', async () => {
+      delete process.env.COVER_AI_PICK;
+      calls146.length = 0;
+      const out = await cover.coverFirst(photos146, { client: fakeClient('{"cover":1}'), resolveLocalPath: resolve146, log: quiet });
+      assert.strictEqual(out, photos146);
+      assert.strictEqual(calls146.length, 0);
+    });
+    await checkAsync('§146 on: one call, low-detail thumbnails, the chosen photo first, the rest in order', async () => {
+      process.env.COVER_AI_PICK = 'on';
+      calls146.length = 0;
+      const out = await cover.coverFirst(photos146, { client: fakeClient('{"cover":1}'), resolveLocalPath: resolve146, log: quiet });
+      assert.deepStrictEqual(out, ['/uploads/p1.jpg', '/uploads/p0.jpg', '/uploads/p2.jpg']);
+      assert.strictEqual(calls146.length, 1);
+      const images = calls146[0].messages[0].content.filter((c) => c.type === 'image_url');
+      assert.strictEqual(images.length, 3);
+      assert.ok(images.every((c) => c.image_url.detail === 'low' && c.image_url.url.startsWith('data:image/jpeg;base64,')));
+      assert.strictEqual(calls146[0].model, 'gpt-4o');
+    });
+    await checkAsync('§146 a bad answer, an out-of-range index or an error keeps the agent\'s order', async () => {
+      process.env.COVER_AI_PICK = 'on';
+      for (const answer of ['nope', '{"cover":9}', '{"cover":-1}']) {
+        assert.deepStrictEqual(await cover.coverFirst(photos146, { client: fakeClient(answer), resolveLocalPath: resolve146, log: quiet }), photos146, answer);
+      }
+      const broken = { chat: { completions: { create: async () => { throw new Error('quota'); } } } };
+      assert.deepStrictEqual(await cover.coverFirst(photos146, { client: broken, resolveLocalPath: resolve146, log: quiet }), photos146);
+      assert.deepStrictEqual(await cover.coverFirst(['/one.jpg'], { client: fakeClient('{"cover":0}'), resolveLocalPath: resolve146, log: quiet }), ['/one.jpg']);
+    });
+    check('§146 the sync asks only on a first publish and saves the order on the SQLite row', () => {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'postgres.js'), 'utf8');
+      assert.match(src, /if \(hasPhotos && wasInsert && row\.photos\.length > 1\) \{\s*const ordered = await coverFirst\(row\.photos, \{ resolveLocalPath \}\);/);
+      assert.match(src, /UPDATE listings SET photos = \? WHERE id = \?'\)\.run\(JSON\.stringify\(ordered\), row\.id\)/);
+    });
+    if (before146 === undefined) delete process.env.COVER_AI_PICK;
+    else process.env.COVER_AI_PICK = before146;
+    fs.rmSync(dir146, { recursive: true, force: true });
+  }
+
 
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);

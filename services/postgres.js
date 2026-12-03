@@ -43,7 +43,8 @@ const { normaliseCommercialSpecs } = require('./commercial');
 const { normaliseListingDetails } = require('./listingDetails');
 const { Pool } = require('pg');
 const { handleConnectionErrors } = require('./pgPoolErrors');
-const { uploadListingPhotos, uploadListingVideos } = require('./supabaseStorage');
+const { uploadListingPhotos, uploadListingVideos, resolveLocalPath } = require('./supabaseStorage');
+const { coverFirst } = require('./coverPhotoAi');
 const { resolveCommune, resolveQuartier, tidyListingLocation, LOCATIONS } = require('./locations');
 const { cityOfCommune, communeLabel, resolveCity, DEFAULT_CITY } = require('./cities');
 const { storeListingCoordinates, locationInputsChanged } = require('./geocoding');
@@ -1204,6 +1205,21 @@ async function syncListingToPostgres(row, options = {}) {
     // outside the DB transaction above, and best-effort: a Storage hiccup
     // must not undo an otherwise-successful property sync.
     let uploadedUrls = [];
+    // First publish of a WhatsApp listing: the vision model may pick a better
+    // cover (services/coverPhotoAi.js, OFF unless COVER_AI_PICK=on). The order
+    // is saved on the SQLite row, so later syncs keep it and an agent's own
+    // reordering is never overruled.
+    if (hasPhotos && wasInsert && row.photos.length > 1) {
+      const ordered = await coverFirst(row.photos, { resolveLocalPath });
+      if (ordered !== row.photos && ordered[0] !== row.photos[0]) {
+        row.photos = ordered;
+        try {
+          if (row.id) require('./db').db.prepare('UPDATE listings SET photos = ? WHERE id = ?').run(JSON.stringify(ordered), row.id);
+        } catch (err) {
+          console.warn(`[cover] listing #${row.id}: order not saved locally: ${err.message}`);
+        }
+      }
+    }
     if (hasPhotos) {
       uploadedUrls = await uploadListingPhotos(row.photos, propertyId).catch((err) => {
         console.warn(`[postgres] photo upload failed for listing #${row.id}: ${err.message}`);

@@ -77,6 +77,25 @@ export function cardPromoBadge(listing) {
   return listing.is_fresh === true ? { kind: 'fresh' } : null;
 }
 
+/**
+ * "Nouveau" only where it stands out (2026-12-03, owner): with ~60 listings a
+ * day it was on almost every card, so it said nothing. When more than a third
+ * of a list (3 cards or more) is new, that list shows no "Nouveau" at all — a
+ * newest-first rail like "Ajoutés récemment" never does, its title already
+ * says it. `is_fresh` itself is unchanged (the database decides it); a price
+ * cut still shows. Pure, run on the server with the rows, so the server and
+ * the phone render the same badges.
+ */
+export const FRESH_STANDS_OUT_SHARE = 1 / 3;
+
+export function quietCommonFreshness(rows) {
+  const list = rows || [];
+  if (list.length < 3) return list;
+  const fresh = list.filter((row) => row?.is_fresh === true).length;
+  if (fresh / list.length <= FRESH_STANDS_OUT_SHARE) return list;
+  return list.map((row) => (row?.is_fresh === true ? { ...row, is_fresh: false, fresh_quieted: true } : row));
+}
+
 const DATE_FORMATTERS = {
   fr: new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: LISTING_TIME_ZONE }),
   en: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: LISTING_TIME_ZONE }),

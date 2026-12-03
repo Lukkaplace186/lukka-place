@@ -57,3 +57,20 @@ test('the card never decides freshness with the browser clock', () => {
   const source = readFileSync(new URL('../../components/ListingBadges.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /Date\.now\(\)/);
 });
+
+test('"Nouveau" only where it stands out: more than a third of a list new, none shown (2026-12-03)', async () => {
+  const { quietCommonFreshness, cardPromoBadge } = await import('@/lib/listingView');
+  const row = (id, fresh, extra = {}) => ({ id, is_fresh: fresh, price: 500, ...extra });
+  // A newest-first rail: every card new, so no card says it.
+  const rail = quietCommonFreshness([row(1, true), row(2, true), row(3, true)]);
+  assert.ok(rail.every((r) => cardPromoBadge(r) === null));
+  // One new card in six stands out and keeps its badge.
+  const mixed = quietCommonFreshness([row(1, true), row(2, false), row(3, false), row(4, false), row(5, false), row(6, false)]);
+  assert.deepEqual(cardPromoBadge(mixed[0]), { kind: 'fresh' });
+  // A price cut is not "Nouveau": it still shows.
+  const cut = quietCommonFreshness([row(1, true, { price_drop_from: 600 }), row(2, true), row(3, true)]);
+  assert.equal(cardPromoBadge(cut[0])?.kind, 'priceDrop');
+  // Two cards or fewer: nothing to compare with.
+  assert.equal(quietCommonFreshness([row(1, true), row(2, true)])[0].is_fresh, true);
+  assert.match(readFileSync('lib/listings.js', 'utf8'), /return quietCommonFreshness\(\(rows \|\| \[\]\)\.map/);
+});

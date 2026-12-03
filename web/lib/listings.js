@@ -17,6 +17,7 @@ import { PRACTICAL_SQL } from './practicalFacts';
 import { AGENCY_CAP_MAX_ROWS, NEW_AGENCY_DAYS, capPerAgency } from './agencyCap';
 import { SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW, pickDiverseSimilar } from './similarSearch';
 import { CONFIRM_AFTER_DAYS, badgeConfirmationDate, formatConfirmationDate } from './listingAvailability';
+import { quietCommonFreshness } from './listingView';
 
 /**
  * Every read against `properties` filters on this — no exceptions. There is
@@ -278,7 +279,8 @@ export function availabilityBadge(row, now = new Date()) {
 
 function withAvailabilityBadges(rows) {
   const now = new Date();
-  return (rows || []).map((row) => ({ ...row, availability_badge: availabilityBadge(row, now) }));
+  // "Nouveau" only where it stands out in this list (lib/listingView.js).
+  return quietCommonFreshness((rows || []).map((row) => ({ ...row, availability_badge: availabilityBadge(row, now) })));
 }
 
 const SELECT_FIELDS = `

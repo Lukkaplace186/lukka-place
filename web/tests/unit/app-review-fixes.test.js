@@ -147,3 +147,12 @@ test('listing page details: French case, "celui-ci" kept whole, equipment said o
   assert.match(nav, /window\.addEventListener\('scroll', onScroll, \{ passive: true \}\)/);
   assert.doesNotMatch(nav, /IntersectionObserver\(/);
 });
+
+test('the store app wears the brand blue #144FC5; the website keeps its royal blue', () => {
+  const css = web('app/globals.css');
+  const block = css.slice(css.indexOf('/* The store app wears the owner\'s brand blue'));
+  assert.match(block, /html\[data-app\] \{\n  --blue: #144fc5;\n  --blue-deep: #144fc5;\n  --blue-900: #0e3a94;/);
+  assert.match(css, /^  --blue: #1e3aa8;$/m, 'the website keeps its own blue');
+  // The app's logo artwork is that same blue.
+  assert.match(css, /--color-blue: var\(--blue\);/, 'utilities follow the token');
+});

@@ -1678,6 +1678,20 @@ html[data-app] {
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* The store app wears the owner's brand blue (2026-12-03, owner: "change the
+   blue to my brand blue" — #144FC5, the blue of the logo artwork, the app
+   icon and the ads). Buttons, links, tabs, pins and tints follow; the website
+   keeps the royal blue above. One shade for fills and text alike (white on
+   it 6.4:1, it on white 6.4:1, both AA); presses go one step deeper. */
+html[data-app] {
+  --blue: #144fc5;
+  --blue-deep: #144fc5;
+  --blue-900: #0e3a94;
+  --blue-400: #5a84e2;
+  --blue-tint: #ecf2fd;
+  --shadow-royal: 0 10px 24px -10px rgba(20, 79, 197, 0.45);
+  --shadow-focus: 0 0 0 3px rgba(90, 132, 226, 0.35);
+}
 html[data-app] body {
   overscroll-behavior: none;
 }

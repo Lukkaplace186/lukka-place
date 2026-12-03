@@ -7,7 +7,7 @@ import SignupNudge from '@/components/SignupNudge';
 import SiteShell from '@/components/SiteShell';
 import Footer from '@/components/Footer';
 // The app's chrome loads on demand, only in app mode (components/app/AppChrome.js).
-import { AppMotion, AppPullToRefresh, AppTabBar, AppTopBar } from '@/components/app/AppChrome';
+import { AppPullToRefresh, AppTabBar, AppTopBar } from '@/components/app/AppChrome';
 import { isAppRequest } from '@/lib/appMode';
 import FavoriteResumeHandler from '@/components/FavoriteResumeHandler';
 import AccountLimitNotice from '@/components/AccountLimitNotice';
@@ -100,9 +100,11 @@ export default async function SiteLayout({ children }) {
   const welcome = welcomeFromCookie((await cookies()).get(WELCOME_COOKIE)?.value);
 
   // Inside the store app (lib/appModeRules.js): the app's top bar and tab bar
-  // instead of the website's header and footer, the motion provider, and the
-  // display serif. The website is drawn exactly as before.
-  const Chrome = app ? AppMotion : Passthrough;
+  // instead of the website's header and footer. The website is drawn exactly
+  // as before. The motion provider no longer wraps every app page
+  // (2026-12-03): only the screens that use the library load it
+  // (AppFilterSheet, AppVisitBooking, AppSavedScreen, AppChatList).
+  const Chrome = Passthrough;
 
   return (
     <I18nProvider locale={locale} messages={messages}>

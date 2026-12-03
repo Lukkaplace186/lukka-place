@@ -2,7 +2,6 @@
 
 import Link from '@/components/IntentLink';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { m } from 'motion/react';
 import { Activity, Search, Heart, User } from 'lucide-react';
 import { appHaptic } from '@/lib/appBridge';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
@@ -45,6 +44,7 @@ export default function AppTabBar() {
   const mapView = useSearchParams()?.get('view') === 'map';
   if (hidesAppTabs(pathname) || mapView) return null;
   const active = activeAppTab(pathname);
+  const activeIndex = APP_TABS.findIndex((tab) => tab.key === active);
 
   return (
     <>
@@ -53,6 +53,21 @@ export default function AppTabBar() {
         aria-label={t('nav.appTabs')}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
       >
+        {/* The logo's roofline over the active tab (app design 2026-11-26):
+            one indicator that slides to the tab tapped (.app-tab-roof, a CSS
+            transition — it was a motion shared-layout animation, 2026-12-03). */}
+        {activeIndex >= 0 ? (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-0 max-w-lg">
+            <span
+              className="app-tab-roof absolute left-0 top-1 flex justify-center text-blue"
+              style={{ width: `${100 / APP_TABS.length}%`, translate: `${activeIndex * 100}% 0` }}
+            >
+              <svg viewBox="0 0 30 10" className="h-2.5 w-8" fill="none">
+                <path d="M2 9.5 15 1.5 28 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="square" />
+              </svg>
+            </span>
+          </div>
+        ) : null}
         <ul className="mx-auto grid h-[4.25rem] max-w-lg grid-cols-4">
           {APP_TABS.map((tab) => {
             const Icon = ICONS[tab.key];
@@ -60,21 +75,6 @@ export default function AppTabBar() {
             const badge = tab.key === 'account' ? unreadMessages : tab.key === 'activity' ? unreadAlerts : 0;
             return (
               <li key={tab.key} className="relative">
-                {isActive ? (
-                  // The logo's roofline over the active tab (app design
-                  // 2026-11-26), in place of the plain bar. The wrapper
-                  // carries the layout animation, so the svg keeps its shape.
-                  <m.span
-                    layoutId="app-tab-active"
-                    aria-hidden="true"
-                    className="absolute inset-x-0 top-1 flex justify-center text-blue"
-                    transition={{ type: 'spring', stiffness: 520, damping: 40 }}
-                  >
-                    <svg viewBox="0 0 30 10" className="h-2.5 w-8" fill="none">
-                      <path d="M2 9.5 15 1.5 28 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="square" />
-                    </svg>
-                  </m.span>
-                ) : null}
                 <Link
                   href={localizeHref(tab.href, locale)}
                   aria-current={isActive ? 'page' : undefined}

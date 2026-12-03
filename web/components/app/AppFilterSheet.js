@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useT } from '@/lib/i18n/client';
 import { useBackToClose } from '@/lib/useBackToClose';
 import { appHaptic } from '@/lib/appBridge';
+import AppMotion from './AppMotion';
 
 /**
  * The app design's "Filters" bottom sheet, around FilterModal's own fields
@@ -19,7 +20,7 @@ import { appHaptic } from '@/lib/appBridge';
  * Radix keeps the focus trap, Escape and the overlay; motion moves the panel.
  * Loaded through next/dynamic from FilterModal, in app mode only.
  */
-export default function AppFilterSheet({ open, onClose, onApply: applyFilters, onReset, applyLabel, resultPending, children }) {
+function AppFilterSheetScreen({ open, onClose, onApply: applyFilters, onReset, applyLabel, resultPending, children }) {
   const t = useT();
   const dragControls = useDragControls();
   // The panel's own offset: the finger moves it, release animates it.
@@ -94,5 +95,18 @@ export default function AppFilterSheet({ open, onClose, onApply: applyFilters, o
         </m.div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/**
+ * The motion library's features wrap only the app screens that animate with
+ * it (2026-12-03): the provider used to wrap every app page, which put the
+ * library in every first load. This screen loads it when it opens.
+ */
+export default function AppFilterSheet(props) {
+  return (
+    <AppMotion>
+      <AppFilterSheetScreen {...props} />
+    </AppMotion>
   );
 }

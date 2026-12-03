@@ -19,7 +19,7 @@ test('the viewer has its own close button, above the stage, and pauses on close'
   assert.match(viewer, /aria-label=\{t\('listings\.gallery\.close'\)\}/);
   assert.match(viewer, /h-11 w-11/, 'a 44px target');
   assert.match(gallery, /videoRef\.current\?\.pause\(\)/);
-  assert.match(viewer, /e\.target === e\.currentTarget\) closeLightbox\(\)/, 'a tap on the bare stage closes');
+  assert.match(viewer, /e\.target === e\.currentTarget \|\| e\.target === layerRef\.current\) closeLightbox\(\)/, 'a tap on the bare stage closes');
   assert.match(viewer, /dy > SWIPE_CLOSE_PX/, 'a swipe down closes');
   assert.doesNotMatch(viewer, /<video[\s\S]*?className="h-full w-full/, 'the video leaves stage around it');
 });

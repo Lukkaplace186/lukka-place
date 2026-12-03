@@ -1,9 +1,8 @@
 'use client';
 
 import Link from '@/components/IntentLink';
-import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useMotionValueEvent, useScroll } from 'motion/react';
+import { useScrolledPast } from '@/lib/useScrolledPast';
 import { Bell, ChevronLeft } from 'lucide-react';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -41,9 +40,7 @@ export default function AppTopBar() {
   const router = useRouter();
   const onHome = pathname === '/';
   // Past the hero's title the bar becomes the ordinary white one.
-  const [scrolled, setScrolled] = useState(false);
-  const { scrollY } = useScroll();
-  useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > 150));
+  const scrolled = useScrolledPast(150);
   const overPhoto = onHome && !scrolled;
   // A listing and its booking screen have no tab bar: the way out is here.
   const withBack = hidesAppTabs(pathname) && !isWelcomePath(pathname);

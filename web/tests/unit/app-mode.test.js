@@ -57,7 +57,9 @@ test('the site layout swaps the footer for the tabs in app mode, and /app sets t
   const layout = read('app/(site)/layout.js');
   assert.match(layout, /\{app \? \(\s*<Suspense fallback=\{null\}>\s*<AppTabBar \/>\s*<\/Suspense>\s*\) : \(\s*<Footer \/>/);
   assert.match(layout, /\{app \? \(\s*<AppTopBar \/>\s*\) : \(\s*<Header /, 'the app top bar replaces the header');
-  assert.match(layout, /const Chrome = app \? AppMotion : Passthrough/, 'motion only in app mode');
+  // Motion loads only with the screens that use it (2026-12-03), never on every app page.
+  assert.match(layout, /const Chrome = Passthrough;/, 'no motion provider around every page');
+  for (const file of ['components/app/AppFilterSheet.js', 'components/app/AppVisitBooking.js', 'components/app/AppSavedScreen.js']) assert.match(read(file), /<AppMotion>/, file);
   assert.match(layout, /'appShell'/, 'the app wording ships with the site namespaces');
   const route = read('app/app/route.js');
   assert.match(route, /cookies\.set\(APP_MODE_COOKIE, '1'/);
@@ -85,7 +87,9 @@ test('in the app the home page is the design search home, on real data', () => {
   // place until the motion code arrived (app-native-polish.test.js).
   for (const file of [top, hero]) assert.doesNotMatch(file, /initial="hidden"/);
   // The scroll effects are off for a phone set to reduce motion.
-  assert.match(hero, /style=\{still \? undefined : \{ y: photoY, scale: photoScale \}\}/);
+  // The parallax is a CSS scroll timeline now, off under reduced motion (app/globals.css).
+  assert.match(hero, /className="app-hero-photo absolute inset-0"/);
+  assert.match(read('app/globals.css'), /\.app-hero-photo \{\s*animation: app-hero-photo linear both;\s*animation-timeline: scroll\(root\);/);
   // Homes carry the screen: a rail of the newest, then the rest; brass only for a verified agent.
   assert.match(top, /<AppRailCard listing=\{listing\} priority=\{index === 0\} \/>/);
   assert.match(read('components/app/AppVerifiedMark.js'), /if \(!listing\?\.agent_verification_level\) return null;/);
@@ -102,7 +106,7 @@ test('unread app alerts sit on the top bar bell, unread messages on the Account 
   const bar = read('components/AppTabBar.js');
   assert.match(bar, /useChatUnread\('customer', \{ enabled: loggedIn \}\)/);
   assert.match(bar, /tab\.key === 'account' \? unreadMessages : tab\.key === 'activity' \? unreadAlerts : 0/);
-  assert.match(bar, /layoutId="app-tab-active"/, 'the active marker slides between tabs');
+  assert.match(bar, /className="app-tab-roof /, 'the active marker slides between tabs (CSS transition)');
   // The counts are read before the listing page's early return (hooks order).
   assert.ok(bar.indexOf('useChatUnread(') < bar.indexOf('if (hidesAppTabs(pathname) || mapView) return null'));
   const hook = read('lib/useAlertsUnread.js');

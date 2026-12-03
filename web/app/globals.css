@@ -1774,3 +1774,46 @@ html[data-app] :is(input, textarea, [contenteditable='true']) {
 html[data-app] :is(a, button, [role='button'], label, summary) {
   touch-action: manipulation;
 }
+
+/* The app home's hero follows the scroll (components/app/AppHomeHero.js,
+   2026-12-03): the photo drifts down 110px and grows 1.02 → 1.12 over the
+   first 360px, the title rises 28px and fades between 40 and 200px. CSS
+   scroll timelines run off the main thread; the same values the motion
+   library computed in JavaScript before. No support, or reduced motion: still. */
+.app-hero-photo {
+  scale: 1.02;
+}
+@keyframes app-hero-photo {
+  from { translate: 0 0; scale: 1.02; }
+  to { translate: 0 110px; scale: 1.12; }
+}
+@keyframes app-hero-title {
+  0% { translate: 0 0; opacity: 1; }
+  18% { opacity: 1; }
+  91% { opacity: 0; }
+  100% { translate: 0 -28px; opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .app-hero-photo {
+      animation: app-hero-photo linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 360px;
+    }
+    .app-hero-title {
+      animation: app-hero-title linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 220px;
+    }
+  }
+}
+
+/* The tab bar's roofline slides to the tab tapped (components/AppTabBar.js,
+   2026-12-03): one indicator, a CSS transition on translate, in place of the
+   motion library's shared-layout animation. */
+.app-tab-roof {
+  transition: translate 300ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-tab-roof { transition: none; }
+}

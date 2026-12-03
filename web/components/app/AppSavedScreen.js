@@ -13,6 +13,7 @@ import { ALERT_FREQUENCY_LABEL_KEYS, DEFAULT_ALERT_FREQUENCY } from '@/lib/alert
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 import { updateAlertPreferencesAction } from '@/app/(site)/compte/client/actions';
+import AppMotion from './AppMotion';
 
 const EMPTY = [];
 
@@ -192,7 +193,7 @@ function SearchesTab({ accountSearches }) {
  * (null when signed out); the switch writes through the Alertes tab's own
  * action, so both always agree.
  */
-export default function AppSavedScreen({ accountSearches = null, initialTab = 'homes' }) {
+function AppSavedScreenScreen({ accountSearches = null, initialTab = 'homes' }) {
   const t = useT();
   const [tab, setTab] = useState(initialTab);
 
@@ -217,5 +218,18 @@ export default function AppSavedScreen({ accountSearches = null, initialTab = 'h
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The motion library's features wrap only the app screens that animate with
+ * it (2026-12-03): the provider used to wrap every app page, which put the
+ * library in every first load. This screen loads it when it opens.
+ */
+export default function AppSavedScreen(props) {
+  return (
+    <AppMotion>
+      <AppSavedScreenScreen {...props} />
+    </AppMotion>
   );
 }

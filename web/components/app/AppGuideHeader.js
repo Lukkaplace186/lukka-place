@@ -1,8 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMotionValueEvent, useScroll } from 'motion/react';
+import { useScrolledPast } from '@/lib/useScrolledPast';
 import { ChevronLeft } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { localizeHref } from '@/lib/localePaths';
@@ -22,9 +21,7 @@ export default function AppGuideHeader({ title, subtitle = null, upHref = '/', s
   const t = useT();
   const locale = useLocale();
   const router = useRouter();
-  const [scrolled, setScrolled] = useState(false);
-  const { scrollY } = useScroll();
-  useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > 190));
+  const scrolled = useScrolledPast(190);
   const white = solid || scrolled;
 
   function goBack() {

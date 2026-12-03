@@ -21,6 +21,7 @@ import { listingImages, locationLine } from '@/lib/listingView';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { submitVisitRequestAction } from '@/app/(site)/listings/[id]/actions';
+import AppMotion from './AppMotion';
 
 const VISIT_ERROR_KEYS = { phone: 'enquiry.errors.phone', time: 'enquiry.errors.time', closed: 'enquiry.errors.closed', 1: 'enquiry.errors.failed' };
 const FIELD = 'u-focus-ring h-12 w-full rounded-xl border border-line bg-surface px-3.5 text-[0.9375rem] text-ink placeholder:text-ink-35';
@@ -87,7 +88,7 @@ function ListingSummary({ listing }) {
  * Not in the design and deliberately: "add to calendar" (the time is a
  * request until the agent confirms it).
  */
-export default function AppVisitBooking({ listing, sent = null, error = null, sentVideo = false }) {
+function AppVisitBookingScreen({ listing, sent = null, error = null, sentVideo = false }) {
   const t = useT();
   const locale = useLocale();
   const uid = useId();
@@ -296,5 +297,18 @@ export default function AppVisitBooking({ listing, sent = null, error = null, se
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * The motion library's features wrap only the app screens that animate with
+ * it (2026-12-03): the provider used to wrap every app page, which put the
+ * library in every first load. This screen loads it when it opens.
+ */
+export default function AppVisitBooking(props) {
+  return (
+    <AppMotion>
+      <AppVisitBookingScreen {...props} />
+    </AppMotion>
   );
 }

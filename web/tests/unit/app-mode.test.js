@@ -82,7 +82,7 @@ test('in the app the home page is the design search home, on real data', () => {
   assert.match(appHome, /heroImage=\{heroImage\}/);
   assert.match(hero, /image\?\.imageUrl \? <Picture src=\{image\.imageUrl\} alt=\{image\.alt \|\| ''\} \/> : <Picture src=\{heroSunlit\} alt="" blur \/>/);
   // The entrance moves, never fades: the server HTML must show the search card.
-  for (const [file, name] of [[top, 'rise'], [top, 'slide'], [top, 'settle'], [hero, 'rise']]) {
+  for (const [file, name] of [[top, 'rise'], [top, 'slide'], [hero, 'rise']]) {
     const block = file.slice(file.indexOf(`const ${name}`), file.indexOf('};', file.indexOf(`const ${name}`)));
     assert.ok(block.length > 20, name);
     assert.doesNotMatch(block, /opacity/, name);
@@ -342,15 +342,14 @@ test('the UI kit in the app screens: badges, booking alert and spinner, saved sk
   assert.match(menu, /const FAQ = \['visit', 'whatsapp', 'costs', 'alerts'\];/);
   assert.match(menu, /<Accordion type="single" collapsible/);
   const home = read('components/AppHomeTop.js');
-  assert.match(home, /href: localizeHref\(`\/listings\?commune=\$\{encodeURIComponent\(c\.commune\)\}`, locale\)/);
-  assert.match(home, /communes\.length >= 3 \?/, 'no chart for one or two communes');
+  // "Où chercher" became the counts on the commune chips (2026-12-03, app-native-polish.test.js).
+  assert.doesNotMatch(home, /ChartBars/);
   for (const lang of ['fr', 'en']) {
     const app = JSON.parse(read(`lib/i18n/${lang}.json`)).appShell;
     for (const key of ['visit', 'whatsapp', 'costs', 'alerts']) {
       assert.equal(typeof app.faq.items[key].q, 'string', `${lang} faq ${key}`);
       assert.equal(typeof app.faq.items[key].a, 'string', `${lang} faq ${key}`);
     }
-    assert.equal(typeof app.home.whereTitle, 'string');
     assert.equal(typeof app.visit.sending, 'string');
   }
   // The FAQ answers promise nothing the app does not do (no refunded deposit, no fixed amounts).

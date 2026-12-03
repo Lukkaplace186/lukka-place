@@ -1738,3 +1738,13 @@ html[data-app] :is(input, textarea, [contenteditable='true']) {
     color: var(--ink);
   }
 }
+
+/* A sideways-scrolling row of chips fades out over its last 2rem
+   (2026-12-03), so a chip cut by the screen edge reads as "more to swipe",
+   never as a chopped word ("Gomb"). Give the row ~2rem of right padding so
+   its last chip can scroll clear of the fade. `max-lg:fade-end` where the
+   row wraps on a desktop. */
+@utility fade-end {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}

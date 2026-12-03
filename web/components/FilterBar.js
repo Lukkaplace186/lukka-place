@@ -735,7 +735,7 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
             "Équipements & conditions"); they still ride in `amenities`.
             Hidden once the bar condenses on scroll, and on a sale search. */}
         {(appMode || !condensed) && (appMode || showLeaseTerm) ? (
-          <div className={appMode ? 'no-scrollbar -mr-4 mt-1.5 flex items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:mr-0 lg:mt-2 lg:block lg:pr-0 lg:[mask-image:none]' : 'mt-2 grid grid-cols-[minmax(0,1fr)_8rem] gap-2 lg:block'}>
+          <div className={appMode ? 'no-scrollbar max-lg:fade-end -mr-4 mt-1.5 flex items-center gap-2 overflow-x-auto pr-6 lg:mr-0 lg:mt-2 lg:block lg:pr-0' : 'mt-2 grid grid-cols-[minmax(0,1fr)_8rem] gap-2 lg:block'}>
             {/* The app: the city, the rental duration and the budget share one
                 scrolling row (2026-12-03: three rows above the first photo were
                 two too many), its right edge faded so the next chip reads as more. */}

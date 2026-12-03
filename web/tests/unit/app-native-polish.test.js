@@ -69,7 +69,7 @@ test('results: one scrolling chip strip in the app, one Carte | Alerte pill that
   const bar = web('components/FilterBar.js');
   assert.match(bar, /\{appMode && showBudgetChips\(transaction, leaseTerm\) \? \(/, 'budget chips ride in the app strip');
   assert.match(bar, /\{!appMode && !condensed && showBudgetChips\(transaction, leaseTerm\) \? \(/, 'their own row on the website only');
-  assert.match(bar, /\[mask-image:linear-gradient\(to_right,#000_calc\(100%-2rem\),transparent\)\]/);
+  assert.match(bar, /'no-scrollbar max-lg:fade-end /);
   const pill = web('components/FloatingControlBar.js');
   assert.match(pill, /useHideOnScrollDown\(\{ enabled: aboveTabBar \}\)/);
   assert.match(pill, /<SaveSearchButton variant="pill" tone="segment" \/>/);
@@ -83,4 +83,18 @@ test('one chip: white with a hairline, ink once chosen, read from aria state', (
   assert.match(web('components/HomeMarketExplorer.js'), /aria-pressed=\{on\}[\s\S]*className="u-press u-chip"/);
   assert.match(web('components/AppHomeTop.js'), /className="u-press u-chip"/);
   assert.equal(web('components/FilterBar.js').match(/appMode \? 'u-press u-chip' :/g)?.length, 2);
+});
+
+test('app home: one row under the search card, commune chips carry their counts, no second chart, faded chip rows', () => {
+  const top = web('components/AppHomeTop.js');
+  // Resume and "Autour de moi" share one row; the resume word is for screen readers only.
+  assert.match(top, /<div className="mx-4 mt-3 flex gap-2">/);
+  assert.match(top, /<span className="sr-only">\{t\('appShell\.home\.resume'\)\} <\/span>/);
+  assert.match(top, /href=\{localizeHref\('\/listings\?view=map&pres=1', locale\)\}/);
+  // Each commune chip shows its live count; the "Où chercher" bars that repeated it are gone.
+  assert.match(top, /\{communes\.map\(\(\{ commune, count, guideSlug \}\) => \(/);
+  assert.doesNotMatch(top, /ChartBars|appShell\.home\.whereTitle/);
+  assert.match(top, /className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8"/);
+  assert.match(web('components/HomeMarketExplorer.js'), /max-lg:fade-end/);
+  assert.match(web('app/globals.css'), /@utility fade-end \{/);
 });

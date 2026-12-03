@@ -3,7 +3,7 @@
 import Link from '@/components/IntentLink';
 import { useSyncExternalStore } from 'react';
 import { m } from 'motion/react';
-import { Bell, ChevronRight, CircleDollarSign, History, LocateFixed, Sparkles } from 'lucide-react';
+import { Bell, CircleDollarSign, History, LocateFixed, Sparkles } from 'lucide-react';
 import SearchBar from './SearchBar';
 import AppHomeHero from './app/AppHomeHero';
 import AppListingCard from './app/AppListingCard';
@@ -11,7 +11,6 @@ import AppRailCard from './app/AppRailCard';
 import AppPromoCarousel from './app/AppPromoCarousel';
 import RecentlyViewed from './RecentlyViewed';
 import HomeMarketExplorer from './HomeMarketExplorer';
-import { ChartBars, ChartContainer } from './ui/chart';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { localizeHref } from '@/lib/localePaths';
@@ -31,15 +30,6 @@ const slide = {
   hidden: { x: 36 },
   shown: (i = 0) => ({ x: 0, transition: { delay: 0.16 + 0.05 * i, type: 'spring', stiffness: 220, damping: 28 } }),
 };
-// Further down, a section settles as it comes into view, once. It answers the
-// scroll, and it is only a short move: the content is in the HTML either way.
-const settle = {
-  initial: { y: 28 },
-  whileInView: { y: 0 },
-  viewport: { once: true, margin: '0px 0px -12% 0px' },
-  transition: { type: 'spring', stiffness: 200, damping: 28 },
-};
-
 const RAIL_SIZE = 5;
 const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
 
@@ -50,7 +40,7 @@ const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
  * listings (AppHomeHero), the compact search card on its lower edge, the
  * newest listings as a rail of large photos, three small shortcut tiles
  * (alerts, "Trouver pour moi", the price guide), the popular communes as a
- * quiet row, more recent listings, then "Où chercher".
+ * quiet row with each one's count, then more recent listings.
  *
  * Every figure is real: the search button's count is the live search's, the
  * saved search is the customer's own, the cards are live listings with their own
@@ -98,31 +88,35 @@ export default function AppHomeTop({
         <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} compact />
       </m.div>
 
-      {/* Back to their latest saved search, or their last search here: one quiet line. */}
-      {resume ? (
+      {/* One row under the search card (2026-12-03: two full rows pushed the
+          first listing below the screen): back to the latest saved search or
+          the last search made here, and "Autour de moi", which opens the map
+          and locates the phone there (ListingsMap, ?pres=1); the position
+          never leaves the phone. With no search to resume, "Autour de moi"
+          alone. */}
+      <div className="mx-4 mt-3 flex gap-2">
+        {resume ? (
+          <Link
+            href={localizeHref(resume.href, locale)}
+            className="u-press flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[0.8125rem] text-ink-70 shadow-[var(--shadow-card)] active:bg-canvas-alt"
+          >
+            <History strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-45" />
+            {/* The clock says "resume"; the word stays for screen readers so the
+                search's own name gets the room. */}
+            <span className="min-w-0 truncate font-semibold text-ink">
+              <span className="sr-only">{t('appShell.home.resume')} </span>
+              {resume.label}
+            </span>
+          </Link>
+        ) : null}
         <Link
-          href={localizeHref(resume.href, locale)}
-          className="mx-4 mt-2 flex min-h-11 items-center gap-2 px-1 text-[0.8125rem] text-ink-70 active:text-ink"
+          href={localizeHref('/listings?view=map&pres=1', locale)}
+          className="u-press flex h-10 flex-none items-center gap-1.5 rounded-full bg-surface px-3.5 text-[0.8125rem] font-semibold text-blue-deep shadow-[var(--shadow-card)] active:bg-canvas-alt"
         >
-          <History strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-45" />
-          <span className="min-w-0 flex-1 truncate">
-            {t('appShell.home.resume')}{' '}
-            <span className="font-semibold text-ink">{resume.label}</span>
-          </span>
-          <ChevronRight strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-35" />
+          <LocateFixed strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none" />
+          <span className="whitespace-nowrap">{t('appShell.home.nearMe')}</span>
         </Link>
-      ) : null}
-
-      {/* "Biens près de moi" (2026-11-27): opens the map, which then locates the
-          phone (ListingsMap, ?pres=1); the position never leaves the phone. */}
-      <Link
-        href={localizeHref('/listings?view=map&pres=1', locale)}
-        className="mx-4 mt-1 flex min-h-11 items-center gap-2 px-1 text-[0.8125rem] font-semibold text-blue-deep active:text-ink"
-      >
-        <LocateFixed strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none" />
-        <span className="min-w-0 flex-1 truncate">{t('appShell.home.nearMe')}</span>
-        <ChevronRight strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-35" />
-      </Link>
+      </div>
 
       {/* "Récemment consultés" (2026-11-27): the homes opened on this phone,
           the website home's slim strip, from two up (components/RecentlyViewed.js,
@@ -130,7 +124,7 @@ export default function AppHomeTop({
       <RecentlyViewed variant="app" minItems={2} className="px-4 pt-5" />
 
       {rail.length ? (
-        <section className={resume ? 'pt-3' : 'pt-7'}>
+        <section className="pt-5">
           <div className="mb-3 flex items-baseline justify-between px-4">
             <h2 className={SECTION_TITLE}>{t('appShell.home.latest')}</h2>
             <Link href={localizeHref('/listings', locale)} className="u-hit relative text-[0.875rem] font-semibold text-blue-deep">
@@ -187,17 +181,24 @@ export default function AppHomeTop({
         </nav>
 
         {/* The popular communes: real names with listings behind them
-            (cachedPopularCommunes). One of Kinshasa's 24 opens its guide
-            (/commune/<slug>); a commune of another city opens its results. */}
+            (cachedPopularCommunes), each with its live count ("Limete 316"),
+            which replaced the "Où chercher" bar chart that repeated the same
+            numbers further down (2026-12-03). One of Kinshasa's 24 opens its
+            guide (/commune/<slug>); a commune of another city opens its
+            results. The row fades at its right edge so a cut-off chip reads
+            as "more", never as a chopped word. */}
         {communes.length > 0 ? (
-          <nav aria-label={t('home.search.popularCommunes')} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-            {communes.map(({ commune, guideSlug }) => (
+          <nav aria-label={t('home.search.popularCommunes')} className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8">
+            {communes.map(({ commune, count, guideSlug }) => (
               <Link
                 key={commune}
                 href={localizeHref(guideSlug ? `/commune/${guideSlug}` : `/listings?commune=${encodeURIComponent(commune)}`, locale)}
                 className="u-press u-chip"
               >
                 {commune}
+                {Number.isFinite(Number(count)) && Number(count) > 0 ? (
+                  <span className="u-tabular font-normal text-ink-45">{Number(count)}</span>
+                ) : null}
               </Link>
             ))}
           </nav>
@@ -214,23 +215,6 @@ export default function AppHomeTop({
           </section>
         ) : null}
 
-        {/* Où chercher: the live listing count per commune (the search card's own
-            popular communes), each row opening that commune's results. */}
-        {communes.length >= 3 ? (
-          <m.section {...settle}>
-            <h2 className={`mb-3 ${SECTION_TITLE}`}>{t('appShell.home.whereTitle')}</h2>
-            <ChartContainer caption={t('appShell.home.whereCaption')}>
-              <ChartBars
-                data={communes.slice(0, 6).map((c) => ({
-                  label: c.commune,
-                  value: c.count,
-                  href: localizeHref(`/listings?commune=${encodeURIComponent(c.commune)}`, locale),
-                }))}
-                highlight={communes[0]?.commune}
-              />
-            </ChartContainer>
-          </m.section>
-        ) : null}
       </div>
     </>
   );

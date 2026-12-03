@@ -10,7 +10,7 @@
  * already read both as Lubumbashi (lib/cities.js findCityMention). The
  * suggestions now say what Enter does.
  */
-import { ALL_CITIES, CITIES, DEFAULT_CITY, communeLabel } from './cities';
+import { ALL_CITIES, CITIES, DEFAULT_CITY, cityOfCommune, communeLabel } from './cities';
 
 /**
  * The hero's cities, in the owner's order (2026-10-24): Kinshasa, every city,
@@ -113,4 +113,32 @@ export function cityChoiceRows(counts = null, total = null) {
     city: name,
     count: name === ALL_CITIES ? (Number.isFinite(total) ? total : null) : counts ? (Number.isFinite(counts[name]) ? counts[name] : 0) : null,
   }));
+}
+
+/**
+ * The app home's commune chips for the city chosen on its card (2026-12-03):
+ * that city's communes with listings, in the order given (most listings
+ * first); "Toutes les villes" keeps the busiest anywhere. A commune with no
+ * city in lib/cities.js is Kinshasa's, as everywhere else.
+ *
+ * @param {{commune: string}[]} communes
+ * @param {string} ville a city name or ALL_CITIES
+ * @param {number} limit
+ */
+export function cityCommuneChips(communes = [], ville = DEFAULT_CITY, limit = 8) {
+  return communes
+    .filter(({ commune }) => ville === ALL_CITIES || (cityOfCommune(commune) || DEFAULT_CITY) === ville)
+    .slice(0, limit);
+}
+
+/**
+ * The results page of a commune that has no guide page, in its own city:
+ * "Kampemba" opens /listings?ville=Lubumbashi&commune=Kampemba.
+ */
+export function communeResultsHref(commune) {
+  const qs = new URLSearchParams();
+  const city = cityOfCommune(commune);
+  if (city && city !== DEFAULT_CITY) qs.set('ville', city);
+  qs.set('commune', commune);
+  return `/listings?${qs.toString()}`;
 }

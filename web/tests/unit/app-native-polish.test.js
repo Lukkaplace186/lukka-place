@@ -93,7 +93,8 @@ test('app home: one row under the search card, commune chips carry their counts,
   assert.match(top, /<span className="sr-only">\{t\('appShell\.home\.resume'\)\} <\/span>/);
   assert.match(top, /href=\{localizeHref\('\/listings\?view=map&pres=1', locale\)\}/);
   // Each commune chip shows its live count; the "Où chercher" bars that repeated it are gone.
-  assert.match(top, /\{communes\.map\(\(\{ commune, count, guideSlug \}\) => \(/);
+  // The chips are the chosen city's (2026-12-03, hero-city-select.test.js).
+  assert.match(top, /\{chips\.map\(\(\{ commune, count, guideSlug \}\) => \(/);
   assert.doesNotMatch(top, /ChartBars|appShell\.home\.whereTitle/);
   assert.match(top, /className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8"/);
   assert.match(web('components/HomeMarketExplorer.js'), /max-lg:fade-end/);

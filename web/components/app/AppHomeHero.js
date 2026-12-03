@@ -8,11 +8,6 @@ import { useT } from '@/lib/i18n/client';
 // The title, then the line under it: part of the home screen's one entrance
 // (AppHomeTop continues it with the search card and the rail). Transform
 // only, never opacity: the server HTML is what a phone on 3G shows first.
-const rise = {
-  hidden: { y: 18 },
-  shown: (i = 0) => ({ y: 0, transition: { delay: 0.06 * i, type: 'spring', stiffness: 260, damping: 30 } }),
-};
-
 /**
  * The same picture the website's hero shows (components/Hero.js): the one
  * set on /admin/cms, else the built-in Kinshasa photograph. Below 640px the
@@ -72,9 +67,9 @@ export default function AppHomeHero({ image = null }) {
       ) : null}
 
       <m.div className="relative z-10 px-5 pt-[4.75rem] text-white" style={still ? undefined : { y: titleY, opacity: titleOpacity }}>
-        <m.h1 variants={rise} initial="hidden" animate="shown" custom={0} className="u-title-hero text-balance [text-shadow:0_2px_16px_rgb(12_29_80_/_0.35)]">
+        <h1 className="u-title-hero text-balance [text-shadow:0_2px_16px_rgb(12_29_80_/_0.35)]">
           {t('appShell.home.title')}
-        </m.h1>
+        </h1>
       </m.div>
     </section>
   );

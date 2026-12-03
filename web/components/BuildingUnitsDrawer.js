@@ -3,6 +3,7 @@
 import Link from '@/components/LocaleLink';
 import { ChevronRight, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { useBackToClose } from '@/lib/useBackToClose';
 
 import { buildingBedroomsLabel, orderedUnits } from '@/lib/buildingGroups';
 import { useT } from '@/lib/i18n/client';
@@ -27,6 +28,8 @@ import { compactPrice } from '@/lib/mapIcons';
  */
 export default function BuildingUnitsDrawer({ group, onClose }) {
   const t = useT();
+  // Back (Android's button, the iPhone edge swipe) closes the sheet, not the map.
+  useBackToClose(Boolean(group), () => onClose?.());
 
   // Escape closes it. Bound only while open, so the handler is not left
   // attached for every visitor who never opens a building.
@@ -60,10 +63,10 @@ export default function BuildingUnitsDrawer({ group, onClose }) {
       <div className="absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden="true" />
 
       <aside className="u-rise relative flex max-h-[62%] w-full flex-col overflow-hidden rounded-t-3xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-xl lg:h-full lg:max-h-none lg:max-w-sm lg:rounded-none lg:pb-0">
-        <div className="flex justify-center pt-2 lg:hidden" aria-hidden="true">
-          <span className="h-1 w-10 rounded-full bg-line" />
-        </div>
-        <header className="flex items-start justify-between gap-3 border-b border-line px-4 pb-3 pt-2 lg:p-4">
+        {/* No grab bar: this sheet does not drag, and a bar that does nothing
+            under the thumb promises a gesture (2026-12-03). ✕, a tap outside,
+            Escape and back close it. */}
+        <header className="flex items-start justify-between gap-3 border-b border-line px-4 pb-3 pt-4 lg:p-4">
           <div className="min-w-0">
             <h2 className="u-title-card truncate text-ink">{heading}</h2>
             <p className="u-micro mt-0.5 text-ink-70">

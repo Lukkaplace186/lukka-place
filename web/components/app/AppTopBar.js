@@ -114,7 +114,7 @@ export default function AppTopBar() {
         <UnreadBadge
           count={unread}
           label={t('nav.unreadNotifications', { count: unread })}
-          className={cn('absolute -right-0.5 -top-0.5 bg-danger ring-2', overPhoto ? 'ring-transparent' : 'ring-surface')}
+          className={cn('absolute left-7 top-0.5 bg-danger ring-2', overPhoto ? 'ring-transparent' : 'ring-surface')}
         />
       </Link>
     </header>

@@ -2,7 +2,6 @@
 
 import Link from '@/components/IntentLink';
 import { useSyncExternalStore } from 'react';
-import { m } from 'motion/react';
 import { Bell, CircleDollarSign, History, LocateFixed, Sparkles } from 'lucide-react';
 import SearchBar from './SearchBar';
 import AppHomeHero from './app/AppHomeHero';
@@ -14,22 +13,15 @@ import HomeMarketExplorer from './HomeMarketExplorer';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { localizeHref } from '@/lib/localePaths';
+import { communeLabel } from '@/lib/cities';
+import { frNumber } from '@/lib/format';
 import { getEmptyRecentSearches, readRecentSearches, subscribeRecentSearches } from '@/lib/searchHistory';
 
-// The screen's one entrance: the title and its line (AppHomeHero), then the
-// search card settling onto the photo, then the rail's cards sliding in from
-// the right, one after the other. Transform only, never opacity (the same
-// rule as the website hero's .u-hero-settle): the server HTML is what a phone
-// on 3G shows until the JavaScript arrives, and opacity 0 there would be a
-// blank search screen.
-const rise = {
-  hidden: { y: 18 },
-  shown: (i = 0) => ({ y: 0, transition: { delay: 0.06 * i, type: 'spring', stiffness: 260, damping: 30 } }),
-};
-const slide = {
-  hidden: { x: 36 },
-  shown: (i = 0) => ({ x: 0, transition: { delay: 0.16 + 0.05 * i, type: 'spring', stiffness: 220, damping: 28 } }),
-};
+// No entrance on the home's first screen (2026-12-03). The server HTML drew
+// the search card 18px low and the rail 36px to the right until the motion
+// code arrived, then they sprang into place 1–7 s later on 3G, under a finger
+// already reaching for the search box (measured with the fix-layout-shift
+// skill's recordings on Slow 4G). The hero keeps its scroll parallax.
 const RAIL_SIZE = 5;
 const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
 
@@ -84,9 +76,9 @@ export default function AppHomeTop({
     <>
       <AppHomeHero image={heroImage} />
 
-      <m.div variants={rise} initial="hidden" animate="shown" custom={2} className="relative z-20 -mt-14 px-4">
+      <div className="relative z-20 -mt-14 px-4">
         <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} compact />
-      </m.div>
+      </div>
 
       {/* One row under the search card (2026-12-03: two full rows pushed the
           first listing below the screen): back to the latest saved search or
@@ -135,9 +127,9 @@ export default function AppHomeTop({
               one leaves a gutter too, so it can come fully into view. */}
           <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
             {rail.map((listing, index) => (
-              <m.div key={listing.id} variants={slide} initial="hidden" animate="shown" custom={index} className="flex-none snap-start">
+              <div key={listing.id} className="flex-none snap-start">
                 <AppRailCard listing={listing} priority={index === 0} />
-              </m.div>
+              </div>
             ))}
           </div>
         </section>
@@ -195,9 +187,9 @@ export default function AppHomeTop({
                 href={localizeHref(guideSlug ? `/commune/${guideSlug}` : `/listings?commune=${encodeURIComponent(commune)}`, locale)}
                 className="u-press u-chip"
               >
-                {commune}
+                {communeLabel(commune)}
                 {Number.isFinite(Number(count)) && Number(count) > 0 ? (
-                  <span className="u-tabular font-normal text-ink-45">{Number(count)}</span>
+                  <span className="u-tabular font-normal text-ink-45">{frNumber(Number(count))}</span>
                 ) : null}
               </Link>
             ))}

@@ -454,7 +454,7 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
         // `[data-app-results]` in app/globals.css), pinned to the top of the
         // page (the results page gives its wrapper `display: contents` so it
         // can stick), and slides away with `tucked`.
-        appMode && 'max-lg:top-0 max-lg:z-[60] max-lg:-mt-16 max-lg:transition-[transform,box-shadow]',
+        appMode && 'max-lg:top-0 max-lg:z-[60] max-lg:-mt-16 max-lg:transition-[transform,box-shadow] max-lg:duration-[240ms] max-lg:ease-[var(--ease-out)] motion-reduce:max-lg:transition-none',
       )}
       // Promotes this element to its own GPU compositing layer — a
       // long-standing real workaround for older iOS Safari dropping

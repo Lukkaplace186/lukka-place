@@ -23,11 +23,16 @@ export function pullsToRefresh(pathname) {
  * What a finger movement means while a pull is being tracked.
  * Returns null when it is not a pull (the page has scrolled, the finger went
  * up, or the move is more sideways than down) — tracking stops; otherwise the
- * distance the disc shows, eased so it resists and capped at PULL_MAX.
+ * distance the disc shows: half the finger's travel up to PULL_THRESHOLD,
+ * then a rubber band that approaches PULL_MAX without ever stopping dead
+ * (2026-12-03, gestures skill: a hard stop under a moving finger feels broken).
  */
 export function pullDecision({ dx = 0, dy = 0, scrollY = 0 } = {}) {
   if (scrollY > 0) return null;
   if (dy <= 0) return dy < -4 ? null : 0;
   if (Math.abs(dx) > dy * 0.7 && Math.abs(dx) > 8) return null;
-  return Math.min(PULL_MAX, Math.round(dy * 0.5));
+  const d = dy * 0.5;
+  if (d <= PULL_THRESHOLD) return Math.round(d);
+  const room = PULL_MAX - PULL_THRESHOLD;
+  return Math.round(PULL_THRESHOLD + room * (1 - Math.exp(-(d - PULL_THRESHOLD) / room)));
 }

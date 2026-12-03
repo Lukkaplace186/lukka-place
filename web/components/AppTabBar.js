@@ -78,12 +78,23 @@ export default function AppTabBar() {
                 <Link
                   href={localizeHref(tab.href, locale)}
                   aria-current={isActive ? 'page' : undefined}
-                  onClick={isActive ? undefined : () => appHaptic('selection')}
+                  // The open tab, tapped again, goes back to the top of its screen, as
+                  // in every phone app; another tab gives a selection tick.
+                  onClick={
+                    isActive
+                      ? (event) => {
+                          if (window.scrollY > 0) {
+                            event.preventDefault();
+                            window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+                          }
+                        }
+                      : () => appHaptic('selection')
+                  }
                   className={`flex h-full flex-col items-center justify-center gap-1 text-[0.75rem] font-semibold transition-colors duration-150 ${
                     isActive ? 'text-blue' : 'text-ink-45'
                   }`}
                 >
-                  <m.span whileTap={{ scale: 0.86 }} className="relative">
+                  <span className="relative">
                     <Icon
                       strokeWidth={isActive ? 2.25 : ICON_STROKE_WIDTH}
                       className="h-6 w-6"
@@ -93,10 +104,10 @@ export default function AppTabBar() {
                       <UnreadBadge
                         count={badge}
                         label={t('chat.inbox.unreadLabel', { count: badge })}
-                        className="absolute -right-2.5 -top-1.5 bg-danger ring-2 ring-surface"
+                        className="absolute left-[calc(100%-0.625rem)] -top-1.5 bg-danger ring-2 ring-surface"
                       />
                     ) : null}
-                  </m.span>
+                  </span>
                   <span>{t(tab.labelKey)}</span>
                 </Link>
               </li>

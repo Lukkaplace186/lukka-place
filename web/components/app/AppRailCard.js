@@ -5,6 +5,7 @@ import Link from '@/components/LocaleLink';
 import SafeImage from '@/components/SafeImage';
 import FavoriteButton from '@/components/FavoriteButton';
 import Price from '@/components/Price';
+import AppPlaceLine from './AppPlaceLine';
 import AppCardBadges from './AppCardBadges';
 import AppVerifiedMark from './AppVerifiedMark';
 import { useT } from '@/lib/i18n/client';
@@ -60,12 +61,12 @@ export default function AppRailCard({ listing, priority = false }) {
           <Price
             amount={listing.price}
             purpose={listing.purpose}
-            pricePeriod={listing.price_period}
+            pricePeriod={listing.price_period} currency={listing.currency} priceOriginal={listing.price_original}
             showSubtext
             subtextClassName="ml-2 inline-block align-middle text-[0.8125rem] font-normal text-ink-45"
           />
         </div>
-        {where ? <p className="truncate text-[0.9375rem] font-semibold text-ink">{where}</p> : null}
+        <AppPlaceLine listing={listing} className="text-[0.9375rem] font-semibold text-ink" />
         {facts ? <p className="mt-0.5 truncate text-[0.8125rem] text-ink-45">{facts}</p> : null}
       </Link>
     </article>

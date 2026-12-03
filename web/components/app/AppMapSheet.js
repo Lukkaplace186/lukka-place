@@ -7,6 +7,8 @@ import AppSavedRow from './AppSavedRow';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useT } from '@/lib/i18n/client';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { useBackToClose } from '@/lib/useBackToClose';
+import { appHaptic } from '@/lib/appBridge';
 
 /** How many homes the sheet lists itself; the rest are one tap away in the list. */
 export const MAP_SHEET_ROWS = 12;
@@ -36,6 +38,8 @@ export default function AppMapSheet({ ids = [], zone = false }) {
   const shown = ids.slice(0, MAP_SHEET_ROWS);
   const key = shown.join(',');
   const count = ids.length;
+  // Back closes the open sheet, not the map (2026-12-03).
+  const releaseBack = useBackToClose(open, () => setOpen(false));
 
   // Nothing on screen: nothing to open.
   useEffect(() => {
@@ -63,6 +67,7 @@ export default function AppMapSheet({ ids = [], zone = false }) {
     const qs = new URLSearchParams(searchParams.toString());
     qs.delete('view');
     const s = qs.toString();
+    releaseBack();
     router.push(s ? `/listings?${s}` : '/listings');
   }
 
@@ -73,21 +78,32 @@ export default function AppMapSheet({ ids = [], zone = false }) {
     <div className="pointer-events-none absolute inset-x-0 bottom-7 z-30 px-2.5 lg:hidden">
       <section
         aria-label={title}
-        className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--shadow-md)] transition-[max-height] duration-300 ease-out ${
+        data-no-pull
+        className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--shadow-md)] transition-[max-height] duration-300 ease-[var(--ease-drawer)] motion-reduce:transition-none ${
           open ? 'max-h-[62dvh]' : 'max-h-[3.75rem]'
         }`}
       >
+        {/* Swipe the line up to open, down to close. touch-none so the page
+            never claims the pan (it would cancel the pointer and the swipe
+            was lost); a quick flick counts as much as a long drag. */}
         <div
-          className="flex h-[3.75rem] flex-none items-center gap-1 pl-2 pr-1.5"
+          className="flex h-[3.75rem] flex-none touch-none items-center gap-1 pl-2 pr-1.5"
           onPointerDown={(event) => {
-            swipeRef.current = event.clientY;
+            swipeRef.current = { y: event.clientY, t: event.timeStamp };
+          }}
+          onPointerCancel={() => {
+            swipeRef.current = null;
           }}
           onPointerUp={(event) => {
             const start = swipeRef.current;
             swipeRef.current = null;
-            if (start == null) return;
-            if (start - event.clientY > 24 && count) setOpen(true);
-            else if (event.clientY - start > 24) setOpen(false);
+            if (!start) return;
+            const dy = start.y - event.clientY;
+            const speed = dy / Math.max(1, event.timeStamp - start.t);
+            if ((dy > 24 || speed > 0.3) && count && !open) {
+              appHaptic('light');
+              setOpen(true);
+            } else if ((dy < -24 || speed < -0.3) && open) setOpen(false);
           }}
         >
           <button

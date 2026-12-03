@@ -23,7 +23,7 @@ function foldKey(value) {
     .trim();
 }
 
-export function placeLabel({ quartier = null, commune = null } = {}) {
+function placePartsList({ quartier = null, commune = null } = {}) {
   const rawCommune = String(commune || '').replace(/\s+/g, ' ').trim();
   const q = String(quartier || '').replace(/\s+/g, ' ').trim();
   const c = communeLabel(rawCommune);
@@ -35,5 +35,23 @@ export function placeLabel({ quartier = null, commune = null } = {}) {
   for (const part of [q && c && foldKey(q) === foldKey(c) ? '' : q, c, tail]) {
     if (part && !parts.some((p) => foldKey(p) === foldKey(part))) parts.push(part);
   }
-  return parts.join(', ');
+  return parts;
+}
+
+export function placeLabel(place = {}) {
+  return placePartsList(place).join(', ');
+}
+
+/**
+ * The same label in two halves (2026-12-03): `head` is the quartier, `tail`
+ * the commune (and the city outside Kinshasa). A card that has to cut the
+ * line cuts the head and keeps the tail whole, because the commune is the
+ * fact a reader needs and a quartier can be long ("Terminus,non loin de
+ * entrée terminus…" was printed whole and pushed the commune off the card).
+ * `head + ', ' + tail` is always placeLabel(); with one part, head is ''.
+ */
+export function placeParts(place = {}) {
+  const parts = placePartsList(place);
+  if (parts.length < 2) return { head: '', tail: parts[0] || '' };
+  return { head: parts[0], tail: parts.slice(1).join(', ') };
 }

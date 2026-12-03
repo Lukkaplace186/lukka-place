@@ -1,13 +1,13 @@
 'use client';
 
 import { ViewTransition, useRef, useState } from 'react';
-import { m } from 'motion/react';
 import { Building2, Images } from 'lucide-react';
 import Link from '@/components/LocaleLink';
 import SafeImage from '@/components/SafeImage';
 import CardImageCarousel from '@/components/CardImageCarousel';
 import FavoriteButton from '@/components/FavoriteButton';
 import Price from '@/components/Price';
+import AppPlaceLine from './AppPlaceLine';
 import AppCardBadges from './AppCardBadges';
 import AppVerifiedMark from './AppVerifiedMark';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
@@ -46,13 +46,10 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
   const agency = displayableAgencyName(listing.agency_name);
 
   return (
-    <m.article
-      initial={{ y: 24 }}
-      whileInView={{ y: 0 }}
-      viewport={{ once: true, margin: '0px 0px -6% 0px' }}
-      transition={{ type: 'spring', stiffness: 220, damping: 28 }}
-      className="overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]"
-    >
+    // No entrance (2026-12-03): the server HTML drew the card 24px low until
+    // the motion code arrived, then it sprang up seconds later on 3G; on a
+    // list seen tens of times a day it was also motion with no purpose.
+    <article className="overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]">
       {/* Tapped, this photo grows into the listing's (lib/appPhotoHandoff.js). */}
       <ViewTransition name={listingPhotoTransitionName(listing.id)} share="morph" default="none">
       <div ref={photoBox} className="relative aspect-[4/3] bg-canvas-alt">
@@ -104,12 +101,12 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
           <Price
             amount={listing.price}
             purpose={listing.purpose}
-            pricePeriod={listing.price_period}
+            pricePeriod={listing.price_period} currency={listing.currency} priceOriginal={listing.price_original}
             showSubtext
             subtextClassName="ml-2 inline-block align-middle text-[0.8125rem] font-normal text-ink-45"
           />
         </div>
-        {where ? <p className="truncate text-[0.9375rem] font-semibold text-ink">{where}</p> : null}
+        <AppPlaceLine listing={listing} className="text-[0.9375rem] font-semibold text-ink" />
         {facts ? <p className="mt-0.5 truncate text-[0.8125rem] text-ink-45">{facts}</p> : null}
         {agency ? (
           <p className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2.5 text-[0.8125rem] font-medium text-ink-70">
@@ -118,6 +115,6 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
           </p>
         ) : null}
       </Link>
-    </m.article>
+    </article>
   );
 }

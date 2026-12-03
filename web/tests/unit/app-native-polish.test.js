@@ -15,7 +15,8 @@ test('iPhone: the page sits below the status bar on a white band, and does not b
   assert.match(vc, /class MainViewController: CAPBridgeViewController/);
   assert.match(vc, /override func capacitorDidLoad\(\)/);
   assert.match(vc, /web\.topAnchor\.constraint\(equalTo: screen\.safeAreaLayoutGuide\.topAnchor\)/);
-  assert.match(vc, /web\.bottomAnchor\.constraint\(equalTo: screen\.bottomAnchor\)/);
+  assert.match(vc, /web\.bottomAnchor\.constraint\(equalTo: screen\.safeAreaLayoutGuide\.bottomAnchor\)/);
+  assert.match(vc, /contentInsetAdjustmentBehavior = \.never/);
   assert.match(vc, /web\.scrollView\.bounces = false/);
   assert.match(read('mobile/ios/App/App/Base.lproj/Main.storyboard'), /customClass="MainViewController" customModule="App" customModuleProvider="target"/);
   const pbx = read('mobile/ios/App/App.xcodeproj/project.pbxproj');
@@ -39,7 +40,7 @@ test('haptics: the plugin ships in both apps, one helper, a browser fallback', (
     ['components/AppTabBar.js', "appHaptic('selection')"],
     ['components/app/AppFilterSheet.js', "appHaptic('light')"],
     ['components/ListingsMap.js', "appHaptic('light')"],
-    ['components/app/AppPullToRefresh.js', "appHaptic('light')"],
+    ['components/app/AppPullToRefresh.js', "appHaptic('selection')"],
     ['components/app/AppVisitBooking.js', "appHaptic('success')"],
   ]) {
     assert.ok(web(file).includes(call), `${file} ${call}`);
@@ -97,4 +98,42 @@ test('app home: one row under the search card, commune chips carry their counts,
   assert.match(top, /className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8"/);
   assert.match(web('components/HomeMarketExplorer.js'), /max-lg:fade-end/);
   assert.match(web('app/globals.css'), /@utility fade-end \{/);
+});
+
+test('design-skills pass (2026-12-03): prices in their own currency, back closes sheets, no late entrances, gestures that follow the finger', async () => {
+  // FC-authored listings show the agent's FC figure as the real one on every app card.
+  for (const file of ['AppListingCard', 'AppRailCard', 'AppSavedRow', 'AppListingHeader', 'AppVisitBooking']) {
+    assert.match(web(`components/app/${file}.js`), /currency=\{listing\.currency\} priceOriginal=\{listing\.price_original\}/, file);
+  }
+  // Android back / iPhone edge swipe close these sheets, not the page under them.
+  assert.match(web('components/WhatsAppIntentPanel.js'), /useBackToClose\(open, \(\) => show\(false\)\)/);
+  assert.match(web('components/BuildingUnitsDrawer.js'), /useBackToClose\(Boolean\(group\)/);
+  assert.match(web('components/app/AppMapSheet.js'), /const releaseBack = useBackToClose\(open, \(\) => setOpen\(false\)\)/);
+  assert.match(web('components/app/AppMapSheet.js'), /touch-none/);
+  // The commune stays whole when the quartier is cut.
+  const { placeParts, placeLabel } = await import('@/lib/placeLabel');
+  const place = { quartier: 'Terminus,non loin de entrée terminus', commune: 'Lemba' };
+  const parts = placeParts(place);
+  assert.equal(`${parts.head}, ${parts.tail}`, placeLabel(place));
+  assert.equal(parts.tail, 'Lemba');
+  assert.deepEqual(placeParts({ commune: 'Gombe' }), { head: '', tail: 'Gombe' });
+  // No entrance that the server HTML draws out of place.
+  assert.doesNotMatch(web('components/app/AppListingCard.js'), /whileInView|initial=\{\{ y/);
+  assert.doesNotMatch(web('components/AppHomeTop.js'), /variants=\{(rise|slide)\}/);
+  assert.doesNotMatch(web('components/app/AppHomeHero.js'), /variants=\{rise\}/);
+  assert.doesNotMatch(web('components/AppTabBar.js'), /whileTap/);
+  // Pull-to-refresh: rubber band past the threshold, never from the map.
+  const { pullDecision, PULL_MAX, PULL_THRESHOLD } = await import('@/lib/appPullRules');
+  const a = pullDecision({ dy: 200, scrollY: 0 });
+  const b = pullDecision({ dy: 260, scrollY: 0 });
+  assert.ok(a > PULL_THRESHOLD && b > a && b < PULL_MAX, 'keeps moving, ever slower');
+  assert.match(web('components/app/AppPullToRefresh.js'), /view=map/);
+  assert.match(web('components/app/AppPullToRefresh.js'), /startRefresh\(\(\) => router\.refresh\(\)\)/);
+  // Filter sheet: 1:1 down, velocity-projected close.
+  assert.match(web('components/app/AppFilterSheet.js'), /const projected = info\.offset\.y \+ info\.velocity\.y \* 0\.2;/);
+  // Shared curves and reduced motion.
+  const css = web('app/globals.css');
+  assert.match(css, /--ease-out: cubic-bezier\(0\.23, 1, 0\.32, 1\);/);
+  assert.match(css, /\[data-slot='sheet-content'\] \{\n    --tw-enter-translate-x: 0 !important;/);
+  assert.match(css, /touch-action: manipulation;/);
 });

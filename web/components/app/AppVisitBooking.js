@@ -60,7 +60,7 @@ function ListingSummary({ listing }) {
       <span className="min-w-0">
         {where ? <span className="block truncate text-[0.9375rem] font-bold text-ink">{where}</span> : null}
         <span className="u-tabular block text-[0.8125rem] text-ink-45">
-          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} periodClassName="ml-1" />
+          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} currency={listing.currency} priceOriginal={listing.price_original} periodClassName="ml-1" />
           {listing.agency_name ? ` · ${listing.agency_name}` : ''}
         </span>
       </span>

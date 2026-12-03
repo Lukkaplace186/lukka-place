@@ -62,7 +62,7 @@ export default function AppListingHeader({ listing, where = null }) {
         className={cn('min-w-0 flex-1 transition-opacity duration-200', !scrolled && 'max-sm:invisible max-sm:opacity-0')}
       >
         <p className="u-tabular truncate text-[1.0625rem] font-semibold leading-tight text-ink">
-          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} />
+          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} currency={listing.currency} priceOriginal={listing.price_original} />
         </p>
         {where ? <p className="truncate text-[0.8125rem] leading-snug text-ink-45">{where}</p> : null}
       </div>

@@ -81,12 +81,9 @@ test('in the app the home page is the design search home, on real data', () => {
   // The website's own hero picture: the one set on /admin/cms, else the built-in photograph.
   assert.match(appHome, /heroImage=\{heroImage\}/);
   assert.match(hero, /image\?\.imageUrl \? <Picture src=\{image\.imageUrl\} alt=\{image\.alt \|\| ''\} \/> : <Picture src=\{heroSunlit\} alt="" blur \/>/);
-  // The entrance moves, never fades: the server HTML must show the search card.
-  for (const [file, name] of [[top, 'rise'], [top, 'slide'], [hero, 'rise']]) {
-    const block = file.slice(file.indexOf(`const ${name}`), file.indexOf('};', file.indexOf(`const ${name}`)));
-    assert.ok(block.length > 20, name);
-    assert.doesNotMatch(block, /opacity/, name);
-  }
+  // No entrance on the first screen (2026-12-03): the server HTML drew it out of
+  // place until the motion code arrived (app-native-polish.test.js).
+  for (const file of [top, hero]) assert.doesNotMatch(file, /initial="hidden"/);
   // The scroll effects are off for a phone set to reduce motion.
   assert.match(hero, /style=\{still \? undefined : \{ y: photoY, scale: photoScale \}\}/);
   // Homes carry the screen: a rail of the newest, then the rest; brass only for a verified agent.
@@ -178,7 +175,9 @@ test('listing in the app: the design bar, with the website\u2019s contact rules 
   assert.match(bar, /resolveWhatsAppRouting\(listing\)/, 'WhatsApp through lib/leadRouting.js, our number first');
   assert.match(bar, /listing\.agent_phone \? \(/, 'tel: only for a verified agent number');
   assert.match(bar, /trackCallClick\(listing\)/);
-  assert.match(bar, /trackLeadClick\(listing, routingType, 'listing_app_bar'\)/);
+  // The app's WhatsApp button asks "visite ou information ?" and records the tap, as the website's does (2026-12-03).
+  assert.match(bar, /<WhatsAppIntentButton\s+listing=\{listing\}\s+placement="listing_mobile_bar"\s+standalone/);
+  assert.doesNotMatch(bar, /target="_blank"/);
   assert.match(bar, /href=\{`\/listings\/\$\{listing\.id\}\/visite`\}/);
   // The top bar's way back off the tabs.
   assert.match(read('components/app/AppTopBar.js'), /const withBack = hidesAppTabs\(pathname\)/);
@@ -216,8 +215,8 @@ test('filters in the app: the design bottom sheet around the same fields and cou
   assert.match(modal, /data-\[side=bottom\]:h-\[100dvh\]/);
   const sheet = read('components/app/AppFilterSheet.js');
   assert.match(sheet, /dragListener=\{false\}/, 'only the handle starts a drag, the fields scroll');
-  assert.match(sheet, /onPointerDown=\{\(event\) => dragControls\.start\(event\)\}/);
-  assert.match(sheet, /info\.offset\.y > 110 \|\| info\.velocity\.y > 600/);
+  assert.match(sheet, /dragControls\.start\(event\);/);
+  assert.match(sheet, /const projected = info\.offset\.y \+ info\.velocity\.y \* 0\.2;/, 'the flick decides, 2026-12-03');
   assert.match(sheet, /max-h-\[88dvh\]/);
   assert.match(read('components/FilterBar.js'), /app=\{appMode\}/);
   assert.match(read('app/(site)/listings/(search)/(results)/page.js'), /cities=\{publicCities\}\s*appMode=\{app\}/);
@@ -274,8 +273,8 @@ test('the listing bar has ONE main action: the visit; WhatsApp second; call and 
   assert.match(bar, /const hasMore = Boolean\(listing\.agent_phone\) \|\| canMessage;/);
   assert.match(bar, /\{hasMore \? \(/);
   // Order in the bar: menu, WhatsApp, then the visit under the right thumb.
-  assert.ok(bar.indexOf('<DropdownMenu>') < bar.indexOf('aria-label={t(\'common.shared.whatsapp\')}'));
-  assert.ok(bar.indexOf('aria-label={t(\'common.shared.whatsapp\')}') < bar.indexOf('/visite`}'));
+  assert.ok(bar.indexOf('<DropdownMenu>') < bar.indexOf('ariaLabel={t(\'common.shared.whatsapp\')}'));
+  assert.ok(bar.indexOf('ariaLabel={t(\'common.shared.whatsapp\')}') < bar.indexOf('/visite`}'));
 });
 
 test('the /app-demo board is local only: a production build answers 404', () => {
@@ -467,9 +466,10 @@ test('app loading screens and the rest of the pass: own shapes, one place line, 
   assert.match(read('app/(site)/_shared/SiteLoading.js'), /if \(await isAppRequest\(\)\) return <AppListSkeleton /);
   assert.match(read('app/(site)/listings/[id]/loading.js'), /if \(await isAppRequest\(\)\) return <AppListingSkeleton /);
   // "Quartier, commune": the city only outside Kinshasa (lib/placeLabel.js), on every app card.
+  // The cards draw it with AppPlaceLine (commune kept whole, 2026-12-03).
+  for (const file of ['AppListingCard', 'AppRailCard', 'AppSavedRow']) assert.match(read(`components/app/${file}.js`), /<AppPlaceLine listing=\{listing\}/, file);
   for (const file of ['AppListingCard', 'AppRailCard', 'AppSavedRow', 'AppVisitBooking']) {
     const src = read(`components/app/${file}.js`);
-    assert.match(src, /const where = locationLine\(listing\);/, file);
     assert.doesNotMatch(src, /feedLocationLine/, file);
   }
   assert.match(read('components/FilterModal.js'), /const oneRow = app \? '[^']*overflow-x-auto[^']*' : 'flex flex-wrap gap-2';/);

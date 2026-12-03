@@ -3,6 +3,7 @@
 import Link from '@/components/LocaleLink';
 import { CalendarClock, Ellipsis, MessageCircle, Phone } from 'lucide-react';
 import { WhatsAppIcon } from '@/components/WhatsAppCTA';
+import WhatsAppIntentButton from '@/components/WhatsAppIntentSheet';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +13,7 @@ import {
 import { resolveWhatsAppRouting } from '@/lib/leadRouting';
 import { telHref } from '@/lib/phone';
 import { canMessageListing, chatStartHref } from '@/lib/chatRules';
-import { trackCallClick, trackLeadClick } from '@/lib/analyticsClient';
+import { trackCallClick } from '@/lib/analyticsClient';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
@@ -30,13 +31,15 @@ const MENU_ITEM = 'flex min-h-11 cursor-pointer items-center gap-3 px-3 text-[0.
  * button on the right, under the thumb; WhatsApp is the one second button;
  * calling the agent and writing in the app wait behind "…". Same rules as the
  * website's MobileListingBar — tel: only for a verified agent's number,
- * WhatsApp through lib/leadRouting.js (Lukka Place's number first, owner
- * decision 2026-11-09), chat only where the agent has it — and the same
- * tracking. "…" is drawn only when it holds something.
+ * WhatsApp through the same "visite ou information ?" sheet
+ * (components/WhatsAppIntentSheet.js: straight to a verified agent since
+ * 2026-11-15, the tap and its intent recorded — it used to be a bare link
+ * here that skipped both, 2026-12-03), chat only where the agent has it —
+ * and the same tracking. "…" is drawn only when it holds something.
  */
 export default function AppListingBar({ listing }) {
   const t = useT();
-  const { href, routingType } = resolveWhatsAppRouting(listing);
+  const { href } = resolveWhatsAppRouting(listing);
   const canMessage = canMessageListing(listing);
   const hasMore = Boolean(listing.agent_phone) || canMessage;
   const visitLabel = t('enquiry.requestViewing');
@@ -70,22 +73,22 @@ export default function AppListingBar({ listing }) {
           </DropdownMenu>
         ) : null}
         {href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackLeadClick(listing, routingType, 'listing_app_bar')}
-            aria-label={t('common.shared.whatsapp')}
+          <WhatsAppIntentButton
+            listing={listing}
+            placement="listing_mobile_bar"
+            standalone
+            ariaLabel={t('common.shared.whatsapp')}
             className={cn(ICON_BUTTON, 'border-transparent bg-green text-white')}
           >
             <WhatsAppIcon className="h-5 w-5" />
-          </a>
+          </WhatsAppIntentButton>
         ) : null}
         <Link
           href={`/listings/${listing.id}/visite`}
-          className="u-press u-focus-ring flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-blue px-4 text-[0.9375rem] font-semibold text-white"
+          className="u-press u-focus-ring flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-blue px-3 text-[0.9375rem] font-semibold text-white"
         >
-          <CalendarClock strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5 flex-none" aria-hidden="true" />
+          {/* On a 320–380px phone the words need the icon's room ("Demander u…"). */}
+          <CalendarClock strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5 flex-none max-[380px]:hidden" aria-hidden="true" />
           <span className="truncate">{visitLabel}</span>
         </Link>
       </div>

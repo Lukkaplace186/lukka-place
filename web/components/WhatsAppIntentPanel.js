@@ -10,6 +10,7 @@ import { ICON_STROKE_WIDTH } from '@/lib/iconStyle';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { VISIT_CONTACT_STORAGE_KEY, cleanVisitName, isVisitIntent } from '@/lib/visitContact';
 import { isLoggedInClient } from '@/lib/customerClient';
+import { useBackToClose } from '@/lib/useBackToClose';
 
 const OPTIONS = [
   { intent: 'visit', Icon: CalendarClock },
@@ -60,6 +61,10 @@ export default function WhatsAppIntentPanel({ open, onOpenChange, who, videoOffe
   const [pendingIntent, setPendingIntent] = useState(null);
   const [contactError, setContactError] = useState(null);
   const [stored, setStored] = useState(null);
+
+  // Android's back / the iPhone edge swipe close the sheet, never the
+  // listing under it (2026-12-03: back left the listing with the sheet open).
+  useBackToClose(open, () => show(false));
 
   function show(next) {
     onOpenChange(next);

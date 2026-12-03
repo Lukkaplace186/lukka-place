@@ -139,3 +139,15 @@ test('design-skills pass (2026-12-03): prices in their own currency, back closes
   assert.match(css, /\[data-slot='sheet-content'\] \{\n    --tw-enter-translate-x: 0 !important;/);
   assert.match(css, /touch-action: manipulation;/);
 });
+
+test('photo viewer: the photo follows one finger, a flick or a long drag pages or closes, pinch-zoom stays (2026-12-03)', () => {
+  const g = web('components/PhotoGallery.js');
+  assert.match(g, /style=\{\{ touchAction: 'pinch-zoom' \}\}/);
+  assert.match(g, /layer\.style\.transform = `translate3d\(\$\{dx\}px, 0, 0\)`;/, 'sideways: 1:1 with the finger');
+  assert.match(g, /layer\.style\.transform = `translate3d\(0, \$\{dy\}px, 0\)`;/, 'down: 1:1 with the finger');
+  assert.match(g, /Math\.abs\(dx\) \/ ms > 0\.4/, 'a quick flick pages');
+  assert.match(g, /dy \/ ms > 0\.5/, 'a quick flick down closes');
+  assert.match(g, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(g, /setState\(|setDrag/, 'no React state per finger move');
+  assert.doesNotMatch(g, /from 'motion\/react'/, 'the website viewer loads no animation library');
+});

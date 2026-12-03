@@ -152,6 +152,9 @@ export default function PhotoGallery({ images, videos = [], alt, mobileActions =
   // animation, and a video still playing there is heard after it is gone.
   const videoRef = useRef(null);
   const swipeRef = useRef(null);
+  // The layer the finger moves (photo or video); written directly on every
+  // touchmove, never through React state, so a cheap phone keeps up.
+  const layerRef = useRef(null);
   const closeLightbox = useCallback(() => {
     videoRef.current?.pause();
     setLightboxIndex(null);
@@ -448,25 +451,87 @@ export default function PhotoGallery({ images, videos = [], alt, mobileActions =
           <div
             className="relative flex min-h-0 w-full flex-1 items-center justify-center max-sm:pb-[env(safe-area-inset-bottom)] sm:h-[80vh] sm:flex-none"
             onClick={(e) => {
-              if (e.target === e.currentTarget) closeLightbox();
+              if (e.target === e.currentTarget || e.target === layerRef.current) closeLightbox();
             }}
+            // One finger is ours (the photo follows it); two are the browser's
+            // pinch-zoom, which stays.
+            style={{ touchAction: 'pinch-zoom' }}
             onTouchStart={(e) => {
               const touch = e.touches[0];
-              swipeRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+              swipeRef.current = e.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY, t: e.timeStamp, axis: null } : null;
+              const layer = layerRef.current;
+              if (layer) layer.style.transition = 'none';
+            }}
+            onTouchMove={(e) => {
+              const start = swipeRef.current;
+              const layer = layerRef.current;
+              const touch = e.touches[0];
+              if (!start || !layer || !touch || e.touches.length > 1) return;
+              const dx = touch.clientX - start.x;
+              const dy = touch.clientY - start.y;
+              if (!start.axis && Math.hypot(dx, dy) > 8) start.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+              if (start.axis === 'x' && total > 1 && !items[lightboxIndex]?.video) {
+                layer.style.transform = `translate3d(${dx}px, 0, 0)`;
+              } else if (start.axis === 'y' && dy > 0) {
+                layer.style.transform = `translate3d(0, ${dy}px, 0)`;
+                layer.style.opacity = String(Math.max(0.35, 1 - dy / 600));
+              }
             }}
             onTouchEnd={(e) => {
               const start = swipeRef.current;
+              const layer = layerRef.current;
               const touch = e.changedTouches[0];
               swipeRef.current = null;
-              if (!start || !touch) return;
+              if (!start || !touch || !layer) return;
               const dx = touch.clientX - start.x;
               const dy = touch.clientY - start.y;
-              if (dy > SWIPE_CLOSE_PX && dy > Math.abs(dx) * 1.5) closeLightbox();
-              else if (total > 1 && !items[lightboxIndex]?.video && Math.abs(dx) > SWIPE_CLOSE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
-                step(dx < 0 ? 1 : -1);
+              const ms = Math.max(1, e.timeStamp - start.t);
+              const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              const ease = 'cubic-bezier(0.23, 1, 0.32, 1)';
+              const settle = () => {
+                layer.style.transition = still ? 'none' : `transform 280ms ${ease}, opacity 200ms ${ease}`;
+                layer.style.transform = '';
+                layer.style.opacity = '';
+              };
+              // A long drag or a quick flick counts (distance OR speed).
+              if (start.axis === 'y' && dy > 0 && (dy > SWIPE_CLOSE_PX * 2 || dy / ms > 0.5)) {
+                layer.style.transition = still ? 'none' : `transform 200ms ${ease}, opacity 200ms ${ease}`;
+                layer.style.transform = `translate3d(0, ${window.innerHeight}px, 0)`;
+                layer.style.opacity = '0';
+                window.setTimeout(() => {
+                  closeLightbox();
+                  layer.style.transition = 'none';
+                  layer.style.transform = '';
+                  layer.style.opacity = '';
+                }, still ? 0 : 180);
+                return;
+              }
+              const width = layer.offsetWidth || window.innerWidth;
+              if (start.axis === 'x' && total > 1 && !items[lightboxIndex]?.video && (Math.abs(dx) > width * 0.25 || Math.abs(dx) / ms > 0.4)) {
+                const dir = dx < 0 ? 1 : -1;
+                // Out with the finger's direction, then the next photo in from the other side.
+                layer.style.transition = still ? 'none' : `transform 180ms ${ease}`;
+                layer.style.transform = `translate3d(${-dir * width}px, 0, 0)`;
+                window.setTimeout(() => {
+                  step(dir);
+                  layer.style.transition = 'none';
+                  layer.style.transform = `translate3d(${dir * width * 0.35}px, 0, 0)`;
+                  window.requestAnimationFrame(settle);
+                }, still ? 0 : 160);
+                return;
+              }
+              settle();
+            }}
+            onTouchCancel={() => {
+              swipeRef.current = null;
+              const layer = layerRef.current;
+              if (layer) {
+                layer.style.transform = '';
+                layer.style.opacity = '';
               }
             }}
           >
+            <div ref={layerRef} className="absolute inset-0 flex items-center justify-center will-change-transform">
             {isOpen && items[lightboxIndex]?.video ? (
               // Keyed by index so paging to another item stops this one.
               // autoPlay: the viewer only opens on the visitor's own tap.
@@ -492,6 +557,7 @@ export default function PhotoGallery({ images, videos = [], alt, mobileActions =
                 className="object-contain"
               />
             ) : null}
+            </div>
 
             {total > 1 ? (
               <>

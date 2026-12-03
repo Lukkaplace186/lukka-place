@@ -240,7 +240,7 @@ export default function ListingsSplitView({
             {/* "Recevez les nouveaux biens sur WhatsApp" after the 3rd card
                 (2026-11-24): most paid visitors see one page and were never
                 offered an account. */}
-            {page === 1 && i === alertIndex ? <FeedAlertCard params={params} communes={communes} /> : null}
+            {page === 1 && i === alertIndex ? <FeedAlertCard params={params} communes={communes} app={appMode} /> : null}
             {page === 1 && i === requestIndex ? <FeedRequestCard href={requestHref} /> : null}
             </Fragment>
           )}

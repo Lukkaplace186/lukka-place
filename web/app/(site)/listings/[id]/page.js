@@ -36,6 +36,8 @@ import PropertyDescription from '@/components/listings/PropertyDescription';
 import ListingAlertCard from '@/components/ListingAlertCard';
 import AvailabilityConfirmedBadge from '@/components/listings/AvailabilityConfirmedBadge';
 import MarketMedianLine from '@/components/listings/MarketMedianLine';
+import MarketPriceChip from '@/components/listings/MarketPriceChip';
+import EntrySummaryLine from '@/components/listings/EntrySummaryLine';
 import ReportListingButton from '@/components/listings/ReportListingButton';
 import PriceHistory from '@/components/listings/PriceHistory';
 import ListingExploreLinks from '@/components/listings/ListingExploreLinks';
@@ -362,6 +364,15 @@ export default async function ListingDetailPage({ params, searchParams }) {
                 />
               </span>
 
+              {/* What it costs to move in, then how the price compares
+                  (2026-12-03, owner review: both decided the visit and both
+                  sat far down the page). The line links to the breakdown
+                  when the listing itemises its postes. */}
+              <EntrySummaryLine listing={listing} t={t} href={entryCostBreakdown(listing) ? '#couts' : null} />
+              <Suspense fallback={null}>
+                <MarketPriceChip listing={listing} />
+              </Suspense>
+
               {/* The address is the heading, the way Rightmove leads with
                   "The Risings, Walthamstow, E17" — and the way this app's own
                   feed card already does.
@@ -490,7 +501,7 @@ export default async function ListingDetailPage({ params, searchParams }) {
                 (2026-11-24): most visitors see this one page; the desktop
                 rail carries the same offer (SimilarAlertButton). */}
             <div className="lg:hidden empty:hidden">
-              <ListingAlertCard query={alertQuery} />
+              <ListingAlertCard query={alertQuery} app={app} />
             </div>
 
             {/* Streams in: a like-for-like median of live listings in the
@@ -530,13 +541,8 @@ export default async function ListingDetailPage({ params, searchParams }) {
               <ListingLocationMap listing={listing} staticMapSrc={staticMapSrc} approximateZone={mapZone} />
             </div>
 
-            {/* The app keeps its alert card here; the website has no second
-                contact block (owner, 2026-11-18): the bottom bar carries it. */}
-            {app ? (
-              <div className="lg:hidden">
-                <SimilarAlertButton query={alertQuery} />
-              </div>
-            ) : null}
+            {/* One alert offer per page (2026-12-03): the app's second card
+                here ("Pas tout à fait ça ?") repeated ListingAlertCard above. */}
 
             {/* "Signaler cette annonce" (2026-11-27): scam, already let, wrong
                 price or details. Read by the team on /admin/signalements. */}

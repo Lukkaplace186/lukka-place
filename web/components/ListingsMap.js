@@ -31,8 +31,10 @@ import {
   inCoveredArea,
   boundsToQuery,
   boundsWithin,
+  chosenCommunes,
   locationGeocodeQueries,
   locationTarget,
+  opensOnCommunes,
   mapFilterQuery,
   padBounds,
   parseBounds,
@@ -773,9 +775,13 @@ export default function ListingsMap({
     // out, the switch read as "same place, other filters" and the map stayed
     // on the previous city.
     const ville = new URLSearchParams(filterQuery).get('ville') || '';
-    const targetKey = target
-      ? `${ville}|${target.commune}|${target.quartier || ''}|${target.near || ''}`
-      : `${ville}|`;
+    // "Ngaliema ou Gombe": opens on those communes' listings (opensOnCommunes).
+    const severalCommunes = opensOnCommunes(new URLSearchParams(filterQuery));
+    const targetKey = severalCommunes
+      ? `${ville}|${chosenCommunes(new URLSearchParams(filterQuery)).join(',')}`
+      : target
+        ? `${ville}|${target.commune}|${target.quartier || ''}|${target.near || ''}`
+        : `${ville}|`;
     const areaCleared = hadUrlAreaRef.current && !hasUrlArea;
     hadUrlAreaRef.current = hasUrlArea;
     const placeChanged = firstRun || areaCleared || targetKey !== req.targetKey;
@@ -803,6 +809,28 @@ export default function ListingsMap({
     if (!placeChanged) {
       fetchMarkers({ force: true });
       return undefined;
+    }
+
+    // Several communes ("Ngaliema ou Gombe"), 2026-12-03: framed on the
+    // listings that match them — the same extent the list counts — rather
+    // than the whole city (which showed five times the list's results) or
+    // the first commune alone. No match with a position: the city view.
+    if (severalCommunes) {
+      let cancelledCommunes = false;
+      req.positioning = true;
+      (async () => {
+        const extent = await fetchExtent(filterQuery);
+        if (cancelledCommunes) return;
+        req.positioning = false;
+        // fitBounds settles asynchronously: the next idle is the baseline.
+        areaRef.current = { baseline: null, reported: null };
+        fitTo(mapRef.current, extent, { home: homeViewRef.current });
+        scheduleFetch();
+      })();
+      return () => {
+        cancelledCommunes = true;
+        req.positioning = false;
+      };
     }
 
     // No place named: the city's own view — Kinshasa's core, or another

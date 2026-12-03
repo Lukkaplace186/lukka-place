@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { activeSectionId } from '@/lib/sectionSpy';
 
 /**
  * Phone-only section strip on /listings/[id] (2026-10-06 storefront
@@ -12,10 +13,17 @@ import { cn } from '@/lib/utils';
  *
  * `sections` is [{ id, label }] for the sections that actually render on
  * this listing — the page drops "Coûts" when the listing states no itemised
- * entry costs, so a tab never jumps to nothing. The active tab follows the
- * scroll (IntersectionObserver, no scroll listener); a tap scrolls to the
- * section, whose own `scroll-mt-*` clears the header and this strip.
+ * entry costs, so a tab never jumps to nothing. The active tab is the last
+ * section whose top has passed the reading line (activeSectionId), measured
+ * on scroll once per frame: an IntersectionObserver band missed a section a
+ * quick fling crossed between two frames, and kept "Caractéristiques" lit
+ * while the costs were on screen (2026-12-03, owner review). A tap scrolls to
+ * the section, whose own `scroll-mt-*` clears the header and this strip.
  */
+
+// Where a section counts as being read: under the header (64px) and this
+// strip, a third of the way down a phone screen.
+const READING_LINE_RATIO = 0.35;
 export default function ListingSectionNav({ sections = [], label }) {
   const [active, setActive] = useState(sections[0]?.id || null);
   const lockUntil = useRef(0);
@@ -23,19 +31,26 @@ export default function ListingSectionNav({ sections = [], label }) {
 
   useEffect(() => {
     const nodes = ids.split(',').map((id) => document.getElementById(id)).filter(Boolean);
-    if (!nodes.length || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (Date.now() < lockUntil.current) return;
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id);
-      },
-      // A section is "current" while it crosses the band just under the
-      // header + this strip.
-      { rootMargin: '-120px 0px -55% 0px' },
-    );
-    nodes.forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
+    if (!nodes.length) return undefined;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      if (Date.now() < lockUntil.current) return;
+      const line = Math.max(120, window.innerHeight * READING_LINE_RATIO);
+      const next = activeSectionId(nodes.map((node) => ({ id: node.id, top: node.getBoundingClientRect().top })), line);
+      if (next) setActive((current) => (current === next ? current : next));
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    measure();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [ids]);
 
   if (sections.length < 2) return null;

@@ -27,8 +27,11 @@ const ENTRY = 'feed_alert';
  * - Already saved: nothing.
  *
  * "Shown" is counted once, when the card has actually been on screen.
+ *
+ * Inside the store app (`app`, 2026-12-03) the alert is a push notification,
+ * not a WhatsApp message (owner decision 2026-11-10), and the copy says so.
  */
-export default function FeedAlertCard({ params = {}, communes = [] }) {
+export default function FeedAlertCard({ params = {}, communes = [], app = false }) {
   const t = useT();
   const ref = useRef(null);
   const [commune, setCommune] = useState('');
@@ -74,9 +77,11 @@ export default function FeedAlertCard({ params = {}, communes = [] }) {
           <BellRing strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <p id="feed-alert-title" className="text-[0.9375rem] font-semibold text-ink">{t('listings.feedAlert.title')}</p>
+          <p id="feed-alert-title" className="text-[0.9375rem] font-semibold text-ink">{t(app ? 'listings.feedAlert.titleApp' : 'listings.feedAlert.title')}</p>
           <p className="mt-1 text-[0.8125rem] text-ink-70">
-            {label ? t('listings.feedAlert.bodyFor', { search: label }) : t('listings.feedAlert.body')}
+            {label
+              ? t(app ? 'listings.feedAlert.bodyForApp' : 'listings.feedAlert.bodyFor', { search: label })
+              : t(app ? 'listings.feedAlert.bodyApp' : 'listings.feedAlert.body')}
           </p>
         </div>
       </div>
@@ -104,7 +109,7 @@ export default function FeedAlertCard({ params = {}, communes = [] }) {
       ) : null}
 
       {query ? (
-        <QueryAlertButton query={query} label={t('listings.feedAlert.button')} entry={ENTRY} fullWidth />
+        <QueryAlertButton query={query} label={t(app ? 'listings.feedAlert.buttonApp' : 'listings.feedAlert.button')} entry={ENTRY} fullWidth />
       ) : null}
       <p className="text-[0.75rem] text-ink-45">{t('listings.feedAlert.footnote')}</p>
     </aside>

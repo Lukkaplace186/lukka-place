@@ -1354,7 +1354,11 @@
       "commune": "Commune",
       "communePlaceholder": "Choose a commune",
       "button": "Alert me on WhatsApp",
-      "footnote": "No password: your number and your name are enough."
+      "footnote": "No password: your number and your name are enough.",
+      "titleApp": "Get New Homes",
+      "bodyApp": "Pick a commune: a notification as soon as a home is listed there. Free.",
+      "bodyForApp": "{search}: a notification as soon as a new home matches. Free.",
+      "buttonApp": "Alert me"
     },
     "accountOffer": {
       "created": {
@@ -1384,7 +1388,9 @@
     "listingAlert": {
       "title": "Get Homes like This One",
       "body": "We write to you on WhatsApp as soon as a home like this one is listed. Free.",
-      "button": "Alert me on WhatsApp"
+      "button": "Alert me on WhatsApp",
+      "bodyApp": "A notification as soon as a home like this one is listed. Free.",
+      "buttonApp": "Alert me"
     },
     "budgetChips": {
       "label": "Monthly budget",
@@ -1394,6 +1400,15 @@
     },
     "explore": {
       "title": "Explore {commune}"
+    },
+    "entrySummary": {
+      "toMoveIn": "to move in",
+      "deposit": "Deposit"
+    },
+    "marketChip": {
+      "rent": "{pct}% below the median rent in {commune}",
+      "sale": "{pct}% below the median price in {commune}",
+      "basis": "Median of {count} comparable listings online"
     }
   },
   "enquiry": {

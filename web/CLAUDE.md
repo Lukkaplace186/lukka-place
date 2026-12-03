@@ -5744,3 +5744,30 @@ the same day (c22b2f70). `tests/unit/trust-features.test.js`.
   "Zone dessinée" chip that removes `zone` with the box it set. The hint no
   longer says "avec le doigt".
 - Not checked locally: anything on the Google map (it refuses `localhost`).
+
+## Owner app review fixes (2026-12-03)
+
+- **Move-in cost and price chip under the price** (listing page, website and
+  app): `components/listings/EntrySummaryLine.js` ("2 250 $ à l'entrée · 4 + 1",
+  from `lib/listingView.js` `entrySummary` — a guarantee alone is said as a
+  guarantee, never a total; no hooks, so the server page and the client app
+  card share it) and `components/listings/MarketPriceChip.js` ("40 % sous le
+  loyer médian à Ngaliema"). The chip only says good news: like-for-like
+  median (beds or type scope), 10–60 % below (`lib/marketChip.js`), same
+  1,000-live-listings gate as MarketMedianLine; above the median, nothing.
+  `getMarketPositionOnce` (React cache) serves both.
+- **App card**: the move-in line replaces the agency line; the agency stays
+  for a listing that states no entry cost.
+- **Map, several communes** (`?communes=Ngaliema,Gombe`): opens on the extent
+  of the matching listings (`lib/mapViewport.js` `opensOnCommunes`), not the
+  city view (which counted 5x the list) or the first commune alone.
+- **App alerts are push**: ListingAlertCard / FeedAlertCard take `app` and say
+  "une notification", never WhatsApp; `lib/favorites.js` `saveSearch` asks for
+  notification permission (customer side) when signed in inside the app. One
+  alert card per listing page in the app (the second one went).
+- **Listing page**: bullets that restate an Équipements chip are dropped
+  (`lib/equipmentOverlap.js`, only when this listing shows that chip); the
+  section tab follows scroll positions (`lib/sectionSpy.js`), not an
+  IntersectionObserver band a fling could skip.
+- App home guide covers on our own storage go through next/image.
+- Tests: `tests/unit/app-review-fixes.test.js`.

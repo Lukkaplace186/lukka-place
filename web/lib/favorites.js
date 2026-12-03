@@ -43,8 +43,23 @@ export function isSearchSaved(queryString) {
   return active().isSearchSaved(queryString);
 }
 
+/**
+ * Inside the store app, a signed-in customer's new alert arrives as a push
+ * notification (owner decision 2026-11-10), so saving one asks for the
+ * phone's permission and registers it for the customer side
+ * (lib/appBridge.js startAppPush). Fire-and-forget; nothing in a browser, and
+ * nothing for a guest, whose search stays on the phone and alerts nobody.
+ */
+function askAppPushForAlerts() {
+  import('./appBridge')
+    .then((bridge) => (bridge.inNativeApp() ? bridge.startAppPush({ ask: true, side: 'customer' }) : null))
+    .catch(() => {});
+}
+
 export function saveSearch(search) {
-  return active().saveSearch(search);
+  const result = active().saveSearch(search);
+  if (isLoggedInClient()) askAppPushForAlerts();
+  return result;
 }
 
 export function removeSavedSearch(queryString) {

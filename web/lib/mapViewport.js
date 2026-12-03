@@ -287,6 +287,30 @@ export function mapFilterQuery(params) {
  * names none. A radius of 'citywide' is an explicit "not this commune" and
  * names no place either.
  */
+/**
+ * Every commune the search names, `commune` first then `communes`
+ * ("Ngaliema ou Gombe"), each once, at most five (lib/searchQuery.js). Empty
+ * when the search widened to the whole city.
+ */
+export function chosenCommunes(params) {
+  if (readParam(params, 'radius') === 'citywide') return [];
+  const names = [readParam(params, 'commune'), ...String(readParam(params, 'communes') || '').split(',')]
+    .map((name) => String(name || '').trim())
+    .filter(Boolean);
+  return [...new Set(names)].slice(0, 5);
+}
+
+/**
+ * Several communes and no quartier or landmark: the map opens on the
+ * listings that match them (their extent), not on the whole city and not on
+ * the first commune alone (2026-12-03, owner review: "83 résultats" in the
+ * list, "454 biens sur la carte" at the city view).
+ */
+export function opensOnCommunes(params) {
+  if (chosenCommunes(params).length < 2) return false;
+  return !readParam(params, 'quartier') && !readParam(params, 'near');
+}
+
 export function locationTarget(params) {
   const commune = readParam(params, 'commune') || null;
   const quartier = readParam(params, 'quartier') || null;

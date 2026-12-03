@@ -25,9 +25,14 @@ const ENTRY = 'listing_alert';
  * search on, or when that alert is already saved. "Shown" counts once, when
  * the card has actually been on screen.
  *
- * @param {{query: string|null}} props
+ * Inside the store app (`app`, 2026-12-03) the alert arrives as a push
+ * notification, not on WhatsApp (owner decision 2026-11-10: discovery alerts
+ * are app-only for app users), so the card says so; saving it asks for the
+ * phone's notification permission (lib/favorites.js saveSearch).
+ *
+ * @param {{query: string|null, app?: boolean}} props
  */
-export default function ListingAlertCard({ query }) {
+export default function ListingAlertCard({ query, app = false }) {
   const t = useT();
   const ref = useRef(null);
   const saved = useSyncExternalStore(
@@ -62,11 +67,12 @@ export default function ListingAlertCard({ query }) {
           <BellRing strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <p id="listing-alert-title" className="text-[0.9375rem] font-semibold text-ink">{t('listings.listingAlert.title')}</p>
-          <p className="mt-1 text-[0.8125rem] text-ink-70">{t('listings.listingAlert.body')}</p>
+          {/* Balanced: "celui-ci" no longer splits at its hyphen on a phone. */}
+          <p id="listing-alert-title" className="text-balance text-[0.9375rem] font-semibold text-ink">{t('listings.listingAlert.title')}</p>
+          <p className="mt-1 text-[0.8125rem] text-ink-70">{t(app ? 'listings.listingAlert.bodyApp' : 'listings.listingAlert.body')}</p>
         </div>
       </div>
-      <QueryAlertButton query={query} label={t('listings.listingAlert.button')} entry={ENTRY} fullWidth />
+      <QueryAlertButton query={query} label={t(app ? 'listings.listingAlert.buttonApp' : 'listings.listingAlert.button')} entry={ENTRY} fullWidth />
       <p className="text-[0.75rem] text-ink-45">{t('listings.feedAlert.footnote')}</p>
     </aside>
   );

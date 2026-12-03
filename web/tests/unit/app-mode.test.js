@@ -405,7 +405,8 @@ test('app results list: the search row is the top bar, photos swipe, sort sits o
   const card = read('components/app/AppListingCard.js');
   assert.match(card, /<CardImageCarousel\s+images=\{images\}/);
   assert.match(card, /\{photo \+ 1\}\/\{images\.length\}/);
-  assert.match(card, /const agency = displayableAgencyName\(listing\.agency_name\);/);
+  // The agency line only when the listing states no move-in cost (2026-12-03).
+  assert.match(card, /const agency = entry \? null : displayableAgencyName\(listing\.agency_name\);/);
   assert.doesNotMatch(card.slice(card.indexOf('<m.article'), card.indexOf('className=', card.indexOf('<m.article'))), /opacity/);
   // Sort: one sheet, opened from the count line in the app and from the pill on the website.
   assert.match(read('components/ResultsHeader.js'), /\{appMode \? \(\s*<span className="-my-3 shrink-0 lg:hidden">\s*<Suspense fallback=\{null\}>\s*<AppSortButton \/>/);

@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { getPool } from './db';
 import { NOT_TEST_LISTING_SQL } from './marketExclusions';
 import { getMandateCounts } from './marketing/mandateReport';
@@ -248,3 +249,9 @@ export async function getMarketPosition(listing) {
   ]);
   return pickMarketPosition(rows[0], amount);
 }
+
+/**
+ * getMarketPosition once per render: the listing page asks twice (the chip
+ * under the price and the median line further down) with the same row.
+ */
+export const getMarketPositionOnce = cache(getMarketPosition);

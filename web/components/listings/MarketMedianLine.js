@@ -1,7 +1,7 @@
 import Link from '@/components/LocaleLink';
 import { BarChart3 } from 'lucide-react';
 import { getT } from '@/lib/i18n/server';
-import { getMarketPosition } from '@/lib/listingPerformance';
+import { getMarketPositionOnce } from '@/lib/listingPerformance';
 import { formatPrice } from '@/lib/format';
 import { typeLabel } from '@/lib/listingView';
 import { communeHref } from '@/lib/listingSeo';
@@ -29,7 +29,9 @@ export const MARKET_MEDIAN_MIN_LIVE_LISTINGS = 1000;
  *    never the whole-commune figure, which mixes studios with villas;
  *  - only at MARKET_MIN_SAMPLE (5) comparables or more, count printed beside it;
  *  - no "+8 %" against this listing: that is the agent's pricing conversation
- *    with their landlord, not a judgement to publish on their own page.
+ *    with their landlord, not a judgement to publish on their own page. A
+ *    price clearly BELOW the median is said once, as a chip under the price
+ *    (MarketPriceChip, 2026-12-03, owner review).
  * Nothing renders otherwise, and a failed read renders nothing.
  *
  * Since 2026-11-21 the line also links the price guide page for the listing's
@@ -46,7 +48,7 @@ export default async function MarketMedianLine({ listing }) {
   // when one is published: a link only, no figure, so it does not bring back
   // the median the owner hid below MARKET_MEDIAN_MIN_LIVE_LISTINGS.
   const guide = guideForListing(guides, listing);
-  const position = live >= MARKET_MEDIAN_MIN_LIVE_LISTINGS ? await getMarketPosition(listing).catch(() => null) : null;
+  const position = live >= MARKET_MEDIAN_MIN_LIVE_LISTINGS ? await getMarketPositionOnce(listing).catch(() => null) : null;
   const showMedian = Boolean(position) && position.median != null && ['beds', 'type'].includes(position.scope);
   if (!showMedian && !guide) return null;
   const t = await getT();

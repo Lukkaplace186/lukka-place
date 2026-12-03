@@ -269,7 +269,7 @@ test('the reminder sells the alert and saves it when the page is a search with a
 
 test('a listing page offers "homes like this one" mid-page on a phone, counted as listing_alert', () => {
   const page = read('app/(site)/listings/[id]/page.js');
-  assert.match(page, /<div className="lg:hidden empty:hidden">\s+<ListingAlertCard query=\{alertQuery\} \/>/);
+  assert.match(page, /<div className="lg:hidden empty:hidden">\s+<ListingAlertCard query=\{alertQuery\} app=\{app\} \/>/);
   assert.ok(page.indexOf('<ListingAlertCard') < page.indexOf('id="emplacement"'), 'before the map, not at the bottom');
   const card = read('components/ListingAlertCard.js');
   assert.match(card, /const ENTRY = 'listing_alert';/);

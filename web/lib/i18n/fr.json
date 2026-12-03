@@ -1023,7 +1023,7 @@
       "nudge": "Soyez prévenu des nouveaux biens"
     },
     "related": {
-      "similar": "Biens Similaires",
+      "similar": "Biens similaires",
       "otherInKinshasa": "Autres biens dans cette ville",
       "otherIn": "Autres biens à {commune}",
       "recommended": "Recommandé",
@@ -1354,7 +1354,11 @@
       "commune": "Commune",
       "communePlaceholder": "Choisir une commune",
       "button": "M'alerter sur WhatsApp",
-      "footnote": "Sans mot de passe : votre numéro et votre nom suffisent."
+      "footnote": "Sans mot de passe : votre numéro et votre nom suffisent.",
+      "titleApp": "Recevez les nouveaux biens",
+      "bodyApp": "Choisissez une commune : une notification dès qu’un bien y est publié. Gratuit.",
+      "bodyForApp": "{search} : une notification dès qu’un nouveau bien correspond. Gratuit.",
+      "buttonApp": "M’alerter"
     },
     "accountOffer": {
       "created": {
@@ -1384,7 +1388,9 @@
     "listingAlert": {
       "title": "Recevez les biens comme celui-ci",
       "body": "Nous vous écrivons sur WhatsApp dès qu’un bien comme celui-ci est publié. Gratuit.",
-      "button": "M’alerter sur WhatsApp"
+      "button": "M’alerter sur WhatsApp",
+      "bodyApp": "Une notification dès qu’un bien comme celui-ci est publié. Gratuit.",
+      "buttonApp": "M’alerter"
     },
     "budgetChips": {
       "label": "Budget par mois",
@@ -1394,6 +1400,15 @@
     },
     "explore": {
       "title": "Explorer {commune}"
+    },
+    "entrySummary": {
+      "toMoveIn": "à l'entrée",
+      "deposit": "Garantie"
+    },
+    "marketChip": {
+      "rent": "{pct} % sous le loyer médian à {commune}",
+      "sale": "{pct} % sous le prix médian à {commune}",
+      "basis": "Médiane de {count} annonces comparables en ligne"
     }
   },
   "enquiry": {

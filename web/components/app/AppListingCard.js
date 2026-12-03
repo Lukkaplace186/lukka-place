@@ -10,12 +10,13 @@ import Price from '@/components/Price';
 import AppPlaceLine from './AppPlaceLine';
 import AppCardBadges from './AppCardBadges';
 import AppVerifiedMark from './AppVerifiedMark';
+import EntrySummaryLine from '@/components/listings/EntrySummaryLine';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 import { listingPath } from '@/lib/listingSlug';
 import { listingPhotoTransitionName, rememberListingPhoto } from '@/lib/appPhotoHandoff';
 import { displayableAgencyName } from '@/lib/agentIdentity';
-import { listingImages, locationLine, specItems, typeLabel } from '@/lib/listingView';
+import { entrySummary, listingImages, locationLine, specItems, typeLabel } from '@/lib/listingView';
 
 /**
  * A listing in the app (the app design's results card): the listing's own
@@ -30,8 +31,12 @@ import { listingImages, locationLine, specItems, typeLabel } from '@/lib/listing
  * photo on screen and its neighbour are downloaded). A swipe browses, a tap
  * opens the listing. The chip says where you are ("2/5").
  *
- * Motion: the card settles once as it scrolls into view. Transform only: it
- * is in the server HTML either way.
+ * The bottom line is what it costs to move in ("2 250 $ à l'entrée · 4 + 1",
+ * 2026-12-03, owner review): a truncated agency name told a renter little.
+ * The agency stays there for a listing that states no entry cost, and on the
+ * listing page.
+ *
+ * Motion: none (see the article).
  */
 export default function AppListingCard({ listing, priority = false, fetchPriority }) {
   const t = useT();
@@ -43,7 +48,8 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
   const type = typeLabel(listing, t);
   const specs = specItems(listing, t).map((s) => `${s.value} ${s.label}`);
   const facts = [type, ...specs].filter(Boolean).join(' · ');
-  const agency = displayableAgencyName(listing.agency_name);
+  const entry = entrySummary(listing);
+  const agency = entry ? null : displayableAgencyName(listing.agency_name);
 
   return (
     // No entrance (2026-12-03): the server HTML drew the card 24px low until
@@ -108,7 +114,9 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
         </div>
         <AppPlaceLine listing={listing} className="text-[0.9375rem] font-semibold text-ink" />
         {facts ? <p className="mt-0.5 truncate text-[0.8125rem] text-ink-45">{facts}</p> : null}
-        {agency ? (
+        {entry ? (
+          <EntrySummaryLine listing={listing} t={t} className="mt-2.5 border-t border-line pt-2.5 text-[0.8125rem]" />
+        ) : agency ? (
           <p className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2.5 text-[0.8125rem] font-medium text-ink-70">
             <Building2 strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-45" />
             <span className="truncate">{agency}</span>

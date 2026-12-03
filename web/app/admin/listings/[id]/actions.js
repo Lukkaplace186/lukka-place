@@ -11,6 +11,7 @@ import { validClosingDate } from '@/lib/statusCheck';
 import { listingDetailsFromForm } from '@/lib/listingDetails';
 import { setListingGallery } from '@/lib/agentListings';
 import { geocodeListing } from '@/lib/adminApi';
+import { keepQuartierAPlace } from '@/lib/quartierLandmark';
 import { getT } from '@/lib/i18n/server';
 import { MAX_ENTRY_MONTHS, normaliseArea } from '@/lib/listingView';
 
@@ -113,12 +114,16 @@ export async function adminUpdateListingAction(propertyId, validCommunes, validC
         if (soldPrice != null && soldPrice <= 0) return { ok: false, error: t('errors.invalidFinalPrice') };
       }
     }
+    // The quartier keeps a place name; directions join the reference (lib/quartierLandmark.js).
+    const quartierIn = text(formData, 'quartier', 120);
+    const referenceIn = text(formData, 'reference', 60);
+    const place = quartierIn ? keepQuartierAPlace(quartierIn, referenceIn) : { quartier: quartierIn, reference: referenceIn };
     const patch = {
       title: text(formData, 'title', 150),
       description: text(formData, 'description', 4000),
       commune,
-      quartier: text(formData, 'quartier', 120),
-      reference: text(formData, 'reference', 60),
+      quartier: place.quartier,
+      reference: place.reference,
       parcelleSubtype: text(formData, 'parcelle_subtype', 60),
       purpose: purpose || undefined,
       currency: currency || undefined,

@@ -1,5 +1,6 @@
 'use server';
 
+import { keepQuartierAPlace } from '@/lib/quartierLandmark';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -488,8 +489,11 @@ export async function createListingAction(validCommunes, validCategories, formDa
   // empty, not become a zero.
   const areaRaw = formData.get('area');
   const area = normaliseArea(areaRaw);
-  const quartier = String(formData.get('quartier') || '').trim() || null;
-  const reference = String(formData.get('reference') || '').trim().slice(0, 120) || null;
+  // The quartier keeps a place name; directions join the reference (lib/quartierLandmark.js).
+  const { quartier, reference } = keepQuartierAPlace(
+    String(formData.get('quartier') || '').trim() || null,
+    String(formData.get('reference') || '').trim().slice(0, 120) || null,
+  );
   const photos = formData.getAll('photos').filter((f) => f && typeof f !== 'string' && f.size > 0);
 
   if (!title) return { ok: false, error: t('errors.titleRequired') };
@@ -1126,8 +1130,11 @@ export async function updateListingAction(propertyId, validCommunes, formData) {
   const title = String(formData.get('title') || '').trim().slice(0, 150);
   const description = String(formData.get('description') || '').trim().slice(0, 4000);
   const commune = String(formData.get('commune') || '');
-  const quartier = String(formData.get('quartier') || '').trim().slice(0, 120) || null;
-  const reference = String(formData.get('reference') || '').trim().slice(0, 120) || null;
+  // The quartier keeps a place name; directions join the reference (lib/quartierLandmark.js).
+  const { quartier, reference } = keepQuartierAPlace(
+    String(formData.get('quartier') || '').trim().slice(0, 120) || null,
+    String(formData.get('reference') || '').trim().slice(0, 120) || null,
+  );
   const priceInput = Number.parseFloat(formData.get('price'));
   const currency = String(formData.get('currency') || 'USD').toUpperCase();
 

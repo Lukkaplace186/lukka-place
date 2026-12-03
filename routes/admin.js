@@ -1455,6 +1455,28 @@ router.get('/contact-taps/agent/:agentId', (req, res) => {
 });
 
 /**
+ * Did agents answer the "Un client vous contacte" alerts? (2026-11-21) Per
+ * agent since `since` (ISO): alerts that left, how many the agent said they
+ * answered (« J'ai répondu », « Visite fixée », a typed reply, an outcome),
+ * how many they said brought nothing. The agent's own word — a direct
+ * WhatsApp chat is never visible to us. `agent_ids` (comma-separated, ≤ 500)
+ * narrows it; web's agent dashboard asks for its own agent only. Read-only.
+ */
+router.get('/contact-taps/reply-rates', (req, res) => {
+  const since = Date.parse(String(req.query.since || ''));
+  if (!Number.isFinite(since)) return res.status(400).json({ success: false, error: 'since must be an ISO date.' });
+  const raw = String(req.query.agent_ids || '').trim();
+  const agentIds = raw ? raw.split(',').map((v) => Number.parseInt(v, 10)).filter((n) => Number.isInteger(n) && n > 0) : null;
+  if (raw && agentIds.length === 0) return res.status(400).json({ success: false, error: 'agent_ids must be positive integers.' });
+  try {
+    return res.json({ success: true, since: new Date(since).toISOString(), rates: db.contactTapReplyRates({ since: new Date(since).toISOString(), agentIds }) });
+  } catch (err) {
+    console.error(`[admin] GET /contact-taps/reply-rates failed: ${err.message}`);
+    return res.status(500).json({ success: false, error: 'Could not read reply rates.' });
+  }
+});
+
+/**
  * What came of one contact, from the agent ("Faites le point"): body
  * `{ agent_id, outcome }`, outcome one of db.CONTACT_TAP_OUTCOMES. Only the
  * alert's own agent. « Visite prévue » / « Visite faite » create the visit

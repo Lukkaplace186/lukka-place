@@ -4,10 +4,13 @@ import Link from '@/components/LocaleLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LocateFixed, Loader2, X } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
+import MapZoneDraw from './MapZoneDraw';
+import { ZONE_PARAM, keepPinInZone, parseZone, zoneBounds, zoneToParam } from '@/lib/mapZone';
 import { setOptions, importLibrary } from '@googlemaps/js-api-loader';
 import { placeResolvedListings } from '@/lib/geocoding';
 import { compactPrice, priceZIndex } from '@/lib/mapIcons';
-import { createPinLayer } from '@/lib/mapPinLayer';
+import { PILE_ZOOM_LIMIT, PILE_ZOOM_STEP, createPinLayer } from '@/lib/mapPinLayer';
 import { spreadColocatedPins } from '@/lib/mapPinSpread';
 import { getRecentIds } from '@/lib/recentlyViewed';
 import { groupListingsByBuilding } from '@/lib/buildingGroups';
@@ -19,9 +22,11 @@ import { useCountUp } from '@/lib/useCountUp';
 import { landmarkPoint } from '@/lib/landmarks';
 import {
   FETCH_DEBOUNCE_MS,
+  KINSHASA_CITY_VIEW,
   KINSHASA_DEFAULT_VIEW,
   boundsContain,
   cityResultsView,
+  cityViewFor,
   defaultViewForCity,
   inCoveredArea,
   boundsToQuery,
@@ -238,9 +243,49 @@ function settled(map, timeoutMs = 800) {
   });
 }
 
-function showView(map, { center, zoom }) {
+/**
+ * How far the phone map's floating controls reach into the map, in pixels:
+ * the search and chips from the top (ListingsSplitView data-map-chrome), the
+ * "Voir N biens" / "Liste" pills from the bottom (MobileMapBar data-map-bar).
+ * 0 where they are not shown (desktop) or slid away while the map moves.
+ * (2026-11-28, owner: the header covered pins on the first view.)
+ */
+function chromeInsets(map) {
+  const div = map?.getDiv?.();
+  const layer = div?.closest?.('[data-map-layer]');
+  if (!div || !layer) return { top: 0, bottom: 0 };
+  const box = div.getBoundingClientRect();
+  const top = layer.querySelector('[data-map-chrome]')?.getBoundingClientRect();
+  const bar = layer.querySelector('[data-map-bar]')?.getBoundingClientRect();
+  const inset = (value) => Math.min(Math.max(0, Math.round(value)), box.height * 0.3);
+  return {
+    top: top?.height ? inset(top.bottom - box.top) : 0,
+    bottom: bar?.height ? inset(box.bottom - bar.top) : 0,
+  };
+}
+
+/** A view moved so its centre sits in the middle of the uncovered map, not under the controls. */
+function clearOfChrome(map, view) {
+  const { top, bottom } = chromeInsets(map);
+  const shift = (top - bottom) / 2;
+  if (!view?.center || !Number.isFinite(view.zoom) || !shift) return view;
+  const lat = typeof view.center.lat === 'function' ? view.center.lat() : view.center.lat;
+  const lng = typeof view.center.lng === 'function' ? view.center.lng() : view.center.lng;
+  // Web Mercator: metres per screen pixel at this latitude and zoom.
+  const metresPerPixel = (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** view.zoom;
+  return { ...view, center: { lat: lat + (shift * metresPerPixel) / 111320, lng } };
+}
+
+function showView(map, view) {
+  const { center, zoom } = clearOfChrome(map, view);
   map.setCenter(center);
   map.setZoom(zoom);
+}
+
+/** fitBounds padding that keeps the fitted area clear of the phone's controls. */
+function fitPadding(map, base) {
+  const { top, bottom } = chromeInsets(map);
+  return { top: base + top, right: base, bottom: base + bottom, left: base };
 }
 
 function fitTo(map, bounds, { exact = false, home = KINSHASA_DEFAULT_VIEW } = {}) {
@@ -263,7 +308,7 @@ function fitTo(map, bounds, { exact = false, home = KINSHASA_DEFAULT_VIEW } = {}
   }
   map.fitBounds(
     new google.maps.LatLngBounds({ lat: bounds.south, lng: bounds.west }, { lat: bounds.north, lng: bounds.east }),
-    32,
+    fitPadding(map, 32),
   );
   google.maps.event.addListenerOnce(map, 'idle', () => {
     if (map.getZoom() > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM);
@@ -273,6 +318,8 @@ function fitTo(map, bounds, { exact = false, home = KINSHASA_DEFAULT_VIEW } = {}
 export default function ListingsMap({
   params, pageListings, hoveredId, onMarkerHover, onListingSelect, onBuildingSelect, onAreaChange, onInViewChange,
   onVisibleIdsChange, revealId, onNearChange,
+  // The app's "draw a zone" pencil (components/MapZoneDraw.js).
+  zoneDraw = false,
 }) {
   const t = useT();
   const router = useRouter();
@@ -293,6 +340,10 @@ export default function ListingsMap({
 
   const [status, setStatus] = useState(() => (MAPS_API_KEY ? 'loading' : 'error'));
   const [mapReady, setMapReady] = useState(false);
+  // The Google map itself, as state: the effect below can build a new one
+  // (its callbacks change identity on some filter changes), and whatever draws
+  // on the map (MapZoneDraw) must be handed the current one, not the first.
+  const [mapInstance, setMapInstance] = useState(null);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState(null);
   // The words dropped from a search that matched nothing anywhere, and the
@@ -318,6 +369,39 @@ export default function ListingsMap({
   // Whether the URL currently carries a map area. Only its removal matters
   // here ("Effacer la zone"): the map then goes back to the searched place.
   const hasUrlArea = useMemo(() => Boolean(parseBounds(params).bounds), [params]);
+  // The zone drawn by hand, read back from the URL (lib/mapZone.js).
+  const urlZoneParam = typeof params?.get === 'function' ? params.get(ZONE_PARAM) : params?.[ZONE_PARAM];
+  const urlZone = useMemo(() => parseZone(urlZoneParam), [urlZoneParam]);
+  // Read by renderMarkers (a stable callback): pins stay inside the zone.
+  const zoneRef = useRef(urlZone);
+  useEffect(() => {
+    zoneRef.current = urlZone;
+  }, [urlZone]);
+  // Drawing or clearing a zone goes through the URL: the pins, the count and
+  // the list all read it from there. The map's box is set to the zone's own,
+  // and the map frames the zone.
+  const setZone = useCallback((points) => {
+    const url = new URL(window.location.href);
+    if (points) {
+      appHaptic('light');
+      url.searchParams.set(ZONE_PARAM, zoneToParam(points));
+      for (const [key, value] of Object.entries(boundsToQuery(zoneBounds(points)))) url.searchParams.set(key, value);
+    } else {
+      url.searchParams.delete(ZONE_PARAM);
+      for (const key of ['sw_lat', 'sw_lng', 'ne_lat', 'ne_lng']) url.searchParams.delete(key);
+    }
+    url.searchParams.delete('page');
+    const next = `${url.pathname}?${url.searchParams.toString()}`;
+    // Written to the address bar at once, before the map moves: framing the
+    // zone fires the map's own "area changed" (onAreaChange in
+    // ListingsSplitView), which copies window.location. router.replace lands
+    // a moment later, so that copy used to come from the URL WITHOUT the
+    // zone and erased it — a drawing then only zoomed (owner, 2026-11-27).
+    window.history.replaceState(window.history.state, '', next);
+    router.replace(next, { scroll: false });
+    // Framing is the effect below's job: it runs on the zone in the URL, so
+    // it also holds after the page re-renders, a reload or a shared link.
+  }, [router]);
   const hadUrlAreaRef = useRef(hasUrlArea);
 
   useEffect(() => {
@@ -422,12 +506,16 @@ export default function ListingsMap({
       if (p) placed.push({ id, group, lat: p.lat, lng: p.lng });
     }
     const positions = spreadColocatedPins(placed.map(({ id, lat, lng }) => ({ id, lat, lng })));
+    const zone = zoneRef.current;
 
     const pins = [];
     for (const { id, group } of placed) {
-      const position = positions.get(id);
-      if (!position) continue;
+      const spread = positions.get(id);
+      if (!spread) continue;
       const r = group.representative;
+      // A drawn zone: the privacy blur must not carry a pin over the line
+      // (lib/mapZone.js keepPinInZone); the server checked the real point.
+      const position = zone ? keepPinInZone(zone, { lat: r.lat, lng: r.lng }, spread) : spread;
       pins.push({
         key: group.key,
         id: group.isBuilding ? null : String(r.id),
@@ -604,6 +692,7 @@ export default function ListingsMap({
         // before any marker is fetched (see `positioning` below).
         const map = new google.maps.Map(elementRef.current, { ...baseMapOptions(), ...homeViewRef.current });
         mapRef.current = map;
+        setMapInstance(map);
         geocoderRef.current = new google.maps.Geocoder();
         layerRef.current = createPinLayer(map, {
           onClick: (pin) => {
@@ -619,6 +708,11 @@ export default function ListingsMap({
             selectListing(pin.id);
           },
           onHover: (pin) => propsRef.current.onMarkerHover?.(pin && !pin.building ? pin.group.representative.id : null),
+          // A tap on a pile of tags zooms in on it until the tags separate.
+          onPile: (pin) => {
+            map.panTo({ lat: pin.lat, lng: pin.lng });
+            map.setZoom(Math.min(Math.round(map.getZoom() ?? 13) + PILE_ZOOM_STEP, PILE_ZOOM_LIMIT));
+          },
         });
         layerRef.current.setVisited([...getRecentIds(), ...tappedThisSession]);
 
@@ -639,7 +733,11 @@ export default function ListingsMap({
         // (ListingsSplitView). Our own positioning is not the visitor moving.
         listeners.push(map.addListener('dragstart', () => announceMapMoving(true)));
         listeners.push(map.addListener('zoom_changed', () => {
-          if (!requestRef.current.positioning) announceMapMoving(true);
+          if (requestRef.current.positioning) return;
+          announceMapMoving(true);
+          // After the city view's half step, the visitor's own zooms rest on
+          // whole steps again (sharp tiles and labels).
+          if (map.get('isFractionalZoomEnabled')) map.setOptions({ isFractionalZoomEnabled: false });
         }));
 
         setStatus('ready');
@@ -721,10 +819,25 @@ export default function ListingsMap({
         const extent = ville ? await fetchExtent(filterQuery, { pad: false }) : null;
         if (cancelledHome) return;
         const div = map.getDiv();
+        // Kinshasa with no place searched: the whole city (KINSHASA_CITY_VIEW,
+        // owner 2026-11-28), never a guessed area or the visitor's position.
         const view = cityResultsView(ville, extent, { width: div?.clientWidth, height: div?.clientHeight })
-          || homeViewRef.current;
-        if (firstRun) showView(map, view);
-        else if (!(await flyTo(map, view)) || cancelledHome) return;
+          || (homeViewRef.current === KINSHASA_DEFAULT_VIEW ? KINSHASA_CITY_VIEW : homeViewRef.current);
+        // The city view is framed from the top: the river bank right under
+        // the floating search (cityViewFor); any other view is centred in
+        // the part of the map the controls leave clear.
+        const framed = view === KINSHASA_CITY_VIEW
+          ? cityViewFor(view, div?.clientHeight, chromeInsets(map).top)
+          : clearOfChrome(map, view);
+        // A half-step view (the city view was 12.5 for a while): the raster
+        // map rounds zooms unless fractional zoom is on. It goes off again at
+        // the visitor's first zoom (zoom_changed below), so a pinch rests on
+        // whole steps.
+        if (!Number.isInteger(framed.zoom)) map.setOptions({ isFractionalZoomEnabled: true });
+        if (firstRun) {
+          map.setCenter(framed.center);
+          map.setZoom(framed.zoom);
+        } else if (!(await flyTo(map, framed)) || cancelledHome) return;
         // The flight's last pan is not awaited by flyTo: count and fetch only
         // on the view the map really settled on.
         await settled(map);
@@ -750,7 +863,7 @@ export default function ListingsMap({
         // city rather than blinking. The first view of the page opens in
         // place — there is nowhere to fly from.
         if (firstRun) showView(mapRef.current, placeView);
-        else if (!(await flyTo(mapRef.current, placeView)) || cancelled) return;
+        else if (!(await flyTo(mapRef.current, clearOfChrome(mapRef.current, placeView))) || cancelled) return;
         await settled(mapRef.current);
         if (cancelled) return;
         req.positioning = false;
@@ -848,6 +961,44 @@ export default function ListingsMap({
     );
   }, [flash]);
 
+  // A zone in the URL is always framed: the map zooms to the drawn shape
+  // (padded) whenever the zone changes, the map is (re)built, or the page
+  // opens on a shared link. Framing it only at the moment of drawing lost to
+  // the re-render that follows, which put the map back on the wider box it
+  // had before (owner, 2026-11-27: "not just zoomed in" — the area must fill
+  // the view with its outline). The next idle is a baseline, not a move the
+  // visitor made.
+  const framedZoneRef = useRef({ param: '', map: null });
+  useEffect(() => {
+    if (!urlZone) {
+      framedZoneRef.current = { param: '', map: null };
+      return;
+    }
+    if (!mapReady || !mapInstance) return;
+    const framed = framedZoneRef.current;
+    if (framed.param === urlZoneParam && framed.map === mapInstance) return;
+    framedZoneRef.current = { param: urlZoneParam, map: mapInstance };
+    areaRef.current = { baseline: null, reported: null };
+    // A thin margin: with 15 % plus fitBounds' own 32 px the zone sat one
+    // whole zoom step out (about 40 % of a phone's width, live 2026-11-27).
+    fitTo(mapInstance, padBounds(zoneBounds(urlZone), 0.04));
+  }, [mapReady, mapInstance, urlZone, urlZoneParam]);
+
+  // "Près de moi" (2026-11-27): a link carrying ?pres=1 (the app home's
+  // "Biens près de moi") runs the same locate step once the map is ready —
+  // the phone's position only pans the map and is never written to the URL.
+  // The flag is then dropped, so a reload or a shared link does not ask again.
+  const autoLocatedRef = useRef(false);
+  useEffect(() => {
+    const pres = typeof params?.get === 'function' ? params.get('pres') : params?.pres;
+    if (!mapReady || autoLocatedRef.current || pres !== '1') return;
+    autoLocatedRef.current = true;
+    locate();
+    const url = new URL(window.location.href);
+    url.searchParams.delete('pres');
+    router.replace(`${url.pathname}?${url.searchParams.toString()}`, { scroll: false });
+  }, [mapReady, params, locate, router]);
+
   // One line of text, never an icon to decode. A capped answer (more
   // matches than the map will draw) replaces the count, because "2000 biens"
   // would then be false.
@@ -877,11 +1028,15 @@ export default function ListingsMap({
       <div ref={elementRef} className="h-full w-full" />
 
       {status === 'ready' ? (
+        <MapZoneDraw map={mapReady ? mapInstance : null} zone={urlZone} onZone={setZone} enabled={zoneDraw} />
+      ) : null}
+
+      {status === 'ready' ? (
         // A text-only counter pill, top-centre. Only the pill takes pointer
         // events, so the map stays draggable right up to it.
         // Below the floating search bar on a phone.
         // Below the phone's liquid-glass search panel (ListingsSplitView).
-        <div className="pointer-events-none absolute inset-x-0 top-[8rem] z-20 flex flex-col items-center gap-2 px-3 lg:top-3">
+        <div className="pointer-events-none absolute inset-x-0 top-[6.5rem] z-20 flex flex-col items-center gap-2 px-3 lg:top-3">
           <p
             aria-live="polite"
             className={`u-tabular rounded-full bg-surface px-3.5 py-1.5 text-[0.75rem] font-semibold leading-5 text-ink shadow-[0_2px_8px_rgba(0,0,0,0.12)] transition-opacity ${

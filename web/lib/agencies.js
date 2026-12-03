@@ -3,6 +3,7 @@ import { getPool } from './db';
 import { getAgentById } from './agents';
 import { getListings, UP_TO_DATE_SQL } from './listings';
 import { displayableAgencyName } from './agentIdentity';
+import { notDemoAgentSql } from './demoPhone';
 
 /**
  * Public agent storefront (web/app/(site)/agents/[id]/page.js) — reuses
@@ -100,6 +101,39 @@ export async function getAgentTrackRecord(agentId) {
   } catch (err) {
     console.error(`[agents/${id}] track record unavailable: ${err.message}`);
     return none;
+  }
+}
+
+/**
+ * Agent profiles the sitemap lists (2026-11-21): active, not deleted, not a
+ * demo account (numbers 2430000…, root CLAUDE.md "Demo accounts") nor a
+ * test account (`is_test`, read through jsonb so a table without the column
+ * reads as false), with at least one public live listing — the public gate,
+ * not let / sold. `last_listing_at` is the latest activity on those listings
+ * (created or updated, the listing sitemap's own date).
+ */
+export const SITEMAP_AGENTS_SQL = `
+  SELECT a.id,
+         MAX(GREATEST(p.created_at, COALESCE(p.updated_at, p.created_at))) AS last_listing_at
+    FROM agents a
+    JOIN properties p ON p.agent_id = a.id
+   WHERE a.status = 1 AND a.deleted_at IS NULL
+     AND ${notDemoAgentSql('a')}
+     AND COALESCE((to_jsonb(a) ->> 'is_test')::boolean, false) = false
+     AND p.status = 1 AND p.approve_status = 1
+     AND p.listing_status IS DISTINCT FROM 'closed'
+   GROUP BY a.id
+   ORDER BY a.id
+   LIMIT $1`;
+
+/** @returns {Promise<{id: number, last_listing_at: Date|string|null}[]>} never throws */
+export async function getSitemapAgents(limit = 5000) {
+  try {
+    const { rows } = await getPool().query(SITEMAP_AGENTS_SQL, [limit]);
+    return rows;
+  } catch (err) {
+    console.error(`[sitemap] agents unavailable: ${err.message}`);
+    return [];
   }
 }
 

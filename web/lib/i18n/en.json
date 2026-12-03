@@ -143,7 +143,14 @@
     "projects": "New Homes",
     "agents": "Agents",
     "blog": "Guides & News",
-    "messages": "Messages"
+    "messages": "Messages",
+    "home": "Home",
+    "notifications": "Notifications",
+    "appTabs": "App navigation",
+    "unreadNotifications": {
+      "one": "{count} unread notification",
+      "other": "{count} unread notifications"
+    }
   },
   "footer": {
     "columns": {
@@ -162,7 +169,8 @@
       "projects": "New Developments & Land",
       "developers": "For Developers",
       "privacy": "Privacy",
-      "terms": "Terms of Use"
+      "terms": "Terms of Use",
+      "rentPrices": "Rent prices"
     },
     "partnerBand": {
       "title": "Are You an Estate Agent or Agency?",
@@ -184,14 +192,14 @@
   },
   "home": {
     "hero": {
-      "kicker": "Houses and Apartments for Rent and Sale in Kinshasa and the DRC",
       "title": "Apartments. Villas. Plots. Agencies.",
       "subtitle": "Across the DRC: Kinshasa, Lubumbashi, Bukavu, Kisangani and more. Reviewed listings, transparent pricing, and direct WhatsApp contact.",
       "photoCredit": "Photo by kaysha on Unsplash",
       "weeklyNew": {
         "one": "{count} new property in 7 days",
         "other": "{count} new properties in 7 days"
-      }
+      },
+      "kicker": "Houses and Apartments for Rent and Sale in Kinshasa and the DRC"
     },
     "search": {
       "rent": "Rent",
@@ -213,7 +221,6 @@
         "other": "{count} suggestions"
       },
       "popularCommunes": "Popular Communes",
-      "popularCommunesIn": "Popular Communes · {city}",
       "understood": "We understood:",
       "near": "Near {place}",
       "bedsMin": {
@@ -223,14 +230,6 @@
       "seeCount": {
         "one": "See {count} listing",
         "other": "See {count} listings"
-      },
-      "seeCountIn": {
-        "one": "See {count} listing in {place}",
-        "other": "See {count} listings in {place}"
-      },
-      "seeCountNational": {
-        "one": "See {count} listing in the DRC",
-        "other": "See {count} listings in the DRC"
       },
       "seeSuggestions": {
         "one": "See {count} suggestion",
@@ -243,13 +242,13 @@
       "shortTerm": "Short Stay",
       "locationLabel": "Commune or Neighbourhood",
       "heroPlaceholder": "e.g. Gombe, Ngaliema, Kintambo",
-      "heroPlaceholderIn": "e.g. {examples}",
       "budgetLabel": "Budget",
       "seeForSale": "See properties for sale",
       "seeShortStays": "See available stays",
       "shortHint": "Homes let by the night or by the week.",
       "moreCriteria": "More filters",
       "fewerCriteria": "Fewer filters",
+      "alertMe": "Alert me to new homes here",
       "bedrooms": "Bedrooms",
       "studio": "Studio",
       "bedsCount": {
@@ -257,7 +256,17 @@
         "other": "{count} beds"
       },
       "bedsMinAria": "Minimum bedrooms",
-      "bedsMaxAria": "Maximum bedrooms"
+      "bedsMaxAria": "Maximum bedrooms",
+      "popularCommunesIn": "Popular Communes · {city}",
+      "seeCountIn": {
+        "one": "See {count} listing in {place}",
+        "other": "See {count} listings in {place}"
+      },
+      "seeCountNational": {
+        "one": "See {count} listing in the DRC",
+        "other": "See {count} listings in the DRC"
+      },
+      "heroPlaceholderIn": "e.g. {examples}"
     },
     "value": {
       "verifiedTitle": "Reviewed Listings",
@@ -340,17 +349,6 @@
     "prices": {
       "indexTitle": "Rent Prices in Kinshasa in {year}",
       "indexLead": "Median monthly asking rents in 2026: Lukka Place listings and those seen elsewhere (property sites, WhatsApp groups, Facebook). Furnished homes left out, and only where at least {n} comparable listings exist.",
-      "indexMetaTitle": "Rent Prices in Kinshasa in {year} — Median Rent by Commune",
-      "indexMetaDescription": "Median asking rent for a 2-bedroom: {examples}. {pages} prices by commune and number of bedrooms, worked out from listings online.",
-      "indexMetaDescriptionPlain": "Median asking rent by commune and number of bedrooms, worked out from listings online.",
-      "communeHeading": "Rents in {commune}",
-      "indexIndexLink": "Lukka Index: How Rents Move, Month by Month",
-      "detailMetaTitle": "{beds}-Bedroom Rent in {commune} in {year} — {median} USD a Month",
-      "detailMetaTitleOne": "1-Bedroom Rent in {commune} in {year} — {median} USD a Month",
-      "sameCommune": "Other Rents in {commune}",
-      "sameBeds": "A {beds}-Bedroom in Another Commune",
-      "sameBedsOne": "A 1-Bedroom in Another Commune",
-      "listingsInCommune": "Listings in {commune}",
       "none": "Not enough listings yet to publish a median rent.",
       "question": "How Much Is a {beds}-Bedroom Rental in {commune}?",
       "perMonth": "/ month",
@@ -371,7 +369,27 @@
         "one": "See the listing on Lukka Place",
         "other": "See the {count} listings on Lukka Place"
       },
-      "questionOne": "How Much Is a 1-Bedroom Rental in {commune}?"
+      "questionOne": "How Much Is a 1-Bedroom Rental in {commune}?",
+      "updated": "Updated {date}",
+      "updatedNote": "Date of the newest data counted: a listing published on Lukka Place, or seen online elsewhere, that day.",
+      "alertTitle": "New Rentals in {commune}",
+      "alertLead": {
+        "one": "Get new rentals with at least {count} bedroom in {commune} on WhatsApp, as soon as they are published on Lukka Place.",
+        "other": "Get new rentals with at least {count} bedrooms in {commune} on WhatsApp, as soon as they are published on Lukka Place."
+      },
+      "alertButton": "Get new rentals in {commune}",
+      "alertNote": "You receive the listings as they arrive, not a price report. You can stop the alert at any time.",
+      "indexMetaTitle": "Rent Prices in Kinshasa in {year} — Median Rent by Commune",
+      "indexMetaDescription": "Median asking rent for a 2-bedroom: {examples}. {pages} prices by commune and number of bedrooms, worked out from listings online.",
+      "indexMetaDescriptionPlain": "Median asking rent by commune and number of bedrooms, worked out from listings online.",
+      "communeHeading": "Rents in {commune}",
+      "indexIndexLink": "Lukka Index: How Rents Move, Month by Month",
+      "detailMetaTitle": "{beds}-Bedroom Rent in {commune} in {year} — {median} USD a Month",
+      "detailMetaTitleOne": "1-Bedroom Rent in {commune} in {year} — {median} USD a Month",
+      "sameCommune": "Other Rents in {commune}",
+      "sameBeds": "A {beds}-Bedroom in Another Commune",
+      "sameBedsOne": "A 1-Bedroom in Another Commune",
+      "listingsInCommune": "Listings in {commune}"
     },
     "videos": {
       "title": "Video Tours",
@@ -447,6 +465,18 @@
     },
     "seoTitle": "Houses and Apartments for Rent and Sale in Kinshasa | Lukka Place",
     "seoDescription": "Houses, apartments, plots and land for rent or sale in Kinshasa and across the DRC. Reviewed listings, prices shown, contact on WhatsApp.",
+    "app": {
+      "greeting": "Hello",
+      "greetingNamed": "Hello, {name}",
+      "subtitle": "Find your next home in the DRC.",
+      "shortcuts": "Shortcuts",
+      "quick": {
+        "find": "Find It for Me",
+        "prices": "Rent Prices",
+        "projects": "New Projects",
+        "agencies": "Agencies"
+      }
+    },
     "popularSearches": {
       "title": "Popular Searches",
       "showAll": "Show all {count} searches",
@@ -505,12 +535,18 @@
   },
   "contact": {
     "metaTitle": "Contact — Lukka Place",
-    "metaDescription": "Get in touch with Lukka Place on WhatsApp.",
+    "metaDescription": "Contact the Lukka Place team on WhatsApp at +243 846 962 654 or by email.",
     "eyebrow": "Contact",
-    "title": "Let's Talk About Your Project",
-    "lead": "WhatsApp is the fastest way to reach us — a question about a listing, a property to submit, or any other enquiry.",
-    "whatsappCta": "Message us on WhatsApp",
-    "unavailable": "The contact WhatsApp number has not been configured on this installation yet."
+    "title": "Contact Lukka Place",
+    "lead": "A question about Lukka Place, a partnership or a complaint? Customers, businesses and agents can reach our team here. To list a property, use “List a property”.",
+    "phoneLabel": "On WhatsApp",
+    "emailCta": "Email us",
+    "emailLine": "Our address: {email}",
+    "accountTitle": "Account and Data",
+    "accountText": "For the website and for the Lukka Place app (Android and iPhone).",
+    "linkDelete": "Delete my account",
+    "linkPrivacy": "Privacy policy",
+    "linkTerms": "Terms of use"
   },
   "breadcrumb": {
     "home": "Home",
@@ -518,65 +554,6 @@
     "ariaLabel": "Breadcrumb"
   },
   "listings": {
-    "waIntent": {
-      "title": "What Would You like to Ask?",
-      "lead": "WhatsApp opens with your message already written for {who}.",
-      "theAgent": "the agent",
-      "options": {
-        "visit": {
-          "label": "I want to visit it",
-          "hint": "Ask for a viewing time"
-        },
-        "availability": {
-          "label": "Is it still available?",
-          "hint": "The most asked question"
-        },
-        "question": {
-          "label": "Another question",
-          "hint": "You type it in WhatsApp"
-        },
-        "video_visit": {
-          "label": "By video call",
-          "hint": "Ideal if you are abroad"
-        }
-      },
-      "footer": "You write straight to the agent, from your own WhatsApp.",
-      "visitMode": {
-        "title": "How Would You like to Visit?",
-        "lead": "In person, or the agent shows you the property on a WhatsApp video call.",
-        "back": "Back",
-        "warning": "Never pay any money on the strength of a video alone.",
-        "inPerson": {
-          "label": "In person",
-          "hint": "You go to the property with the agent"
-        }
-      },
-      "contact": {
-        "title": "Get the Visit Confirmation?",
-        "lead": "Optional. Leave your name and WhatsApp number: {who} will know who you are, and Lukka Place will send you the confirmation and the viewing record.",
-        "name": "Your name (optional)",
-        "phone": "Your WhatsApp number (optional)",
-        "privacy": "Your number is passed to {who} and only used to follow this visit. Every message lets you stop receiving them.",
-        "continue": "Continue on WhatsApp",
-        "skip": "Skip — write without leaving my number",
-        "invalidPhone": "This number is not recognised. Check the country code and the number, or skip this step."
-      },
-      "returnPrompt": {
-        "title": "Did Your Message Go Through?",
-        "failedTitle": "Other Ways to Reach the Agent",
-        "yes": "Yes, it’s sent",
-        "no": "It didn’t work",
-        "retry": "Try WhatsApp again",
-        "call": "Call the agent",
-        "visit": "Request a visit here",
-        "close": "Close",
-        "othersTitle": "Other Agencies Have Similar Homes",
-        "othersLead": "Compare before you decide: other agencies have similar homes.",
-        "alertTitle": "Hear About the Next Ones?",
-        "alertLead": "Get new homes like this one on WhatsApp. Free, stop in one tap.",
-        "alertButton": "Get new homes like this one"
-      }
-    },
     "filters": {
       "title": "Filters",
       "searchPlaceholder": "Commune or area…",
@@ -663,9 +640,6 @@
       "heading": "{subject} {transaction} in {place}",
       "headingNear": "{subject} {transaction} near {place}",
       "nearbyExtrasTitle": "Also near {place}",
-      "feedRequestTitle": "Not Found It Yet?",
-      "feedRequestBody": "Tell us what you are looking for: partner agencies send you homes on WhatsApp. Free, no account needed.",
-      "feedRequestCta": "Describe what I need",
       "relaxedKeywords": {
         "one": "No listing mentions “{words}” — that word was left out of the search.",
         "other": "No listing mentions “{words}” — those words were left out of the search."
@@ -691,6 +665,9 @@
       "emptyAreaTitle": "No Properties in This Area",
       "emptyAreaHint": "Zoom out or move the map to see more properties.",
       "distanceFrom": "{distance} from {place}",
+      "feedRequestTitle": "Not Found It Yet?",
+      "feedRequestBody": "Tell us what you are looking for: partner agencies send you homes on WhatsApp. Free.",
+      "feedRequestCta": "Describe what I need",
       "relaxedRequest": "Nothing exact? Tell us what you are looking for and we will pass your request to agencies in the area."
     },
     "empty": {
@@ -844,7 +821,8 @@
       "priceRange": "${min} - ${max}",
       "priceFrom": "From ${min}",
       "priceUpTo": "Up to ${max}",
-      "mapArea": "Map area"
+      "mapArea": "Map area",
+      "zone": "Drawn area"
     },
     "specs": {
       "beds": "bed",
@@ -859,17 +837,6 @@
       "on": "Listed on {date}"
     },
     "detail": {
-      "agentTrust": {
-        "phoneVerified": "Verified number",
-        "live": {
-          "one": "{count} listing online",
-          "other": "{count} listings online"
-        },
-        "closed": {
-          "one": "{count} let or sold",
-          "other": "{count} let or sold"
-        }
-      },
       "viewAgentProfile": "View agent profile",
       "description": "Description",
       "keyFeatures": "Key Features",
@@ -887,6 +854,56 @@
       "recentViewers": {
         "one": "{count} person viewed this property in the last 7 days",
         "other": "{count} people viewed this property in the last 7 days"
+      },
+      "agentTrust": {
+        "phoneVerified": "Verified number",
+        "live": {
+          "one": "{count} listing online",
+          "other": "{count} listings online"
+        },
+        "closed": {
+          "one": "{count} let or sold",
+          "other": "{count} let or sold"
+        }
+      },
+      "report": {
+        "open": "Report this listing",
+        "title": "Report This Listing",
+        "lead": "Tell us what is wrong. The Lukka Place team checks every report; the agent is not told it came from you.",
+        "reasonLabel": "Reason",
+        "reasons": {
+          "scam": "Scam or a suspicious request for money",
+          "unavailable": "The property is no longer available",
+          "wrong_price": "The price is wrong",
+          "wrong_info": "Wrong photos or description",
+          "duplicate": "Duplicate listing",
+          "other": "Something else"
+        },
+        "noteLabel": "Details (optional)",
+        "noteRequired": "Details",
+        "notePlaceholder": "What you saw or what you were told",
+        "privacy": "Your name and number are never shown to the agent.",
+        "submit": "Send report",
+        "sending": "Sending…",
+        "thanksTitle": "Thank You, Noted",
+        "thanksBody": "The team is checking the listing. If something is wrong, we correct it or take it down.",
+        "close": "Close",
+        "errors": {
+          "reason": "Choose a reason.",
+          "otherNeedsNote": "Write a few words about what is wrong.",
+          "tooLong": "Your message is too long (500 characters at most).",
+          "tooMany": "You sent several reports in a row. Try again in a minute.",
+          "gone": "This listing is no longer online.",
+          "failed": "The report could not be sent. Try again later.",
+          "offline": "No connection. Try again when you are online."
+        }
+      },
+      "priceHistory": {
+        "title": "Price History",
+        "listed": "Listed",
+        "down": "Reduced by {percent}%",
+        "up": "Increased by {percent}%",
+        "note": "Changes recorded since the listing went online. A typing correction is not counted."
       }
     },
     "sidebar": {
@@ -905,11 +922,11 @@
       "nextPhoto": "Next photo",
       "allPhotos": "All photos",
       "close": "Close",
-      "swipeHint": "Swipe to see more",
       "seeAllCount": {
         "one": "See the Photo",
         "other": "See All {count} Photos"
-      }
+      },
+      "swipeHint": "Swipe to see more"
     },
     "metrics": {
       "price": "Price",
@@ -961,7 +978,15 @@
         "bedsValue": {
           "one": "{count}+ bed",
           "other": "{count}+ bed"
-        }
+        },
+        "parking": "Parking"
+      },
+      "building": {
+        "fallbackName": "Building",
+        "unitsAvailable": "{count} units available",
+        "project": "View the project →",
+        "close": "Close",
+        "view": "View"
       }
     },
     "alertModal": {
@@ -987,7 +1012,15 @@
       "alert": "Log in or create an account to create an alert",
       "favorite": "Log in or create an account to save this property",
       "continue": "Continue",
-      "alreadyHaveAccount": "Already have an account?"
+      "alreadyHaveAccount": "Already have an account?",
+      "favoriteKeep": "Keep your saved homes",
+      "reasons": {
+        "save": "With an account, your search follows you on every device.",
+        "alert": "With an account, we tell you as soon as a new home matches.",
+        "favorite": "With an account, your saved homes follow you everywhere, and we tell you if their price drops.",
+        "nudge": "With a free account, your saved homes follow you everywhere and new homes arrive on WhatsApp."
+      },
+      "nudge": "Be the First to Hear About New Homes"
     },
     "related": {
       "similar": "Similar Properties",
@@ -1020,15 +1053,13 @@
       "6-12": "6 - 12 months",
       "gt12": "> 12 months"
     },
-    "explore": {
-      "title": "Explore {commune}"
-    },
     "marketMedian": {
       "beds": "Median asking {label} in {commune} ({type}, {beds}): {median} — {count} comparable live listings",
       "type": "Median asking {label} in {commune} ({type}): {median} — {count} comparable live listings",
       "rent": "rent",
       "sale": "price",
-      "more": "See the market in {commune}"
+      "more": "See the market in {commune}",
+      "guide": "Rent guide:"
     },
     "utilityFilters": {
       "label": "Services",
@@ -1198,13 +1229,171 @@
         "send": "The request could not be sent. Please try again in a moment."
       },
       "jump": "Or tell us what you need: we pass it on to agencies ↓",
-      "situation": "Your situation (optional)"
+      "situation": "Your situation (optional)",
+      "openAccount": "Create my free account",
+      "openAccountHint": "With your name and this number: follow your request and get new homes. No password.",
+      "cityWide": "All of {city}"
     },
     "similarAlert": {
       "title": "Not Quite Right?",
       "lead": "Get new properties like this one on WhatsApp.",
       "button": "Alert me about similar properties",
       "inlineLead": "Nothing quite right? Be told when a similar property is listed."
+    },
+    "practical": {
+      "title": "Practical Facts",
+      "power": "Power",
+      "water": "Water",
+      "access": "Access in the rainy season",
+      "visitFee": "Visit fee",
+      "powerValues": {
+        "snel": "SNEL only",
+        "snel_groupe": "SNEL + generator",
+        "snel_solaire": "SNEL + solar panels"
+      },
+      "waterValues": {
+        "regideso": "REGIDESO",
+        "regideso_citerne": "REGIDESO + tank",
+        "forage": "Borehole or well"
+      },
+      "accessValues": {
+        "bon": "Good",
+        "difficile": "Difficult",
+        "inonde": "The road floods"
+      },
+      "feeValues": {
+        "non": "None, the visit is free",
+        "oui": "Yes, the agency charges a fee"
+      },
+      "notStated": "Not stated",
+      "source": "The agency’s answers on WhatsApp. Check them during the visit.",
+      "sourceDated": "The agency’s answers on WhatsApp, on {date}. Check them during the visit."
+    },
+    "zone": {
+      "hint": "Draw your area on the map",
+      "cancel": "Cancel drawing",
+      "clear": "Clear the zone",
+      "draw": "Draw a zone",
+      "redraw": "Redraw the zone"
+    },
+    "waIntent": {
+      "title": "What Would You like to Ask?",
+      "lead": "WhatsApp opens with your message already written for {who}.",
+      "theAgent": "the agent",
+      "options": {
+        "visit": {
+          "label": "I want to visit it",
+          "hint": "Ask for a viewing time"
+        },
+        "availability": {
+          "label": "Is it still available?",
+          "hint": "The most asked question"
+        },
+        "question": {
+          "label": "Another question",
+          "hint": "You type it in WhatsApp"
+        },
+        "video_visit": {
+          "label": "By video call",
+          "hint": "Ideal if you are abroad"
+        }
+      },
+      "footer": "You write straight to the agent, from your own WhatsApp.",
+      "visitMode": {
+        "title": "How Would You like to Visit?",
+        "lead": "In person, or the agent shows you the property on a WhatsApp video call.",
+        "back": "Back",
+        "warning": "Never pay any money on the strength of a video alone.",
+        "inPerson": {
+          "label": "In person",
+          "hint": "You go to the property with the agent"
+        }
+      },
+      "contact": {
+        "title": "Get the Visit Confirmation?",
+        "lead": "Optional. Leave your name and WhatsApp number: {who} will know who you are, and Lukka Place will send you the confirmation and the viewing record.",
+        "name": "Your name (optional)",
+        "phone": "Your WhatsApp number (optional)",
+        "privacy": "Your number goes to {who} to follow this visit. Every message lets you stop receiving them.",
+        "continue": "Continue on WhatsApp",
+        "skip": "Skip — write without leaving my number",
+        "invalidPhone": "This number is not recognised. Check the country code and the number, or skip this step.",
+        "openAccount": "Create my free account",
+        "openAccountHint": "Follow this visit and get homes like this one on WhatsApp. No password."
+      },
+      "returnPrompt": {
+        "title": "Did Your Message Go Through?",
+        "failedTitle": "Other Ways to Reach the Agent",
+        "yes": "Yes, it’s sent",
+        "no": "It didn’t work",
+        "retry": "Try WhatsApp again",
+        "call": "Call the agent",
+        "visit": "Request a visit here",
+        "close": "Close",
+        "othersTitle": "Other Agencies Have Similar Homes",
+        "othersLead": "Compare before you decide: other agencies have similar homes.",
+        "alertTitle": "Hear About the Next Ones?",
+        "alertLead": "Get new homes like this one on WhatsApp. Free, stop in one tap.",
+        "alertButton": "Get new homes like this one"
+      }
+    },
+    "contactSignup": {
+      "title": "Find This Property and the Agent Later",
+      "lead": "Your number and your name, that is all. No password.",
+      "perkSaved": "This property kept in your favourites, on all your devices",
+      "perkAlerts": "Alerts when a property that suits you is listed",
+      "noThanks": "No thanks",
+      "titleSimilar": "Get Homes Like This One",
+      "perkSimilar": "New homes like this one on WhatsApp, as soon as they are listed",
+      "leadKnown": "Your number is already here: one tap and you are done."
+    },
+    "feedAlert": {
+      "title": "Get New Homes on WhatsApp",
+      "body": "Pick a commune: we write to you as soon as a home is listed there. Free.",
+      "bodyFor": "{search}: we write to you as soon as a new home matches. Free.",
+      "commune": "Commune",
+      "communePlaceholder": "Choose a commune",
+      "button": "Alert me on WhatsApp",
+      "footnote": "No password: your number and your name are enough."
+    },
+    "accountOffer": {
+      "created": {
+        "title": "Your Free Account Is Open",
+        "body": "You are signed in on this phone: follow the reply and get new homes on WhatsApp.",
+        "cta": "See my space"
+      },
+      "existing": {
+        "title": "You Already Have an Account with This Number",
+        "body": "Get a code on your WhatsApp to sign in and follow the reply.",
+        "cta": "Sign in"
+      },
+      "offer": {
+        "title": "Follow the Reply in Your Free Account",
+        "body": "Your number and your name, that is all. No password.",
+        "cta": "Create my free account"
+      }
+    },
+    "alertLanding": {
+      "metaTitle": "WhatsApp Alerts — Lukka Place",
+      "title": "Get New Homes on WhatsApp",
+      "lead": "A commune, a budget: we write to you as soon as a matching home is listed.",
+      "perkFree": "Free",
+      "perkNoPassword": "No password: your number and your name are enough",
+      "perkStop": "Every message has the link to stop them"
+    },
+    "listingAlert": {
+      "title": "Get Homes like This One",
+      "body": "We write to you on WhatsApp as soon as a home like this one is listed. Free.",
+      "button": "Alert me on WhatsApp"
+    },
+    "budgetChips": {
+      "label": "Monthly budget",
+      "under200": "Under $200",
+      "from200to400": "$200 – 400",
+      "from400to750": "$400 – 750"
+    },
+    "explore": {
+      "title": "Explore {commune}"
     }
   },
   "enquiry": {
@@ -1296,7 +1485,8 @@
       "nextDay": "the next day",
       "prevDay": "the day before",
       "sentVideo": "Video call visit: the agent will call you on WhatsApp at the agreed time."
-    }
+    },
+    "openAccountHint": "With your name and this number: follow the agency’s reply. No password."
   },
   "search": {
     "label": {
@@ -1309,7 +1499,9 @@
       "in": "in {place}",
       "radiusKm": "+{km}km",
       "citywide": "(citywide)",
-      "quoted": "\"{query}\""
+      "quoted": "\"{query}\"",
+      "inZone": "in the drawn area",
+      "inMapArea": "in the map area"
     },
     "tags": {
       "rental": "To rent",
@@ -1322,8 +1514,6 @@
         "other": "{count}+ bedrooms"
       },
       "bathMin": "{count}+ baths",
-      "studio": "Studio",
-      "bedsUnit": "bed",
       "priceRange": "{min} – {max}",
       "priceFrom": "From {min}",
       "priceUpTo": "Up to {max}",
@@ -1332,7 +1522,9 @@
       "query": "“{query}”",
       "depositRange": "Upfront {value}",
       "leaseLong": "Long term",
-      "leaseShort": "Short term (by the day)"
+      "leaseShort": "Short term (by the day)",
+      "studio": "Studio",
+      "bedsUnit": "bed"
     }
   },
   "agent": {
@@ -1359,7 +1551,10 @@
       "messages": "Messages",
       "messagesShort": "Messages",
       "alerts": "Alerts",
-      "alertsShort": "Alerts"
+      "alertsShort": "Alerts",
+      "homeShort": "Home",
+      "visitsShort": "Visits",
+      "accountShort": "Account"
     },
     "overview": {
       "title": "Overview",
@@ -1577,6 +1772,10 @@
       "alreadyDone": "No change: the viewing was already in this state.",
       "closed": "No further action is possible on this viewing.",
       "clientNotifiedBadge": "Client notified",
+      "noSlot": "No time given",
+      "slotAgreed": "Confirmed · Kinshasa time",
+      "slotPicked": "Time picked by the customer · Kinshasa time",
+      "slotInWords": "Asked for by the customer, in their words",
       "directContact": "I've already contacted the client",
       "directContactHint": "How?",
       "directContactWhatsapp": "On WhatsApp",
@@ -1584,10 +1783,6 @@
       "directContactInPerson": "In person",
       "directContactSaved": "Noted: the request is no longer flagged as unanswered.",
       "directContactBadge": "Client contacted directly",
-      "noSlot": "No time given",
-      "slotAgreed": "Confirmed · Kinshasa time",
-      "slotPicked": "Time picked by the customer · Kinshasa time",
-      "slotInWords": "Asked for by the customer, in their words",
       "videoCall": "WhatsApp video call requested"
     },
     "settings": {
@@ -1686,7 +1881,8 @@
       "placesLeft": {
         "one": "Only {count} slot left",
         "other": "Only {count} slots left"
-      }
+      },
+      "howPaymentBodyOnline": "Pay for your plan online with Mobile Money (M-Pesa, Orange Money, Airtel Money): it is activated as soon as the payment is confirmed. You can also request it from the team and pay in cash or by bank transfer."
     },
     "meta": {
       "title": "Agent Area — Lukka Place"
@@ -1733,7 +1929,6 @@
       "smartPasteButtonPending": "Parsing…",
       "smartPasteSuccess": "Fields filled automatically — review them before saving.",
       "smartPasteLowConfidence": "The pasted text doesn't clearly look like a listing — check every field before saving.",
-      "smartPasteNoDescription": "We couldn't write a description from this text — write it yourself before saving.",
       "photos": "Photos",
       "optimizingPhotos": "Optimising photos for a faster upload…",
       "cover": "Cover",
@@ -1751,6 +1946,7 @@
         "semaine": "Short term — price per week",
         "an": "Long term — rent per year"
       },
+      "smartPasteNoDescription": "We couldn't write a description from this text — write it yourself before saving.",
       "videos": "Videos",
       "addVideo": "Add a video",
       "videoPreparing": "Preparing…",
@@ -1844,12 +2040,6 @@
         "one": "commune covered",
         "other": "communes covered"
       },
-      "statClosed": {
-        "one": "property let or sold",
-        "other": "properties let or sold"
-      },
-      "upToDate": "Listings up to date",
-      "upToDateHint": "Every listing online was confirmed available by the agency in the last {days} days, or published in that time.",
       "backToAgencies": "Agencies",
       "aboutEyebrow": "About the Agency",
       "listingsHeading": "Listings from {name}",
@@ -1866,7 +2056,29 @@
       "writeToAgency": "Write to the agency",
       "zonesLabel": "Areas covered",
       "alertTitle": "Get New Listings from {name}",
-      "alertBody": "Tell the agency what you are looking for and they will let you know on WhatsApp as soon as a property matches."
+      "alertBody": "Tell the agency what you are looking for and they will let you know on WhatsApp as soon as a property matches.",
+      "statClosed": {
+        "one": "property let or sold",
+        "other": "properties let or sold"
+      },
+      "upToDate": "Listings up to date",
+      "upToDateHint": "Every listing online was confirmed available by the agency in the last {days} days, or published in that time.",
+      "metaDescription": {
+        "one": "{name} on Lukka Place: {count} property listed for rent or sale. Works in {place}.",
+        "other": "{name} on Lukka Place: {count} properties listed for rent or sale. Works in {place}."
+      },
+      "metaDescriptionNoPlace": {
+        "one": "{name} on Lukka Place: {count} property listed for rent or sale.",
+        "other": "{name} on Lukka Place: {count} properties listed for rent or sale."
+      },
+      "metaDescriptionEmpty": "{name} on Lukka Place: a property agency, its homes for rent and for sale.",
+      "metaMoreCommunes": {
+        "one": "{count} other commune",
+        "other": "{count} other communes"
+      },
+      "metaUnnamed": "An agency",
+      "ratingOutOf5": "{average} out of 5",
+      "reviewStars": "{stars} stars out of 5"
     },
     "completion": {
       "nameLabel": "Name provided",
@@ -1896,7 +2108,9 @@
       "listingsIncluded": {
         "one": "{count} published listing",
         "other": "{count} published listings"
-      }
+      },
+      "payOnline": "Pay online",
+      "orRequest": "or ask the team"
     },
     "sold": {
       "notDeleted": "deleted: the property stays on your dashboard and can be put back online at any time.",
@@ -2970,9 +3184,6 @@
       "accounts": "Accounts created",
       "verified": "Numbers verified",
       "yourCode": "Your code:",
-      "agencyCode": "Agency code:",
-      "agencyShared": "{agency}'s code: your customers and your colleagues' count together, for the agency.",
-      "yourAgency": "your agency",
       "copy": "Copy link",
       "share": "Share",
       "qr": "QR code",
@@ -2983,7 +3194,10 @@
       "paid": "Paid:",
       "recent": "Latest customers",
       "someone": "Customer",
-      "rule": "{amount} per activated customer: number verified and one real action (listing saved, alert or visit) within {days} days. Paid every two weeks by mobile money, after checks."
+      "rule": "{amount} per activated customer: number verified and one real action (listing saved, alert or visit) within {days} days. Paid every two weeks by mobile money, after checks.",
+      "agencyCode": "Agency code:",
+      "agencyShared": "{agency}'s code: your customers and your colleagues' count together, for the agency.",
+      "yourAgency": "your agency"
     },
     "directory": {
       "lead": "Find an agent by name, city or commune, and contact them directly on WhatsApp.",
@@ -3146,6 +3360,107 @@
       "denied": "Notifications are blocked. Allow them for Lukka Place in your phone settings.",
       "fallback": "An urgent request left unread is also sent to you on WhatsApp after a few minutes."
     },
+    "deleteAccount": {
+      "title": "Delete My Account",
+      "hint": "Your agent account is deleted for good. Your listings are taken off the site and no longer attributed to you.",
+      "button": "Delete my account",
+      "confirmTitle": "Delete Your Agent Account?",
+      "confirmBody": "Your account, your agent page and your app alerts are deleted for good. This cannot be undone.",
+      "confirmBodyListings": {
+        "one": "Your account, your agent page and your app alerts are deleted for good, and your live listing is taken off the site. This cannot be undone.",
+        "other": "Your account, your agent page and your app alerts are deleted for good, and your {count} live listings are taken off the site. This cannot be undone."
+      },
+      "typeToConfirm": "Type SUPPRIMER to confirm",
+      "errorConfirm": "Type SUPPRIMER to confirm the deletion.",
+      "errorCommissions": "Your account cannot be deleted right away: a sales commission is still open. Message us on WhatsApp and we will delete it for you.",
+      "done": "Your agent account has been deleted."
+    },
+    "appMenu": {
+      "title": "Account",
+      "verified": "Verified agent",
+      "activity": "My Activity",
+      "dashboard": "Dashboard",
+      "messages": "Messages",
+      "alerts": "Alerts",
+      "point": "Listing check-in",
+      "projects": "New projects",
+      "account": "My Account",
+      "settings": "Profile and settings",
+      "subscription": "Subscription",
+      "publicPage": "My public page",
+      "preferences": "Preferences",
+      "language": "Language",
+      "searchTitle": "Search for a Home",
+      "searchText": "Browse, save and request visits",
+      "signOut": "Sign out"
+    },
+    "checkout": {
+      "metaTitle": "Plan Payment — Agent Space — Lukka Place",
+      "title": "Payment",
+      "backToPlans": "Back to plans",
+      "eyebrow": "Agent Subscription",
+      "heading": "Upgrade to the {plan} Plan",
+      "intro": "Pay for your plan with Mobile Money. It is activated as soon as the payment is confirmed.",
+      "notOpen": "Online payment is not open yet. You can request this plan from the team on the Subscription page.",
+      "summary": "Summary",
+      "yourPlan": "Your plan",
+      "plan": "Plan",
+      "priority": "×{n} priority when new requests in your communes are assigned",
+      "yourDetails": "Your Details",
+      "agency": "Agency or agent",
+      "agencyUnknown": "Not set — you can add it in Settings.",
+      "phoneLabel": "{operator} number paying",
+      "phoneHint": "A DRC number. The receipt is sent on WhatsApp to your account number.",
+      "method": "Payment Method",
+      "howTitle": "How It Works",
+      "howBody": "After you tap Pay, a payment request arrives on your {operator} phone. Approve it with your PIN. Keep this page open: it updates by itself.",
+      "cardSoon": "Card payment is not offered yet.",
+      "total": "Total to pay",
+      "oneOff": "One-off payment · {term}",
+      "termsBefore": "I accept the",
+      "termsLink": "Lukka Place terms and conditions",
+      "termsAfter": " and the payment of {amount} for this plan.",
+      "pay": "Pay {amount}",
+      "sending": "Sending the request…",
+      "secure": "Payment is processed by FlexPaie. Lukka Place never sees your PIN.",
+      "reference": "Reference:",
+      "tryAgain": "Try again",
+      "contactTeam": "Message the team",
+      "whatsappHelp": "Bonjour, j’ai un souci avec le paiement du forfait « {plan} » (référence {ref}).",
+      "term": {
+        "monthly": "1 month",
+        "yearly": "1 year",
+        "lifetime": "lifetime"
+      },
+      "waiting": {
+        "title": "Approve on Your Phone",
+        "body": "A request for {amount} was sent to your {operator}. Enter your PIN to confirm. This page updates as soon as the payment is received."
+      },
+      "paid": {
+        "title": "Payment Received",
+        "body": "Your “{plan}” plan is active.",
+        "cta": "See my subscription"
+      },
+      "failed": {
+        "title": "The Payment Did Not Go Through",
+        "body": "No amount was approved. Check your balance and try again."
+      },
+      "timeout": {
+        "title": "Still Waiting",
+        "body": "We have no confirmation yet. If you approved on your phone, your plan will be activated as soon as the payment reaches us. Otherwise, try again."
+      },
+      "errors": {
+        "phone": "Enter a DRC Mobile Money number (e.g. 81 234 5678).",
+        "terms": "Tick the box to accept the terms.",
+        "noAgency": "Your account is not linked to an agency yet. Contact the Lukka Place team to pay for this plan.",
+        "package": "This plan cannot be paid online.",
+        "notConfigured": "Online payment is not open yet.",
+        "provider": "The payment service did not accept the request. Try again in a moment.",
+        "auth": "Your session has expired. Log in again and retry.",
+        "network": "Connection lost. Check your network and try again.",
+        "generic": "Something went wrong. Try again."
+      }
+    },
     "minBudget": {
       "title": "Minimum Request Budget",
       "hint": "We will not send you requests whose maximum budget is below this. If you take every budget, leave it empty and save. Amounts in dollars.",
@@ -3154,6 +3469,12 @@
       "none": "Every budget",
       "invalid": "Enter an amount in dollars (digits only), or leave it empty.",
       "unanswered": "Not answered yet"
+    },
+    "appAdd": {
+      "title": "Add a Property",
+      "body": "Send the photos and the description on WhatsApp to {number}. We read your listing and check it before it goes live.",
+      "cta": "Send on WhatsApp",
+      "unavailable": "Sending on WhatsApp is not available right now. Try again later."
     }
   },
   "status": {
@@ -3735,7 +4056,8 @@
         "tomorrow": "Tomorrow",
         "days": "In {count} days"
       },
-      "meetWith": "Your visit with"
+      "meetWith": "Your visit with",
+      "video": "By WhatsApp video"
     },
     "home": {
       "metaTitle": "Home — Lukka Place Customer Area",
@@ -4303,7 +4625,6 @@
       "subscriptions": "Subscriptions",
       "cms": "CMS",
       "todayRate": "Today's rate",
-      "search": "Search",
       "editRate": "Edit rate",
       "customers": "Customers",
       "viewings": "Viewings",
@@ -4336,10 +4657,13 @@
       "blog": "Guides & News",
       "campaign": "Campaign",
       "interactions": "Interactions",
-      "contacts": "Contacts",
       "seo": "SEO & Google",
+      "search": "Search",
       "moveProjects": "Move Projects",
-      "demo": "Demo Accounts"
+      "demo": "Demo Accounts",
+      "contacts": "Contacts",
+      "codes": "Codes Sent",
+      "reports": "Reports"
     },
     "login": {
       "intro": "Restricted to the Lukka Place team.",
@@ -4358,67 +4682,6 @@
       "sharedPassword": "Shared password",
       "sharedSubmit": "Sign in with the shared password"
     },
-    "trafficSources": {
-      "back": "Dashboard",
-      "title": "Where Visitors Come From",
-      "intro": "Each visit is sorted by the link that brought it: an advert, a social network, ChatGPT, Google, an agent’s link, or a typed address. Compare with the previous period to see a campaign’s effect.",
-      "failed": "The figures could not be loaded. Try again in a moment.",
-      "visitors": "Visitors · {period}",
-      "views": "Page views · {period}",
-      "taps": "WhatsApp clicks · {period}",
-      "vsBefore": "vs {n} the previous period",
-      "new": "New",
-      "adShare": "{ads} visitors came through a paid advert ({pct} % of the total).",
-      "paidChip": "Ad",
-      "channelsTitle": "By Channel",
-      "channelsNote": "A visitor who came back through two channels counts in each. Contact rate = WhatsApp clicks ÷ the channel’s visitors.",
-      "channel": "Channel",
-      "visitorsCol": "Visitors",
-      "viewsCol": "Page views",
-      "tapsCol": "WhatsApp clicks",
-      "change": "Change",
-      "contactRate": "Contact rate",
-      "chartTitle": {
-        "hour": "Visitors per Hour",
-        "day": "Visitors per Day",
-        "week": "Visitors per Week"
-      },
-      "chartNote": "Kinshasa time. Hover a bar for the detail. A spike that starts with an advert is its effect.",
-      "rest": "Other channels",
-      "campaignsTitle": "Campaigns and Agents’ Links",
-      "campaignsNote": "Tagged links: each Meta advert sends its campaign number (find it in Ads Manager), each partner agent their code.",
-      "noCampaigns": "No campaign or agent link in this period.",
-      "campaign": "Campaign or link",
-      "agentCode": "Agent’s link",
-      "metaCampaign": "Meta campaign no.",
-      "seen": "Visits from … to …",
-      "rawTitle": "Source Detail",
-      "rawNote": "What the browser passed on: the tagged source (utm_source) or the referring site, and the channel we sorted it into.",
-      "source": "Source",
-      "referrer": "Referring site",
-      "howPeople": "People only: the team, signed-in agents, crawlers and our tests are left out. That is why the total is smaller than the dashboard’s “Page views”.",
-      "howAds": "Advert = a link tagged as paid (utm_medium=paid) or carrying a Meta campaign number. Facebook adds fbclid to all its links, free ones included: an fbclid alone counts as Facebook (free).",
-      "howAi": "ChatGPT adds utm_source=chatgpt.com to the links it gives; Perplexity, Gemini, Copilot and Claude are recognised by their site.",
-      "howTaps": "A WhatsApp click is credited to the channel that visitor came through (their last page view before the click).",
-      "howDirect": "Direct = a typed address, a bookmark, or an app that does not say where the visitor came from (WhatsApp is one): part of word of mouth is here.",
-      "channels": {
-        "meta_ads_facebook": "Facebook ads",
-        "meta_ads_instagram": "Instagram ads",
-        "meta_ads_other": "Meta ads (other placements)",
-        "tiktok_ads": "TikTok ads",
-        "google_ads": "Google ads",
-        "ai": "ChatGPT and AI assistants",
-        "facebook": "Facebook (free)",
-        "instagram": "Instagram (free)",
-        "tiktok": "TikTok (free)",
-        "search": "Google and search engines",
-        "other_social": "Other social networks",
-        "agents": "Agents’ links",
-        "whatsapp": "Our WhatsApp messages",
-        "direct": "Direct",
-        "other": "Other sites"
-      }
-    },
     "dashboard": {
       "title": "Dashboard",
       "basisNote": "Based on real traffic recorded since tracking was introduced — no historical data existed before that.",
@@ -4434,7 +4697,6 @@
       "topCommunes": "Most Viewed Communes",
       "commune": "Commune",
       "pageViews": "Page views",
-      "pageViewsHint": "See where visitors come from →",
       "conversionRate": "Conversion rate (listings)",
       "excludesBots": "Excludes bots and views from before tracking",
       "direct": "Direct",
@@ -4625,7 +4887,8 @@
         "interestTitle": "Where Interest Goes",
         "seeMarketData": "Market data",
         "viewsTable": "Views by Commune"
-      }
+      },
+      "pageViewsHint": "See where visitors come from →"
     },
     "investors": {
       "title": "Investor Metrics",
@@ -4984,7 +5247,9 @@
         "code_verified": "Signed in with a code",
         "whatsapp_verified": "Signed in via WhatsApp",
         "activated": "Account activated"
-      }
+      },
+      "replies": "Alert Replies",
+      "repliesHint": "\"Un client vous contacte\" alerts in the last 30 days that the agent answered (their word, not their WhatsApp chat) out of the alerts sent. Rate from 3 alerts."
     },
     "actions": {
       "approve": "Approve",
@@ -4997,47 +5262,6 @@
       "none": "— None —",
       "noneMasc": "— None —",
       "unassigned": "unassigned"
-    },
-    "listingMarket": {
-      "title": "Market",
-      "markLet": "Mark as Let",
-      "markSold": "Mark as Sold",
-      "markLetOrSold": "Mark as Let / Sold",
-      "markUnavailable": "No Longer Available",
-      "backOnMarket": "Put Back on the Market",
-      "closeBodyOne": "The listing leaves the site, as when an agent reports the deal. Nothing is sent to the agent.",
-      "closeBodyMany": "The {count} listings leave the site, each as let or sold according to its transaction. Nothing is sent to the agents.",
-      "finalPriceOptional": "Final price in USD (optional)",
-      "closeNote": "The date is required. Leave the price empty if nobody gave one: no price is invented.",
-      "closeNoteMany": "The date applies to every selected listing. No price is recorded for a selection.",
-      "confirmClose": "Save",
-      "doneCount": "{count} listing(s) updated.",
-      "skippedCount": "{count} skipped: {first}",
-      "closedOn": "on {date}",
-      "finalPrice": "final price ${price}",
-      "noFinalPrice": "final price not given",
-      "offMarketNote": "Off the site: no longer available, suspended or archived by the agent (the history says which).",
-      "reopenNote": "Putting it back on the market clears the deal's date and price (they stay in the history) and puts the listing back online.",
-      "state": {
-        "onMarket": "On the market",
-        "underOffer": "Under offer",
-        "let": "Let",
-        "sold": "Sold",
-        "closed": "Let / sold",
-        "offMarket": "Offline"
-      },
-      "errors": {
-        "notFound": "Listing #{id} not found.",
-        "notApproved": "Listing #{id}: not approved yet. Market status applies to approved listings.",
-        "noPurpose": "Listing #{id}: set whether it is to rent or for sale first.",
-        "alreadyClosed": "Listing #{id}: already let or sold. Put it back on the market first.",
-        "alreadyOffMarket": "Listing #{id}: already offline.",
-        "alreadyOnMarket": "Listing #{id}: already on the market.",
-        "badDate": "Listing #{id}: invalid date (not in the future, not before publication).",
-        "stale": "Listing #{id}: it changed in the meantime. Reload the page.",
-        "tooMany": "At most {max} listings at a time.",
-        "useMarketPanel": "To mark as let / sold or put back on the market, use the “Market” panel."
-      }
     },
     "moderation": {
       "reference": "Ref.",
@@ -5187,6 +5411,7 @@
         "cleanUp": "Clean up"
       },
       "row": {
+        "nameLooksLikeSentence": "Name looks like a sentence",
         "agentFallback": "Agent #{id}",
         "verifiedNumber": "Verified number",
         "unverifiedNumber": "Unverified number",
@@ -5199,7 +5424,6 @@
         },
         "vsMedian": "{ratio}× the median",
         "duplicateLabel": "Possible duplicate · {whose}",
-        "nameLooksLikeSentence": "Name looks like a sentence",
         "partnerAgency": "Partner agency"
       },
       "decidedBy": "Decided by {name}",
@@ -5272,6 +5496,24 @@
           "commission": "Commission"
         },
         "fixField": "Fix a field",
+        "previous": "Previous",
+        "skip": "Skip",
+        "afterDecision": "After each decision, the next listing opens.",
+        "approve": "Approve",
+        "reject": "Reject",
+        "rejectTitle": "Why Reject This Listing?",
+        "rejectHint": "Listing #{id}. One tap is enough: the agent gets this reason on WhatsApp.",
+        "rejectAndNext": "Reject and go to the next one",
+        "approvedToast": "Listing #{id} approved.",
+        "rejectedToast": "Listing #{id} rejected, the agent is told.",
+        "doneTitle": "Review Complete",
+        "emptyTitle": "No Listing Waiting",
+        "doneSummary": "{approved} approved, {rejected} rejected, {skipped} skipped.",
+        "reviewSkipped": {
+          "one": "Review the skipped one",
+          "other": "Review the {count} skipped"
+        },
+        "backToQueue": "Back to listings",
         "fixHere": "Fix here",
         "quickEdit": {
           "heading": "Correct the Listing",
@@ -5301,25 +5543,7 @@
           "approveHint": "The green button saves, then approves (Ctrl+Enter). Esc cancels.",
           "savedToast": "Listing #{id} corrected.",
           "noChange": "Nothing to save."
-        },
-        "previous": "Previous",
-        "skip": "Skip",
-        "afterDecision": "After each decision, the next listing opens.",
-        "approve": "Approve",
-        "reject": "Reject",
-        "rejectTitle": "Why Reject This Listing?",
-        "rejectHint": "Listing #{id}. One tap is enough: the agent gets this reason on WhatsApp.",
-        "rejectAndNext": "Reject and go to the next one",
-        "approvedToast": "Listing #{id} approved.",
-        "rejectedToast": "Listing #{id} rejected, the agent is told.",
-        "doneTitle": "Review Complete",
-        "emptyTitle": "No Listing Waiting",
-        "doneSummary": "{approved} approved, {rejected} rejected, {skipped} skipped.",
-        "reviewSkipped": {
-          "one": "Review the skipped one",
-          "other": "Review the {count} skipped"
-        },
-        "backToQueue": "Back to listings"
+        }
       },
       "partners": {
         "label": "Partner agencies:",
@@ -5704,23 +5928,6 @@
       "actionFailed": "The action did not go through.",
       "cancelled": "Viewing cancelled.",
       "escalated": "Escalated (15 min)",
-      "recordContact": "Direct contact confirmed",
-      "recordContactTitle": "The Agent Contacted the Customer",
-      "recordContactBody": "Use this when the agent tells you they wrote to or called the customer from their own phone: we cannot see those chats. The request is no longer escalated. Nobody is messaged.",
-      "channelWhatsapp": "WhatsApp",
-      "channelPhone": "Phone call",
-      "channelInPerson": "In person",
-      "channelOther": "Other",
-      "contactRecorded": "Direct contact recorded.",
-      "contactAlreadyRecorded": "A direct contact was already recorded for this request.",
-      "directContactChip": "Direct contact · {channel}",
-      "duplicateOf": "Copy of #{id} · Closed",
-      "possibleDuplicateOf": "Same Customer and Listing as #{id}",
-      "sameRequestAs": "Same request: {ids}",
-      "listingTakenDown": "Listing taken off the site (let / sold)",
-      "contactByAgentWhatsapp": "said by the agent (WhatsApp)",
-      "contactByAgentDashboard": "said by the agent (dashboard)",
-      "contactByDesk": "recorded by the team",
       "searchPlaceholder": "Agency, customer name or phone",
       "colCommune": "Commune",
       "cancel": "Cancel viewing",
@@ -5746,6 +5953,19 @@
       "alertListingAgent": "Alert the agent",
       "alertListingAgentHint": "Send {name} the viewing request on WhatsApp and assign it to them",
       "assign": "Assign",
+      "recordContact": "Direct contact confirmed",
+      "recordContactTitle": "The Agent Contacted the Customer",
+      "recordContactBody": "Use this when the agent tells you they wrote to or called the customer from their own phone: we cannot see those chats. The request is no longer escalated. Nobody is messaged.",
+      "channelWhatsapp": "WhatsApp",
+      "channelPhone": "Phone call",
+      "channelInPerson": "In person",
+      "channelOther": "Other",
+      "contactRecorded": "Direct contact recorded.",
+      "contactAlreadyRecorded": "A direct contact was already recorded for this request.",
+      "directContactChip": "Direct contact · {channel}",
+      "contactByAgentWhatsapp": "said by the agent (WhatsApp)",
+      "contactByAgentDashboard": "said by the agent (dashboard)",
+      "contactByDesk": "recorded by the team",
       "confirmVisit": "Confirm Visit",
       "confirmVisitTitle": "Confirm the Visit",
       "confirmVisitBody": "Use this when the agent has given you the time agreed with the customer. Kinshasa time. The customer gets the confirmation on WhatsApp and the agent a message from the team.",
@@ -5758,6 +5978,10 @@
       "awaitingCustomer": "Awaiting customer",
       "proposalReminded": "Customer reminded",
       "proposalRefused": "Time refused — agent asked again",
+      "duplicateOf": "Copy of #{id} · Closed",
+      "possibleDuplicateOf": "Same Customer and Listing as #{id}",
+      "sameRequestAs": "Same request: {ids}",
+      "listingTakenDown": "Listing taken off the site (let / sold)",
       "mode": {
         "label": "Visit type",
         "inPerson": "In person",
@@ -5877,18 +6101,6 @@
       "colTime": "Time",
       "colListing": "Listing",
       "colRouting": "Route",
-      "colAgentAlert": "Agent alerted",
-      "agentAlertHelp": "For a tap to the agent's own WhatsApp: the \"Un client vous contacte\" alert sent to the agent, and what they answered. A tap is not a message: the customer may close WhatsApp without writing. The agent is alerted once per customer per listing over 24 h, and at most once every 30 minutes per listing.",
-      "agentAlert": {
-        "replied": "Replied to the customer",
-        "visitSet": "Visit set",
-        "nothing": "Says nothing arrived",
-        "waiting": "Alerted · no answer",
-        "failed": "Alert not sent",
-        "earlier": "Already alerted (earlier tap)",
-        "none": "No alert",
-        "unavailable": "Unavailable"
-      },
       "colDevice": "Device",
       "colSource": "Source",
       "engineError": "Engine data unavailable: {error}",
@@ -5963,7 +6175,19 @@
         "listing_mobile_bar": "Listing page (phone)",
         "map_card": "Map card"
       },
-      "viaLukka": "Via Lukka Place (verified agent listing)"
+      "viaLukka": "Via Lukka Place (verified agent listing)",
+      "colAgentAlert": "Agent alerted",
+      "agentAlertHelp": "For a tap to the agent's own WhatsApp: the \"Un client vous contacte\" alert sent to the agent, and what they answered. A tap is not a message: the customer may close WhatsApp without writing. The agent is alerted once per customer per listing over 24 h, and at most once every 30 minutes per listing.",
+      "agentAlert": {
+        "replied": "Replied to the customer",
+        "nothing": "Says nothing arrived",
+        "waiting": "Alerted · no answer",
+        "failed": "Alert not sent",
+        "earlier": "Already alerted (earlier tap)",
+        "none": "No alert",
+        "unavailable": "Unavailable",
+        "visitSet": "Visit set"
+      }
     },
     "table": {
       "all": "All",
@@ -6044,11 +6268,11 @@
         "mark": "Mark as partner",
         "remove": "Remove from partners",
         "hint": "Its listings are grouped and badged “Partner agency” in approvals, and the agency gets one referral code for all its agents: the customers they bring count for the agency.",
-        "code": "Agency referral code (all its agents):",
-        "codeStats": "Agency customers and credits",
         "marked": "Agency marked as a partner.",
         "unmarked": "Agency removed from partners.",
-        "unavailable": "Partner agencies are not switched on yet (migration not run)."
+        "unavailable": "Partner agencies are not switched on yet (migration not run).",
+        "code": "Agency referral code (all its agents):",
+        "codeStats": "Agency customers and credits"
       }
     },
     "agentProfile": {
@@ -7781,10 +8005,10 @@
         "creator": "Creators",
         "campaign": "Campaigns",
         "agent": "Agents",
-        "agency": "Partner Agencies",
         "creatorOne": "Creator",
         "campaignOne": "Campaign",
         "agentOne": "Agent",
+        "agency": "Partner Agencies",
         "agencyOne": "Partner Agency"
       },
       "period": "Period",
@@ -7807,34 +8031,6 @@
       "empty": "No partner of this type yet.",
       "emptyAgents": "No agent has a code yet: it is created the first time an agent shares a listing.",
       "inactive": "Switched off",
-      "state": {
-        "active": "Active",
-        "inactive": "Switched off",
-        "campaignOff": "Active · agent campaign stopped",
-        "agencyUnmarked": "Active · agency not a partner",
-        "accountOff": "Active · agent account suspended"
-      },
-      "bulk": {
-        "summary": "In this tab: {active} active code(s), {inactive} switched off.",
-        "deactivateAll": "Switch all off ({count})",
-        "activateAll": "Switch all on ({count})",
-        "deactivateSelected": "Switch off ({count})",
-        "activateSelected": "Switch on ({count})",
-        "confirmDeactivateTitle": "Switch off {count} Code(s)?",
-        "confirmActivateTitle": "Switch on {count} Code(s)?",
-        "confirmDeactivate": "Switch off {count} code(s)",
-        "confirmActivate": "Switch on {count} code(s)",
-        "scopeAll": "Every code in the “{kind}” tab, across all pages, whose status changes.",
-        "scopeAllSearch": "The codes in the “{kind}” tab matching “{q}”, across all pages, whose status changes.",
-        "scopeSelection": "{count} code(s) ticked on this page.",
-        "deactivateEffect": "They will no longer credit any new customer: a link or QR code carrying them lands without a code, and agents' new share links leave them out. Sign-ups already made with them wait: they are credited only if the code is switched back on within the activation window.",
-        "activateEffect": "They count again: links, QR codes, sign-ups and credits, as before they were switched off.",
-        "nothingDeleted": "Nothing is deleted: the codes, their clicks, their accounts and the credits already earned stay as they are.",
-        "agencyMarkKept": "The agencies' “partner agency” mark is not changed. An agency code counts only while its agency is also marked partner.",
-        "campaignStillApplies": "An agent's personal code counts only while the agent campaign is running (Campaign page).",
-        "activated": "{count} code(s) switched on.",
-        "deactivated": "{count} code(s) switched off."
-      },
       "definitions": "Clicks: openings of a partner's link (one per connection per hour). Visitors: different people. Viewed a listing, listings viewed and WhatsApp: what those visitors did AFTER their click (team and bots excluded). Accounts: accounts created with this code. Verified: number confirmed on WhatsApp. Cost / account: the per-account fee, or a flat fee divided by every verified account. Visit requests are not counted here.",
       "form": {
         "kind": "Type",
@@ -7920,6 +8116,34 @@
         "likes": "Likes",
         "followers": "Followers gained",
         "empty": "No week entered yet."
+      },
+      "state": {
+        "active": "Active",
+        "inactive": "Switched off",
+        "campaignOff": "Active · agent campaign stopped",
+        "agencyUnmarked": "Active · agency not a partner",
+        "accountOff": "Active · agent account suspended"
+      },
+      "bulk": {
+        "summary": "In this tab: {active} active code(s), {inactive} switched off.",
+        "deactivateAll": "Switch all off ({count})",
+        "activateAll": "Switch all on ({count})",
+        "deactivateSelected": "Switch off ({count})",
+        "activateSelected": "Switch on ({count})",
+        "confirmDeactivateTitle": "Switch off {count} Code(s)?",
+        "confirmActivateTitle": "Switch on {count} Code(s)?",
+        "confirmDeactivate": "Switch off {count} code(s)",
+        "confirmActivate": "Switch on {count} code(s)",
+        "scopeAll": "Every code in the “{kind}” tab, across all pages, whose status changes.",
+        "scopeAllSearch": "The codes in the “{kind}” tab matching “{q}”, across all pages, whose status changes.",
+        "scopeSelection": "{count} code(s) ticked on this page.",
+        "deactivateEffect": "They will no longer credit any new customer: a link or QR code carrying them lands without a code, and agents' new share links leave them out. Sign-ups already made with them wait: they are credited only if the code is switched back on within the activation window.",
+        "activateEffect": "They count again: links, QR codes, sign-ups and credits, as before they were switched off.",
+        "nothingDeleted": "Nothing is deleted: the codes, their clicks, their accounts and the credits already earned stay as they are.",
+        "agencyMarkKept": "The agencies' “partner agency” mark is not changed. An agency code counts only while its agency is also marked partner.",
+        "campaignStillApplies": "An agent's personal code counts only while the agent campaign is running (Campaign page).",
+        "activated": "{count} code(s) switched on.",
+        "deactivated": "{count} code(s) switched off."
       }
     },
     "links": {
@@ -8174,7 +8398,17 @@
           "login_page": "Link under login",
           "partner_invite": "Partner invitation",
           "price_guide": "Price guide",
-          "direct": "Direct / other link"
+          "direct": "Direct / other link",
+          "whatsapp": "WhatsApp sign-in",
+          "visit": "After a visit request",
+          "onboarding": "App welcome questions",
+          "after_whatsapp": "After a WhatsApp to an agent",
+          "feed_alert": "Alert Card in Results",
+          "request": "\"Find for Me\" Request",
+          "home_hero": "Bell in the Home Search",
+          "alert_landing": "/alertes-whatsapp Page",
+          "listing_alert": "Homes like this one (listing)",
+          "wa_sheet": "Before WhatsApp (visit)"
         },
         "refusals": {
           "name": "Missing name",
@@ -8226,7 +8460,7 @@
       "summaryHint": "One or two sentences: shown in the list and in WhatsApp / Google previews.",
       "bodyFr": "Article",
       "formatHelpTitle": "Formatting",
-      "formatHelp": "A blank line separates paragraphs.\n## Section heading\n- a bullet point\n1. a numbered step\n[link text](/location/appartements/gombe) — a link to a page of the site or an https address.\n\nRich blocks (see the preview):\n| Commune | Rent | — a table (a |---| line under the header)\n:::chiffres source=\"…\" then “value | label” lines, then :::\n:::graphique type=barres titre=\"…\" unite=\"$\" source=\"…\" then “label | number” lines, then :::\n:::astuce titre=\"…\" (or attention, info), text, then :::\n:::citation auteur=\"…\", text, then :::\n:::prix communes=\"Gombe, Limete\" chambres=2 — live prices\n:::annonces commune=Gombe type=appartement transaction=location — live listings",
+      "formatHelp": "A blank line separates paragraphs.\n## Section heading\n- a bullet point\n1. a numbered step\n[link text](/location/appartements/gombe) — a link to a page of the site or an https address.\n\nRich blocks (see the preview):\n| Commune | Rent | — a table (a |---| line under the header)\n:::chiffres source=\"…\" then “value | label” lines, then :::\n:::graphique type=barres titre=\"…\" unite=\"$\" source=\"…\" then “label | number” lines, then :::\n:::astuce titre=\"…\" (or attention, info), text, then :::\n:::citation auteur=\"…\", text, then :::\n:::prix communes=\"Gombe, Limete\" chambres=2 — live prices\n:::annonces commune=Gombe type=appartement transaction=location — live listings\n:::calculateur — the interactive deposit calculator (3 + 1 + 1)",
       "sectionCover": "Cover Image",
       "cover": "Image",
       "replaceCover": "Replace the Image",
@@ -8265,7 +8499,6 @@
         "summaryTooLong": "The summary is over 400 characters.",
         "bodyTooLong": "The article is too long.",
         "bodyRequired": "A published article needs a text.",
-        "badBlock": "A block in the text cannot be read",
         "englishTooLong": "The English version is over the allowed length.",
         "englishIncomplete": "The English version needs a title and a text, or must stay empty.",
         "badSlug": "The link may only contain lowercase letters, digits and hyphens.",
@@ -8279,7 +8512,8 @@
         "badType": "Unknown property type.",
         "coverType": "The image must be JPEG, PNG or WebP.",
         "coverSize": "The image is over {max} MB.",
-        "gone": "This article no longer exists."
+        "gone": "This article no longer exists.",
+        "badBlock": "A block in the text cannot be read"
       }
     },
     "campaign": {
@@ -8313,113 +8547,6 @@
         "failed": "The change could not be saved. Try again."
       }
     },
-    "contacts": {
-      "title": "Contacts",
-      "subtitle": "Every time a customer reached an agent, one row each: who, which agent, about what, through which channel, and what happened next. A direct WhatsApp or Call tap only gives us the customer's number when they are signed in to their account.",
-      "engineError": "Engine data unavailable (messages, visits, alerts): {error}",
-      "databaseError": "Taps and site messages unavailable: {error}",
-      "capped": "This period holds more than 5,000 rows for at least one source: the oldest are not shown. Choose a shorter period.",
-      "total": "Contacts ({days} Days)",
-      "totalHelp": "One row per customer → agent contact. The same visitor tapping again within 10 minutes is shown greyed out and not counted. A tap to our central number is not listed: the message it led to is.",
-      "known": "Customer identified: {known} of {total}",
-      "repeats": "{count} repeat taps not counted",
-      "searchPlaceholder": "Customer's number or name",
-      "channel": "Channel",
-      "allChannels": "All channels",
-      "customer": "Customer",
-      "customerAll": "All",
-      "customerKnownOnly": "Identified only",
-      "export": "Export CSV",
-      "agentFilter": "Agent: {name}",
-      "clearAgent": "Remove the agent filter",
-      "filterAgent": "See their contacts",
-      "colDate": "Date",
-      "colCustomer": "Customer",
-      "colAgent": "Agent",
-      "colWhat": "Listing or page",
-      "colChannel": "Channel",
-      "colStatus": "Next",
-      "statusHelp": "Taps: the \"Un client vous contacte\" alert sent to the agent and their answer. Messages and requests: handled by the agent or not, and the customer's answer to our follow-up. Visits: the visit's status.",
-      "empty": "No contact in the last {days} days with these filters.",
-      "repeat": "Repeat tap",
-      "anonymous": "Anonymous",
-      "anonymousHelp": "Visitor not signed in: WhatsApp opened straight at the agent, so we do not have their number.",
-      "accountGone": "Customer account #{id} (deleted)",
-      "account": "Customer account",
-      "noAgent": "No agent",
-      "project": "Project: {name}",
-      "surface": {
-        "listing": "Listing",
-        "profile": "Agent's profile",
-        "directory": "Agent directory",
-        "project": "Project page",
-        "client_visit": "Customer space · visit",
-        "client_inquiry": "Customer space · proposal",
-        "video": "Video visit",
-        "directVisit": "Visit set after a direct contact"
-      },
-      "status": {
-        "replied": "Agent replied",
-        "nothing": "Agent says nothing arrived",
-        "waiting": "No answer from the agent",
-        "failed": "Alert not sent",
-        "earlier": "Agent already alerted",
-        "noAlert": "No alert",
-        "tapOnly": "Tap recorded",
-        "notContacted": "Not handled yet",
-        "contacted": "Handled by the agent",
-        "customerWaiting": "Customer: not contacted yet",
-        "customerConfirmed": "Customer: contacted",
-        "visitPending": "Visit pending",
-        "visitConfirmed": "Visit confirmed",
-        "visitRescheduled": "Another slot proposed",
-        "visitDeclined": "Visit declined",
-        "visitCancelled": "Visit cancelled",
-        "visitDone": "Visit done",
-        "visitOther": "Visit",
-        "visitSet": "Agent: visit set"
-      },
-      "wants": {
-        "title": "What the Customer Asks For",
-        "help": "Before WhatsApp opens, the customer picks: visit, \"still available?\" or another question. \"Demander une visite\" counts as a visit. Unknown: a call, a message, or a tap from before 16 November 2026.",
-        "col": "Asks for",
-        "filter": "Customer asks for",
-        "all": "All",
-        "visit": "A visit",
-        "enquiry": "Information",
-        "unknown": "Unknown",
-        "intent": {
-          "visit": "Visit",
-          "availability": "Available?",
-          "question": "Question",
-          "video_visit": "Video visit"
-        }
-      },
-      "journey": {
-        "col": "Journey",
-        "help": "What the same device did on the site: how it arrived, its latest search, the other listings it contacted and its saves. Nothing is guessed.",
-        "channelUnknown": "Arrival not recorded",
-        "searched": "Looking for: {what}",
-        "beds": "{n}+ bd",
-        "budget": "≤ ${amount}",
-        "otherListings": "+{n} other listing(s) contacted",
-        "saves": "{n} saved",
-        "purpose": {
-          "rent": "rent",
-          "sale": "buy"
-        }
-      },
-      "outcome": {
-        "VISIT_PLANNED": "Agent: visit planned",
-        "VISITED": "Agent: visit done",
-        "TALKING": "Agent: talking",
-        "NOT_INTERESTED": "Agent: customer not interested",
-        "CLOSED": "Agent: let / sold"
-      },
-      "viewingLink": "Visit no. {id}",
-      "fromDevice": "Account created on the same device",
-      "fromDeviceHelp": "The customer left no number at the time, but a customer account was created from the same device."
-    },
     "interactions": {
       "title": "Customer → Agent Interactions",
       "subtitle": "Every time a customer contacted an agent or commissionnaire through Lukka Place, across every channel.",
@@ -8429,9 +8556,6 @@
       "totalHelp": "Sum of the channels beside it. A tap proves the customer opened WhatsApp or the call to the agent, not that a conversation followed. Taps to Lukka Place’s central number are not counted: when the customer sends the message, it is already counted under “Messages to Lukka Place”. Only visitors count (never the agent themselves, the team or a bot).",
       "agentsReached": "{count} agents contacted",
       "answered": "{contacted} of {total} requests marked handled by the agent or the team",
-      "tapAlerts": "Agents alerted live about {alerted} taps: {replied} confirmed they replied, {nothing} received nothing.",
-      "tapReplied": "Reply confirmed",
-      "tapRepliedHelp": "WhatsApp/call taps the agent was alerted about at the time, and how many the agent confirmed answering (\"J’ai répondu\").",
       "central": "Also: {whatsapp} WhatsApp taps and {call} calls to Lukka Place’s central number.",
       "channels": {
         "whatsappDirect": "Direct WhatsApp",
@@ -8502,7 +8626,10 @@
           "listingMissing": "No listing no. {id}.",
           "engine": "Could not save: {error}"
         }
-      }
+      },
+      "tapAlerts": "Agents alerted live about {alerted} taps: {replied} confirmed they replied, {nothing} received nothing.",
+      "tapReplied": "Reply confirmed",
+      "tapRepliedHelp": "WhatsApp/call taps the agent was alerted about at the time, and how many the agent confirmed answering (\"J’ai répondu\")."
     },
     "marketPaste": {
       "title": "Paste Adverts",
@@ -8769,6 +8896,288 @@
       "back": "← Demo accounts",
       "messagesTitle": "Messages — {label}",
       "messagesHint": "Everything the demo accounts would have received on WhatsApp. A “[Démo — non envoyé à +…]” line is a message that would have gone to a real number (desk, agency) during a demo action."
+    },
+    "contacts": {
+      "title": "Contacts",
+      "subtitle": "Every time a customer reached an agent, one row each: who, which agent, about what, through which channel, and what happened next. A direct WhatsApp or Call tap only gives us the customer's number when they are signed in to their account.",
+      "engineError": "Engine data unavailable (messages, visits, alerts): {error}",
+      "databaseError": "Taps and site messages unavailable: {error}",
+      "capped": "This period holds more than 5,000 rows for at least one source: the oldest are not shown. Choose a shorter period.",
+      "total": "Contacts ({days} Days)",
+      "totalHelp": "One row per customer → agent contact. The same visitor tapping again within 10 minutes is shown greyed out and not counted. A tap to our central number is not listed: the message it led to is.",
+      "known": "Customer identified: {known} of {total}",
+      "repeats": "{count} repeat taps not counted",
+      "searchPlaceholder": "Customer's number or name",
+      "channel": "Channel",
+      "allChannels": "All channels",
+      "customer": "Customer",
+      "customerAll": "All",
+      "customerKnownOnly": "Identified only",
+      "export": "Export CSV",
+      "agentFilter": "Agent: {name}",
+      "clearAgent": "Remove the agent filter",
+      "filterAgent": "See their contacts",
+      "colDate": "Date",
+      "colCustomer": "Customer",
+      "colAgent": "Agent",
+      "colWhat": "Listing or page",
+      "colChannel": "Channel",
+      "colStatus": "Next",
+      "statusHelp": "Taps: the \"Un client vous contacte\" alert sent to the agent and their answer. Messages and requests: handled by the agent or not, and the customer's answer to our follow-up. Visits: the visit's status.",
+      "empty": "No contact in the last {days} days with these filters.",
+      "repeat": "Repeat tap",
+      "anonymous": "Anonymous",
+      "anonymousHelp": "Visitor not signed in: WhatsApp opened straight at the agent, so we do not have their number.",
+      "accountGone": "Customer account #{id} (deleted)",
+      "account": "Customer account",
+      "noAgent": "No agent",
+      "project": "Project: {name}",
+      "surface": {
+        "listing": "Listing",
+        "profile": "Agent's profile",
+        "directory": "Agent directory",
+        "project": "Project page",
+        "client_visit": "Customer space · visit",
+        "client_inquiry": "Customer space · proposal",
+        "video": "Video visit",
+        "directVisit": "Visit set after a direct contact"
+      },
+      "status": {
+        "replied": "Agent replied",
+        "nothing": "Agent says nothing arrived",
+        "waiting": "No answer from the agent",
+        "failed": "Alert not sent",
+        "earlier": "Agent already alerted",
+        "noAlert": "No alert",
+        "tapOnly": "Tap recorded",
+        "notContacted": "Not handled yet",
+        "contacted": "Handled by the agent",
+        "customerWaiting": "Customer: not contacted yet",
+        "customerConfirmed": "Customer: contacted",
+        "visitPending": "Visit pending",
+        "visitConfirmed": "Visit confirmed",
+        "visitRescheduled": "Another slot proposed",
+        "visitDeclined": "Visit declined",
+        "visitCancelled": "Visit cancelled",
+        "visitDone": "Visit done",
+        "visitOther": "Visit",
+        "visitSet": "Agent: visit set"
+      },
+      "wants": {
+        "title": "What the Customer Asks For",
+        "help": "Before WhatsApp opens, the customer picks: visit, \"still available?\" or another question. \"Demander une visite\" counts as a visit. Unknown: a call, a message, or a tap from before 16 November 2026.",
+        "col": "Asks for",
+        "filter": "Customer asks for",
+        "all": "All",
+        "visit": "A visit",
+        "enquiry": "Information",
+        "unknown": "Unknown",
+        "intent": {
+          "visit": "Visit",
+          "availability": "Available?",
+          "question": "Question",
+          "video_visit": "Video visit"
+        }
+      },
+      "journey": {
+        "col": "Journey",
+        "help": "What the same device did on the site: how it arrived, its latest search, the other listings it contacted and its saves. Nothing is guessed.",
+        "channelUnknown": "Arrival not recorded",
+        "searched": "Looking for: {what}",
+        "beds": "{n}+ bd",
+        "budget": "≤ ${amount}",
+        "otherListings": "+{n} other listing(s) contacted",
+        "saves": "{n} saved",
+        "purpose": {
+          "rent": "rent",
+          "sale": "buy"
+        }
+      },
+      "outcome": {
+        "VISIT_PLANNED": "Agent: visit planned",
+        "VISITED": "Agent: visit done",
+        "TALKING": "Agent: talking",
+        "NOT_INTERESTED": "Agent: customer not interested",
+        "CLOSED": "Agent: let / sold"
+      },
+      "viewingLink": "Visit no. {id}",
+      "fromDevice": "Account created on the same device",
+      "fromDeviceHelp": "The customer left no number at the time, but a customer account was created from the same device.",
+      "unanswered": {
+        "filter": "Agent reply",
+        "all": "All",
+        "only": "No reply",
+        "count": "{count} with no agent reply"
+      }
+    },
+    "trafficSources": {
+      "back": "Dashboard",
+      "title": "Where Visitors Come From",
+      "intro": "Each visit is sorted by the link that brought it: an advert, a social network, ChatGPT, Google, an agent’s link, or a typed address. Compare with the previous period to see a campaign’s effect.",
+      "failed": "The figures could not be loaded. Try again in a moment.",
+      "visitors": "Visitors · {period}",
+      "views": "Page views · {period}",
+      "taps": "WhatsApp clicks · {period}",
+      "vsBefore": "vs {n} the previous period",
+      "new": "New",
+      "adShare": "{ads} visitors came through a paid advert ({pct} % of the total).",
+      "paidChip": "Ad",
+      "channelsTitle": "By Channel",
+      "channelsNote": "A visitor who came back through two channels counts in each. Contact rate = WhatsApp clicks ÷ the channel’s visitors.",
+      "channel": "Channel",
+      "visitorsCol": "Visitors",
+      "viewsCol": "Page views",
+      "tapsCol": "WhatsApp clicks",
+      "change": "Change",
+      "contactRate": "Contact rate",
+      "chartTitle": {
+        "hour": "Visitors per Hour",
+        "day": "Visitors per Day",
+        "week": "Visitors per Week"
+      },
+      "chartNote": "Kinshasa time. Hover a bar for the detail. A spike that starts with an advert is its effect.",
+      "rest": "Other channels",
+      "campaignsTitle": "Campaigns and Agents’ Links",
+      "campaignsNote": "Tagged links: each Meta advert sends its campaign number (find it in Ads Manager), each partner agent their code.",
+      "noCampaigns": "No campaign or agent link in this period.",
+      "campaign": "Campaign or link",
+      "agentCode": "Agent’s link",
+      "metaCampaign": "Meta campaign no.",
+      "seen": "Visits from … to …",
+      "rawTitle": "Source Detail",
+      "rawNote": "What the browser passed on: the tagged source (utm_source) or the referring site, and the channel we sorted it into.",
+      "source": "Source",
+      "referrer": "Referring site",
+      "howPeople": "People only: the team, signed-in agents, crawlers and our tests are left out. That is why the total is smaller than the dashboard’s “Page views”.",
+      "howAds": "Advert = a link tagged as paid (utm_medium=paid) or carrying a Meta campaign number. Facebook adds fbclid to all its links, free ones included: an fbclid alone counts as Facebook (free).",
+      "howAi": "ChatGPT adds utm_source=chatgpt.com to the links it gives; Perplexity, Gemini, Copilot and Claude are recognised by their site.",
+      "howTaps": "A WhatsApp click is credited to the channel that visitor came through (their last page view before the click).",
+      "howDirect": "Direct = a typed address, a bookmark, or an app that does not say where the visitor came from (WhatsApp is one): part of word of mouth is here.",
+      "channels": {
+        "meta_ads_facebook": "Facebook ads",
+        "meta_ads_instagram": "Instagram ads",
+        "meta_ads_other": "Meta ads (other placements)",
+        "tiktok_ads": "TikTok ads",
+        "google_ads": "Google ads",
+        "ai": "ChatGPT and AI assistants",
+        "facebook": "Facebook (free)",
+        "instagram": "Instagram (free)",
+        "tiktok": "TikTok (free)",
+        "search": "Google and search engines",
+        "other_social": "Other social networks",
+        "agents": "Agents’ links",
+        "whatsapp": "Our WhatsApp messages",
+        "direct": "Direct",
+        "other": "Other sites"
+      }
+    },
+    "codes": {
+      "title": "Codes Sent",
+      "subtitle": "Verification codes sent on WhatsApp in the last {minutes} minutes: customer sign-in, agent confirmation, password, number change. When a code does not arrive, read it to the person.",
+      "refresh": "Refresh",
+      "warning": "Only give a code to the person calling from that number, or once you know who they are: the code opens their account. Every opening of this page is recorded in the audit log.",
+      "loadError": "Could not read the codes: {error}",
+      "notReady": "The codes table does not exist yet (migration 20261124_verification_codes_sent.sql).",
+      "empty": "No code sent in the last {minutes} minutes.",
+      "noName": "No account",
+      "expired": "expired",
+      "replaced": "replaced",
+      "sentTemplate": "Sent (template)",
+      "sentSession": "Sent (message)",
+      "failed": "Send failed",
+      "cols": {
+        "time": "Time",
+        "number": "Number",
+        "who": "Who",
+        "purpose": "For",
+        "code": "Code",
+        "status": "Sending"
+      },
+      "purposes": {
+        "customer": "Customer sign-in",
+        "agent": "Agent confirmation",
+        "reset": "Forgotten password",
+        "phoneChange": "Number change",
+        "other": "Other"
+      }
+    },
+    "reports": {
+      "title": "Listing Reports",
+      "subtitle": "What visitors reported with “Report this listing”, newest first. Check the listing from its page, then mark the report handled or dismissed.",
+      "status": {
+        "open": "To handle",
+        "resolved": "Handled",
+        "dismissed": "Dismissed"
+      },
+      "cols": {
+        "time": "Received",
+        "listing": "Listing",
+        "reason": "Reason",
+        "note": "Details",
+        "from": "Sent by",
+        "action": "Outcome"
+      },
+      "listingGone": "Listing #{id} (no longer exists)",
+      "viewPublic": "View public page",
+      "notPublic": "No longer online",
+      "openOnListing": "{count} open reports on this listing",
+      "noNote": "No details",
+      "fromCustomer": "Signed-in customer",
+      "fromVisitor": "Visitor",
+      "mark": {
+        "resolved": "Handled",
+        "dismissed": "Dismiss"
+      },
+      "reopen": "Reopen",
+      "handled": "By {who}, {when}",
+      "empty": {
+        "open": "No reports to handle.",
+        "resolved": "No handled reports.",
+        "dismissed": "No dismissed reports."
+      },
+      "loadError": "Reports could not be loaded: {error}",
+      "notReady": "The reports table does not exist yet (migration 20261127_listing_reports.sql)."
+    },
+    "listingMarket": {
+      "title": "Market",
+      "markLet": "Mark as Let",
+      "markSold": "Mark as Sold",
+      "markLetOrSold": "Mark as Let / Sold",
+      "markUnavailable": "No Longer Available",
+      "backOnMarket": "Put Back on the Market",
+      "closeBodyOne": "The listing leaves the site, as when an agent reports the deal. Nothing is sent to the agent.",
+      "closeBodyMany": "The {count} listings leave the site, each as let or sold according to its transaction. Nothing is sent to the agents.",
+      "finalPriceOptional": "Final price in USD (optional)",
+      "closeNote": "The date is required. Leave the price empty if nobody gave one: no price is invented.",
+      "closeNoteMany": "The date applies to every selected listing. No price is recorded for a selection.",
+      "confirmClose": "Save",
+      "doneCount": "{count} listing(s) updated.",
+      "skippedCount": "{count} skipped: {first}",
+      "closedOn": "on {date}",
+      "finalPrice": "final price ${price}",
+      "noFinalPrice": "final price not given",
+      "offMarketNote": "Off the site: no longer available, suspended or archived by the agent (the history says which).",
+      "reopenNote": "Putting it back on the market clears the deal's date and price (they stay in the history) and puts the listing back online.",
+      "state": {
+        "onMarket": "On the market",
+        "underOffer": "Under offer",
+        "let": "Let",
+        "sold": "Sold",
+        "closed": "Let / sold",
+        "offMarket": "Offline"
+      },
+      "errors": {
+        "notFound": "Listing #{id} not found.",
+        "notApproved": "Listing #{id}: not approved yet. Market status applies to approved listings.",
+        "noPurpose": "Listing #{id}: set whether it is to rent or for sale first.",
+        "alreadyClosed": "Listing #{id}: already let or sold. Put it back on the market first.",
+        "alreadyOffMarket": "Listing #{id}: already offline.",
+        "alreadyOnMarket": "Listing #{id}: already on the market.",
+        "badDate": "Listing #{id}: invalid date (not in the future, not before publication).",
+        "stale": "Listing #{id}: it changed in the meantime. Reload the page.",
+        "tooMany": "At most {max} listings at a time.",
+        "useMarketPanel": "To mark as let / sold or put back on the market, use the “Market” panel."
+      }
     }
   },
   "errors": {
@@ -8800,7 +9209,6 @@
     "pasteTextRequired": "Paste the listing text before parsing it.",
     "parseListingFailed": "We couldn't parse this text right now. Try again or fill in the form manually.",
     "descriptionTooShort": "The description must be at least 15 characters.",
-    "descriptionIsExtractionError": "The description is an automatic-reading error message, not a description of the property. Describe the property in your own words.",
     "chooseRentOrSale": "Choose “Rent” or “Sell”.",
     "invalidPrice": "Enter a valid price.",
     "invalidArea": "Invalid floor area.",
@@ -8841,6 +9249,7 @@
     "uploadTooLarge": "Your photos total {total} MB, over the {max} MB limit per upload. Remove a few, or save them in two goes.",
     "submissionFailed": "The upload failed. Your session may have expired, or the connection dropped — reload the page and try again.",
     "priceSyncUnavailable": "The price could not be saved right now (server unavailable). Try again in a moment.",
+    "descriptionIsExtractionError": "The description is an automatic-reading error message, not a description of the property. Describe the property in your own words.",
     "tooManyVideos": "Maximum {max} videos per listing.",
     "unsupportedVideoFormat": "Unsupported video format (MP4, MOV or WebM only).",
     "emptyVideo": "This video is empty or unreadable.",
@@ -8910,13 +9319,13 @@
       "codeNotReceived": "Code not received? Try again via WhatsApp"
     },
     "signup": {
-      "phoneHint": "Agencies reply to you on this WhatsApp number.",
       "codeWillBeSent": "You will receive a 6-digit confirmation code on your WhatsApp.",
       "receiveCode": "Get my code",
       "noCodeNeeded": "Right after this, you’ll confirm this number by sending us a code from its WhatsApp.",
       "agencyName": "Agency / trading name",
       "contactName": "Agent / main contact name",
       "fullName": "Full name",
+      "phoneHint": "Agencies reply to you on this WhatsApp number.",
       "signInWithNumber": "Sign in with this number",
       "existsKeepsAnswers": "Your answers are kept: they become your move once you are signed in."
     },
@@ -8932,7 +9341,6 @@
     "noCountryFound": "No country found",
     "codeSentTo": "Enter the 6-digit code sent on WhatsApp to {phone}.",
     "wrongNumber": "That’s not my number — start over",
-    "verifyLater": "Later — continue to my account",
     "resend": {
       "sending": "Sending…",
       "retryIn": "Resend the code in {seconds}s",
@@ -8973,11 +9381,13 @@
     },
     "nudge": {
       "favorites": "Don't lose your favourites",
-      "listing_viewed": "Hear about new listings first",
-      "no_results": "Nothing yet? Get told when there is",
-      "text": "Create a free account: your favourites on all your devices, and new listings on WhatsApp.",
-      "cta": "Create my account",
-      "close": "Close"
+      "listing_viewed": "Get new homes on WhatsApp",
+      "no_results": "Nothing yet? We will tell you",
+      "text": "Free, no password: your favourites on all your devices, and new homes on WhatsApp.",
+      "cta": "Create my free account",
+      "close": "Close",
+      "textAlert": "Free, no password: as soon as a home for this search is listed, it arrives on WhatsApp.",
+      "ctaAlert": "Alert me on WhatsApp"
     },
     "whatsappSignup": {
       "cta": "Create my account on WhatsApp",
@@ -9013,6 +9423,7 @@
       "favorites": "Your saved properties on every device",
       "priceDrops": "A message when a saved property's price drops"
     },
+    "verifyLater": "Later — continue to my account",
     "creatingAccount": "Creating your account…",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
@@ -9027,7 +9438,44 @@
     "agentNoPasswordHint": "Joined on WhatsApp, with no password? Tap “Forgotten your password?”: a WhatsApp code lets you create one.",
     "agentLoginMetaTitle": "Agent Login — Lukka Place",
     "agentNoAccountYet": "No agent account yet?",
-    "minSixChars": "6 characters minimum."
+    "minSixChars": "6 characters minimum.",
+    "whatsappSignIn": {
+      "title": "Continue with WhatsApp",
+      "button": "Continue",
+      "lead": "No password, no code: your number and your name, that is all.",
+      "nameLabel": "Full name",
+      "nameHint": "First time here: your name opens your account.",
+      "orPassword": "or with your password",
+      "codeTitle": "Send This Code from WhatsApp",
+      "newAccount": "Your account is created. Send this code to open it.",
+      "otherNumber": "Wrong number?",
+      "restart": "Start again",
+      "preferPassword": "Prefer your password?",
+      "errors": {
+        "name": "Enter your full name.",
+        "busy": "Too many attempts. Try again in a few minutes.",
+        "tooMany": "Too many tries: ask for a new code.",
+        "noCode": "Ask for your code first.",
+        "restart": "This sign-in has expired. Start again.",
+        "sendBusy": "Several codes were just sent: use the latest one, or try again in a few minutes."
+      },
+      "existingAccount": "This number already has an account. Send this code from WhatsApp to sign in.",
+      "signInTitle": "Sign in to Your Account",
+      "codeLead": "We send a 6-digit code on WhatsApp to {phone}.",
+      "sendCode": "Get my code on WhatsApp",
+      "signIn": "Sign in",
+      "noCodeFallback": "No code? Confirm from WhatsApp instead",
+      "existingAccountCode": "This number already has an account: enter the code sent to your WhatsApp.",
+      "nameOptionalLabel": "Your name",
+      "nameOptionalHint": "First time here? Your name opens your account. Already have one: leave it empty.",
+      "partnerCode": "Referral code (optional)",
+      "codeLate": "Still no code?",
+      "welcomeTitle": "Welcome {name}! Your Account Is Created",
+      "welcomeTitleNoName": "Your free account is created",
+      "welcomeBody": "You are signed in on this phone, no password. New homes that match you arrive on WhatsApp.",
+      "welcomeCta": "See my space",
+      "welcomeClose": "Close"
+    }
   },
   "updates": {
     "title": "Updates",
@@ -9060,18 +9508,6 @@
     "city": "Kinshasa",
     "communeKinshasa": "Kinshasa (commune)",
     "metaTitle": "{heading} | Lukka Place",
-    "typesPair": "{first} and {second}",
-    "titleInKinshasa": "{heading}, Kinshasa",
-    "metaTitleListed": {
-      "one": "{heading} · {count} Listing",
-      "other": "{heading} · {count} Listings"
-    },
-    "metaTitlePage": "{title} — Page {page}",
-    "pageOf": "Page {page} of {pages}.",
-    "pagerLabel": "Result pages",
-    "pagerPrev": "Previous",
-    "pagerNext": "Next",
-    "pagerPage": "Page {page}",
     "metaDescription": {
       "one": "{count} listing online — {heading}. Photos, stated prices, map and direct contact with the agent on WhatsApp.",
       "other": "{count} listings online — {heading}. Photos, stated prices, map and direct contact with the agent on WhatsApp."
@@ -9136,7 +9572,25 @@
       "other": "{count} bathrooms"
     },
     "factArea": "{n} m²",
-    "factDeposit": "{n} months deposit"
+    "factDeposit": "{n} months deposit",
+    "priceGuidesLead": "Median asking rent in {place}, by number of bedrooms:",
+    "priceGuideLink": {
+      "one": "{count} bedroom: {median}",
+      "other": "{count} bedrooms: {median}"
+    },
+    "priceGuideIndex": "Median rents by commune and number of bedrooms",
+    "typesPair": "{first} and {second}",
+    "titleInKinshasa": "{heading}, Kinshasa",
+    "metaTitleListed": {
+      "one": "{heading} · {count} Listing",
+      "other": "{heading} · {count} Listings"
+    },
+    "metaTitlePage": "{title} — Page {page}",
+    "pageOf": "Page {page} of {pages}.",
+    "pagerLabel": "Result pages",
+    "pagerPrev": "Previous",
+    "pagerNext": "Next",
+    "pagerPage": "Page {page}"
   },
   "guides": {
     "title": "Property Guides for Kinshasa",
@@ -9144,7 +9598,7 @@
     "breadcrumb": "Guides",
     "readMore": "Read the guide",
     "updated": "Updated {date}",
-    "related": "More Guides",
+    "related": "Further Reading",
     "searchCta": "See listings",
     "frenchOnly": "This guide is written in French.",
     "blogTitle": "Guides & News",
@@ -9175,7 +9629,49 @@
       "warning": "Watch out",
       "info": "Good to know",
       "invalid": "Block :::{name} not shown — {reason}"
-    }
+    },
+    "calculator": {
+      "title": "Work Out Your Move-In Cost",
+      "subtitle": "Example loaded: $670 a month on “3 + 1 + 1”. Change the rent and the months you are asked for.",
+      "rentLabel": "Monthly rent",
+      "examples": "Rent examples",
+      "currencyLabel": "Currency",
+      "rateNote": "Approximate Congolese francs, at the reference rate of {date}: $1 ≈ {rate} FC.",
+      "askedLabel": "What the landlord asks",
+      "presets": "Common formulas",
+      "deposit": "Deposit (months)",
+      "advance": "Advance (months, incl. 1st rent)",
+      "commission": "Commission (months)",
+      "less": "One less",
+      "more": "One more",
+      "askedTotal": "You are asked for",
+      "legalTotal": "Legal ceiling",
+      "monthsOfRent": "{months} × monthly rent",
+      "refundable": "of which {amount} refundable",
+      "excess": "You put down {amount} more than the law allows, or {months} × monthly rent.",
+      "withinLaw": "This request is within the ceiling set by law.",
+      "enterRent": "Enter a monthly rent to see the breakdown.",
+      "barAsked": "Asked",
+      "barLaw": "Law no. 15/025",
+      "colItem": "Item",
+      "colAsked": "Asked",
+      "colLaw": "Law",
+      "rowDeposit": "Deposit",
+      "rowDepositSub": "{months} mo. · returned when the lease ends",
+      "rowFirst": "First month’s rent",
+      "rowFirstSub": "the month you move in",
+      "rowExtra": "Extra advance",
+      "rowExtraSub": "{months} more mo. · article 22 forbids it",
+      "rowCommission": "Commission",
+      "rowCommissionSub": "{months} mo. · for the agent",
+      "rowTotal": "Total on entry",
+      "tagRefundable": "Refundable",
+      "tagNotRefundable": "Not refundable",
+      "tagOverLaw": "Beyond the law",
+      "footnote": "The legal ceiling assumes a residential lease: a deposit of 3 months at most (art. 18), the first month’s rent paid on entry and no advance beyond it (art. 22), a commission of one month at most (art. 10). An estimate, not legal advice."
+    },
+    "readFull": "Read the full article",
+    "close": "Close"
   },
   "projects": {
     "meta": {
@@ -9625,6 +10121,251 @@
       "fromProfile": "This customer wrote from your profile, about no particular listing.",
       "openedOn": "Conversation opened on {date}",
       "panelLabel": "Customer details"
+    }
+  },
+  "appShell": {
+    "tabs": {
+      "search": "Search",
+      "saved": "Saved",
+      "account": "Account",
+      "activity": "Activity"
+    },
+    "bell": "Notifications",
+    "home": {
+      "title": "Find the Right Home",
+      "count": {
+        "one": "{count} home to rent and buy in the DRC",
+        "other": "{count} homes to rent and buy in the DRC"
+      },
+      "continue": "Pick up Where You Left Off",
+      "continueFallback": "Your saved search",
+      "latest": "Recently Added",
+      "seeAll": "See all",
+      "findTitle": "Not Found It Yet?",
+      "findText": "Describe what you are looking for and agencies send you homes.",
+      "whereTitle": "Where to Look",
+      "whereCaption": "Listings online per commune, right now.",
+      "shortcuts": {
+        "label": "Shortcuts",
+        "searches": "My alerts",
+        "find": "Find it for me",
+        "prices": "Market prices"
+      },
+      "resume": "Resume:",
+      "more": "Also Online",
+      "searchPlaceholder": "Commune or neighbourhood",
+      "marketAll": "All prices",
+      "promoTitle": "Guides and News",
+      "promoGuide": "Guide",
+      "promoNews": "News",
+      "nearMe": "Homes near me"
+    },
+    "card": {
+      "photos": {
+        "one": "{count} photo",
+        "other": "{count} photos"
+      }
+    },
+    "account": {
+      "title": "Account",
+      "guestTitle": "Sign in or Create an Account",
+      "guestText": "Keep your saved homes, searches and visits on every device.",
+      "signIn": "Sign in",
+      "signUp": "Create an account",
+      "agentPrompt": "Agent or agency?",
+      "agentLogin": "Agent space",
+      "yourSpace": "My Space",
+      "profile": "My profile",
+      "visits": "My visits",
+      "requests": "My requests",
+      "messages": "Messages",
+      "notifications": "Notifications",
+      "alerts": "Search alerts",
+      "services": "Services",
+      "find": "Find it for me",
+      "prices": "Rent prices",
+      "agencies": "Agencies",
+      "preferences": "Preferences",
+      "language": "Language",
+      "currency": "Currency",
+      "publishTitle": "List a Property",
+      "publishText": "For agents and agencies",
+      "signOut": "Sign out"
+    },
+    "saved": {
+      "title": "Saved",
+      "homes": "Homes",
+      "searches": "Searches",
+      "emptyHomesTitle": "No Saved Homes Yet",
+      "emptyHomesText": "Tap the heart on a listing to keep it here.",
+      "browse": "Browse homes",
+      "gone": {
+        "one": "{count} saved home is no longer online.",
+        "other": "{count} saved homes are no longer online."
+      },
+      "emptySearchesTitle": "No Saved Searches Yet",
+      "searchesHint": "Save a search from the results and we tell you as soon as a home matches.",
+      "alerts": "Alerts",
+      "signInForAlerts": "Sign in to hear about new homes."
+    },
+    "back": "Back",
+    "visit": {
+      "title": "Request a Visit",
+      "step": "Step {step} of 2",
+      "chooseTitle": "Choose a Day and Time",
+      "confirmNote": "The agent confirms the time on WhatsApp. You follow the visit in My visits.",
+      "continue": "Continue",
+      "continueWith": "Continue · {slot}",
+      "change": "Change",
+      "detailsTitle": "Your Details",
+      "detailsText": "Shared with the agent for this visit only.",
+      "submit": "Request the visit",
+      "doneTitle": "Visit Requested",
+      "myVisits": "See my visits",
+      "backToListing": "Back to the listing",
+      "sending": "Sending…",
+      "followGuest": "To follow the agency’s answer, sign in with WhatsApp: your visit is waiting in your account.",
+      "titleVideo": "Request a Video Visit",
+      "modeLabel": "Type of visit",
+      "modeOnsite": "In person",
+      "modeVideo": "By video",
+      "ownTime": "That is {time} on your phone’s clock.",
+      "videoHowTitle": "How the Call Works",
+      "videoHowText": "The agency calls you on WhatsApp video, on the number you give. Ask them to turn on a tap and switch on the light: that is what a photo does not show.",
+      "confirmNoteVideo": "The agent confirms the time of the call on WhatsApp. You follow the request in My visits.",
+      "submitVideo": "Request the video call",
+      "doneTitleVideo": "Video Call Requested",
+      "videoAfter": "At the agreed time, the agency calls you on WhatsApp video."
+    },
+    "filters": {
+      "reset": "Reset"
+    },
+    "faq": {
+      "title": "Frequently Asked Questions",
+      "items": {
+        "visit": {
+          "q": "How do I request a visit?",
+          "a": "On the listing, tap “Request a visit”, choose a day and a time, then leave your WhatsApp number. The agent confirms on WhatsApp and the visit appears in My visits."
+        },
+        "whatsapp": {
+          "q": "Why does WhatsApp go through Lukka Place?",
+          "a": "Your message reaches Lukka Place first: the request is recorded, the agent is alerted and you get their number straight away."
+        },
+        "costs": {
+          "q": "What are the deposit, advance and commission?",
+          "a": "They are three separate entry costs. When the agent has given them, the listing shows each one separately, in months of rent."
+        },
+        "alerts": {
+          "q": "How do I hear about new homes?",
+          "a": "Save a search from the results, then turn on “Alerts” in Saved. In the app, the alert arrives as a notification."
+        }
+      }
+    },
+    "listingBar": {
+      "more": "More options"
+    },
+    "welcome": {
+      "metaTitle": "Welcome",
+      "title": "Welcome",
+      "skip": "Skip",
+      "lead": "Three questions to show you the right homes. You can change everything later.",
+      "purposeQuestion": "Do you want to rent or buy?",
+      "purposes": {
+        "louer": "Rent",
+        "acheter": "Buy",
+        "courte": "Short stay"
+      },
+      "budgetQuestionRent": "Your monthly rent, at most?",
+      "budgetQuestionBuy": "Your budget, at most?",
+      "anyBudget": "Any",
+      "upTo": "Up to {amount}",
+      "communesQuestion": "Which communes?",
+      "communesHint": "Up to {max}. None: every commune.",
+      "see": "See the homes",
+      "seeAll": "See all homes",
+      "alertTitle": "Shall We Tell You When a Home Matches?",
+      "alertText": "Your search is kept on this phone. With an account, we tell you as soon as a new home matches.",
+      "alertYes": "Yes, tell me",
+      "alertLater": "Later, see the homes"
+    },
+    "listing": {
+      "partner": "Partner agent",
+      "team": "Lukka Place team"
+    },
+    "activity": {
+      "title": "Activity",
+      "guestTitle": "Your Visits and Alerts Arrive Here",
+      "guestText": "Sign in to follow your visit requests, the agencies’ answers and the new homes that match your searches.",
+      "visitLabel": "Your visit",
+      "visitAnswer": "The agent is waiting for your answer",
+      "timeToConfirm": "Time to be confirmed",
+      "steps": {
+        "requested": "Requested",
+        "confirmed": "Confirmed",
+        "visit": "Visit",
+        "feedback": "Your review"
+      },
+      "seeVisit": "See the visit",
+      "answer": "Answer",
+      "allVisits": "All my visits",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "visitLabelVideo": "Your video visit"
+    },
+    "commune": {
+      "online": {
+        "one": "{count} home online",
+        "other": "{count} homes online"
+      },
+      "city": "Kinshasa",
+      "empty": "No home online in {commune} for now.",
+      "mediansTitle": "Median Rents",
+      "beds": {
+        "one": "{count} bedroom",
+        "other": "{count} bedrooms"
+      },
+      "sample": {
+        "one": "{count} listing",
+        "other": "{count} listings"
+      },
+      "mediansNote": "Per month, from the listings Lukka Place has recorded, here and elsewhere.",
+      "mediansLink": "See the full price guide",
+      "quartiersTitle": "Neighbourhoods",
+      "allQuartiers": "All neighbourhoods",
+      "quartiersNote": "The neighbourhoods with homes online right now, with their number.",
+      "nowTitle": "Right Now",
+      "seeAll": {
+        "one": "See the home",
+        "other": "See all {count}"
+      },
+      "readTitle": "Read Before You Sign",
+      "readKind": "Guides and news",
+      "readLink": "Read the article",
+      "alertCta": "Tell me about new homes in {commune}"
+    },
+    "map": {
+      "inZone": {
+        "zero": "No home in your zone",
+        "one": "{count} home in your zone",
+        "other": "{count} homes in your zone"
+      },
+      "onMap": {
+        "zero": "No home on the map",
+        "one": "{count} home on the map",
+        "other": "{count} homes on the map"
+      },
+      "list": "List",
+      "seeAll": {
+        "one": "See the home in the list",
+        "other": "See all {count} homes in the list"
+      },
+      "failed": "The homes could not be loaded. Try again, or open the list."
+    },
+    "legal": {
+      "label": "Help and legal information",
+      "help": "Help and contact",
+      "privacy": "Privacy",
+      "terms": "Terms of use"
     }
   }
 }

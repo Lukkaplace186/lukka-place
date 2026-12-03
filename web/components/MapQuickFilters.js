@@ -24,14 +24,14 @@ function Chip({ active, icon: Icon, children, onClick }) {
       type="button"
       onClick={onClick}
       className={cn(
-        'u-press pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[0.8125rem] font-semibold',
-        // On the liquid-glass panel (ListingsSplitView): a lighter pane of glass.
-        active ? 'bg-ink text-white' : 'u-liquid-glass-field text-ink',
+        'u-press pointer-events-auto inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[0.75rem] font-semibold',
+        // Floating over the map on its own (MobileMapChrome, 2026-11-28).
+        active ? 'bg-ink text-white shadow-[0_3px_10px_-2px_rgb(15_23_42/0.3)]' : 'lkp-map-control text-ink',
       )}
     >
-      <Icon strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <Icon strokeWidth={ICON_STROKE_WIDTH} className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {children}
-      <ChevronDown strokeWidth={ICON_STROKE_WIDTH} className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+      <ChevronDown strokeWidth={ICON_STROKE_WIDTH} className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
     </button>
   );
 }
@@ -44,7 +44,7 @@ function TransactionToggle({ value, onPick, t }) {
       aria-pressed={value === key}
       onClick={() => onPick(key)}
       className={cn(
-        'u-press h-full rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
+        'u-press h-full rounded-full px-3 text-[0.75rem] font-semibold transition-colors',
         value === key ? 'bg-ink text-white' : 'text-ink',
       )}
     >
@@ -52,7 +52,7 @@ function TransactionToggle({ value, onPick, t }) {
     </button>
   );
   return (
-    <div className="u-liquid-glass-field pointer-events-auto inline-flex h-9 shrink-0 items-center rounded-full p-0.5">
+    <div className="lkp-map-control pointer-events-auto inline-flex h-8 shrink-0 items-center rounded-full p-0.5">
       {option('location', t('nav.rent'))}
       {option('vente', t('nav.buy'))}
     </div>
@@ -136,7 +136,8 @@ export default function MapQuickFilters({ params = {} }) {
 
   return (
     <>
-      <div className="no-scrollbar -mx-2.5 mt-2 flex gap-2 overflow-x-auto px-2.5 pb-1 lg:hidden">
+      {/* pb-2 / -mb-2: room for the chips' shadow, which overflow-x would clip. */}
+      <div className="no-scrollbar -mx-2.5 -mb-2 mt-1.5 flex gap-1.5 overflow-x-auto px-2.5 pb-2 lg:hidden">
         <TransactionToggle
           value={transaction}
           t={t}

@@ -52,7 +52,16 @@ import PortfolioFooterShell from './PortfolioFooterShell';
  * it, so a public page shipped raw `listings.facts.bathrooms` dot-paths to
  * real visitors. The test now discovers layouts from the filesystem instead.
  */
-const PORTFOLIO_NAMESPACES = ['listings', 'account', 'auth', 'enquiry'];
+// `account` and `auth` as the few subtrees these pages render (2026-11-21,
+// lib/i18n/messageSubset.js), not the ~50 KB of both namespaces.
+// On the app branch (production), auth.whatsappSignIn, auth.errors.phoneInvalid and chat.verified
+// are shipped for the WhatsApp sign-in form in AuthPromptModal and the app verified mark.
+const PORTFOLIO_NAMESPACES = [
+  'listings', 'enquiry',
+  'account.requests.call', 'account.limits', 'account.follow',
+  'auth.phoneNumber', 'auth.phonePlaceholder', 'auth.countryCode', 'auth.searchCountry', 'auth.noCountryFound',
+  'auth.whatsappSignIn', 'auth.errors.phoneInvalid', 'chat.verified',
+];
 
 export default async function PortfolioLayout({ children }) {
   const { locale, messages, t } = await getI18n(PORTFOLIO_NAMESPACES);

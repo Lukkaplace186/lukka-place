@@ -94,7 +94,8 @@ export default function Price({
     side.amount == null ? null : (
       <span className={extraClassName} title={side.approximate ? tooltip : undefined}>
         {side.approximate ? '≈ ' : ''}
-        {side.amount}
+        {/* One unit: a narrow column never leaves "$" alone on the next line. */}
+        <span className="whitespace-nowrap">{side.amount}</span>
         {side.period ? (
           splitPeriod
             ? <span className={periodClassName}>{side.period}</span>

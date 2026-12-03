@@ -160,10 +160,6 @@ pas d'équivalent" when there are none, never an empty list). The customer
 should not wait on the agent filling in a questionnaire to learn this visit
 isn't happening.
 
-**Superseded 2026-11-11** — answer 1 now CLOSES the listing at once, off the
-site, without a price; see "One request said twice; déjà loué takes the
-listing off the site" at the end of this file. History:
-
 Answering **1 (déjà loué/vendu)** retires the listing and asks what it closed
 at. **This reuses the existing transaction record rather than creating a new
 one**, and that is a deliberate departure from the original spec, which asked
@@ -744,92 +740,19 @@ never chased.
   session buttons as before. Unset → unchanged. Drafted as `avis_visite_client`.
 - §90 of verify-pipeline.
 
-## One request said twice; "déjà loué" takes the listing off the site (2026-11-11)
+## Video visits — `visit_mode` on the viewing request (2026-11-13)
 
-Found on visits #21/#22 (listing 805, Prince Immo): the assistant called
-`request_viewing` twice 76 s apart as the customer refined the time, the agent
-got two alerts and answered #22 with "1 — déjà loué"; #21 stayed PENDING and
-escalated, and the listing stayed on the site as "sous offre".
+The app's booking screen offers "Sur place / En vidéo" (owner's app design). A
+video visit is an ordinary viewing request with `viewing_requests.visit_mode =
+'video'` (SQLite, in `VIEWING_REQUESTS_EXTENDED_COLUMNS`; NULL = on site, which
+is every request before this date). `db.normalizeVisitMode` accepts only the
+modes in `VISIT_MODES`; anything else is stored as NULL, never guessed.
+`POST /admin/viewing-requests` takes `visit_mode`.
 
-- **A repeat updates, never duplicates.** The assistant
-  (`services/openai.js` `executeRequestViewing`) and `POST
-  /admin/viewing-requests` look up the customer's PENDING request on the same
-  listing (`db.findPendingViewingFor`, by wa_id, so two leads still match) and
-  update its wording / picked slot (`refreshPendingViewing`). No second agent
-  alert; the route answers 200 `reused: true`. The batch route is unchanged.
-- **An answer closes the copies.** `recordAgentResponse` (every agent answer,
-  WhatsApp or dashboard) runs `db.closeDuplicateViewings`: the same
-  customer's other PENDING/RESCHEDULED requests on the listing become
-  CANCELLED with `duplicate_of` = the answered id, their pending agent
-  questions cleared, nobody messaged. The customer's own list leaves them out.
-- **"Déjà loué / vendu" closes the listing** (`takeListingOffMarket`):
-  `postgres.closeListingFromAgent` sets `listing_status = 'closed'`,
-  `sold_at`, `status = 0`, no `sold_price` (optional since 2026-11-09),
-  only `WHERE agent_id` = the answering agent — a reassigned agent's answer
-  falls back to `under_offer` as before and declines nobody else. On a close:
-  `listing_closed_at` on the request; the agent is told "annonce n° X retirée
-  du site … Erreur ? Remettez-la en ligne : /compte/agent/biens"; every other
-  live visit on the listing (PENDING/RESCHEDULED/CONFIRMED) is DECLINED with
-  PROPERTY_NO_LONGER_AVAILABLE and its customer told "ce bien n'est plus
-  disponible" with similar homes. The closing-price question still follows and
-  fills `sold_price`; *passer* leaves it closed without one.
-- **/admin/viewings** (`web/lib/viewingGroups.js`): a copy shows "Doublon de
-  #22 · fermé" (or, for older copies never closed, "Même client, même bien que
-  #22") on a grey row; the request that stands shows "Même demande : #21"; a
-  request whose answer took the listing down shows "Annonce retirée du site
-  (louée / vendue)" with the time. Only rows on the same page are paired.
-- verify-pipeline §108; web `tests/unit/viewing-groups.test.js`.
-
-## "Visite par appel vidéo" — the diaspora visits by WhatsApp video (2026-11-16)
-
-Owner request: a customer abroad (Paris, Brussels, Washington) could book a
-visit but not attend it, and paying from abroad on the strength of photos is
-where Kinshasa scams happen. The app's booking screen has offered "Sur place
-/ En vidéo" since 2026-11-13 (branch feat/agent-app-push, deployed, not yet
-merged here); this extends the same mode to the website and the WhatsApp
-chooser and adds the agent's switch. The agent calls the customer from the
-property at the booked time; everything else is the ordinary visit loop
-(Accepter / Autre créneau / Décliner, SLA, check-in, bon de visite), and
-"Agent absent" at the check-in also covers an agent who never called.
-
-- **One rule with the app.** `viewing_requests.visit_mode` is `'video'` or
-  NULL = on site (`db.normalizeVisitMode`, `VISIT_MODES = ['video']`): any
-  other value is stored as NULL, never refused. The web adds « (appel vidéo
-  WhatsApp) » to the time it sends (web `lib/visitModeRules.js`
-  `requestedTimeWithMode`), so `requested_time` already says it.
-- **Routes.** `POST /admin/viewing-requests` and `/batch` (per item) take
-  `visit_mode`. A repeated form while PENDING updates it (`refreshPendingViewing`:
-  a sent mode is applied, `in_person` = NULL; none sent = unchanged — the web
-  sends one only for video, so switching a repeated request back to on site
-  from the website keeps it video). `GET /admin/viewing-requests/feed?visit_mode=video|in_person`
-  filters (in_person includes NULL). The owner and customer lists return it.
-- **Messages, no new template** (`services/visitMode.js`). Where the engine
-  formats the time itself (the agreed instant, the desk copy, the push, the
-  customer's confirmed / unavailable templates via `slotForTemplate`)
-  `withVisitMode` adds the same phrase, never twice — so
-  `demande_visite_agent_v3`'s date/time variable carries it. The session
-  alert and the agent's own confirmation add « 📹 … appelez le client en
-  vidéo sur WhatsApp à l'heure prévue »; the customer's confirmation adds
-  « l'agent vous appellera en vidéo » and the owner's warning **« Ne versez
-  aucun argent sur la seule base d'une vidéo. »**; reminders say « Gardez
-  WhatsApp ouvert ».
-- **The direct WhatsApp path**: a fourth tap intent `video_visit` (web
-  `lib/whatsappIntent.js`, second step after « Je veux le visiter »).
-  `contactTapAlert` titles it « Un client veut visiter votre bien par appel
-  vidéo » with the visit buttons; outside the window the visit template's
-  listing variable gets « · par appel vidéo ». The central number reads the
-  pre-typed sentence back (`listingEnquiry.enquiryIntent`).
-- **The agent's switch** « J'accepte les visites par appel vidéo »:
-  `agent_visit_availability.video_visits` (Postgres, default true — owner: on
-  by default). Off = the website dialog and the chooser stop offering it and
-  the listing's Server Action refuses a posted video visit (`visit_error=video`).
-  The app's booking screen does not read the switch yet.
-- **Migration** `migrations/20261116_video_visits.sql` (the switch column +
-  the `whatsapp_clicks.intent` CHECK widened to `video_visit`), applied to
-  production 2026-11-16 with the deploy of 0800b22 + 373fc1b. Before it
-  runs: every agent accepts video visits, the switch says it cannot be saved
-  yet, and a video tap is stored as `visit` (web retries on 23514).
-- **Not covered:** the visit cart ("Mes visites", up to 4 listings) is still
-  on site only — the batch route accepts `visit_mode`, the sheet does not
-  offer it yet.
-- verify-pipeline §119; web `tests/unit/video-visits.test.js`.
+No message was rewritten: the web action appends "(appel vidéo WhatsApp)" to
+`requested_time`, the phrase the agent alert, its template parameter, the desk
+copy and the reminders already print. After an agent proposes another time,
+`requested_time` is the agent's proposal and no longer carries the words; the
+dashboard card and the customer's cards read `visit_mode` instead. The batch
+endpoint ("Mes visites", several listings) does not take a mode: on site.
+verify-pipeline §112.

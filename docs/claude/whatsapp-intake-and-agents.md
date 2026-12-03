@@ -118,109 +118,6 @@ model judges not a listing, with nothing pending, gets the fixed
 `FALLBACK_REPLY` instead of the model's prose, at most once per sender per
 30 min (in memory). Listing, draft, correction and "OK" flows are unchanged. §55.
 
-**Questions go to the service client in one tap** (owner, 2026-11-26,
-`services/supportHandoff.js`). When the model reads intent `question` (not
-`other`), with no listing, no correction, no "OK" and no photos, the reply is
-a wa.me link to the service-client number (+243 846 962 654,
-`SUPPORT_WHATSAPP_NUMBER` overrides, read at call time) with the sender's own
-words pre-typed ("Bonjour Lukka Place, j'ai une question : …", cut near 500
-characters): one tap opens that chat, one tap sends. A second question within
-30 min gets a short form with its own link.
-- **From a known agent, `other` goes too** (`senderRole` = agent): gpt-4o reads
-  agents' problems written as statements ("J'ai déjà un compte", "Le lien ne
-  s'ouvre pas", "Il ne décroche toujours pas") as `other`, and the publishing
-  how-to is no answer to them. A newcomer's `other` (chit-chat, another
-  business's automatic greeting) keeps the how-to. A known customer still goes
-  to the buyer assistant first.
-- **With a draft open, only a question that changes nothing** goes to the
-  service client (`draftChanges`: the reading's facts — type, place, price,
-  costs, rooms, reference… — against the draft's; empty fields, case, accents
-  and the default city "Kinshasa" are not changes; wording fields are not
-  facts). The draft is left as it was and the reply says "répondez OK pour la
-  publier". A correction asked as a question ("on peut mettre 1200$ ?") changes
-  a fact and is applied as before — and **any reading that changes a fact now
-  shows the card**, flag or not (it used to be applied silently when the model
-  did not set `is_correction`). The log line names the changed fields.
-- **Measured 2026-11-26** on 72 messages (51 real, from `whatsapp_message_log`,
-  plus written corrections) through the routing rules: gpt-4o applied 14/14
-  corrections asked as questions and 5/5 as statements with the card; 21/22
-  real agent questions and problems went to the service client ("Y'a quoi??"
-  reads as a greeting); real questions with a draft open went there with the
-  draft kept. gpt-5.1@none (the trial) read "est-ce qu'on peut mettre 2 salles
-  de bain ?" as a question with no fact (correction lost) and "c'est quand que
-  ce sera publié ?" as a confirmation (published) — check both before any
-  switch to it.
-- `FALLBACK_REPLY`, `SIGNUP_REPLY` and the unverified-account note carry the
-  tap link instead of a number to type; web's expired activation link page
-  (`/compte/agent/activer`) opens the service client, not the listings number
-  (its pre-typed "mon lien d'activation a expiré" got the how-to or nothing).
-- The service-client number is answered by people; replies to it never reach
-  this engine. **Every handed-over question is copied to the desk** (owner,
-  same day; `copyToDesk`, `OPS_WHATSAPP_NUMBER`, through `deskAlert` so the
-  `alerte_bureau` template carries it): who asked (agent name, agency and #id
-  when the number is an agent's, else their WhatsApp name), their number, the
-  message, the draft left unchanged, the agent's console profile — so a
-  question whose sender never taps the link is still seen. Fire-and-forget,
-  never a demo number. §139.
-
-**A customer's follow-up stays with the assistant; searches link to the
-site** (2026-11-26, §140). G.v.k wrote "A la recherche de chambre + salon +
-SDB à matete" (a search → the buyer assistant: nothing in Matete), then 25 s
-later "Limete salongo vers saut de mouton debonhomme ou poids lourd": read
-alone it was no search, so it got the agents' how-to, and Henoc sent a
-filtered /listings link by hand. Now:
-- A non-listing message from a sender (not an agent) whose assistant
-  conversation is open, AI-answered and moved in the last 2 h
-  (`recentBuyerConversation`, routes/webhook.js) goes back to the assistant,
-  which has the conversation — before the service-client and how-to rules.
-- `search_properties` returns `search_url`, the site's results page for the
-  same filters (`searchResultsUrl`: transaction_type, commune, quartier with
-  its commune, property_type only appartement/maison — the site's category
-  names —, price_min/max, beds_min, ville outside Kinshasa,
-  utm_source=whatsapp_assistant), and each property's `url`
-  (/listings/<id>). The assistant ends every search reply with « Voir toutes
-  les annonces correspondantes : <search_url> », and may send only links a
-  tool returned (rules 9–10 of BUYER_SYSTEM_PROMPT).
-- **Widening goes one step at a time** (`propertyMatching.matchProperties`):
-  nothing in the quartier → the rest of the same commune (`widenedTo`
-  'commune'), only then the city ('city'). Replayed on production the same
-  evening: "Limete, Salongo, 1 chambre" had jumped to Lingwala / Kintambo
-  while Limete had 68 one-bedroom rentals under 400 $. The tool returns
-  `widened_to` and the assistant says which (rule 4).
-- **No exact match → an alert sign-up link too** (owner, 2026-11-26: "always
-  send some sort of link… so we actively capture data and new customers").
-  `search_properties` also returns `alert_url` (`alertSignupUrl`): the site's
-  own "M'alerter" round trip — /compte/inscription?entree=alert&from=save
-  &next=/listings?<the same filters>&lkp_auth_return=alert; after sign-up
-  the phone's `SaveSearchButton variant="pill"` saves the alert on the real
-  session. The return query carries only filters (no utm), because the saved
-  alert copies it. Rule 11: when total = 0 or widened, the reply adds
-  « Créez votre compte gratuit et une alerte… : <alert_url> » under the
-  search_url. Not verified end to end with a real account (that would create
-  one on production); the round trip is the site's existing one. Sign-ups
-  count under entree=alert — a 'whatsapp' entry would need a web change
-  (lib/signupFunnelRules.js SIGNUP_ENTRIES).
-- **Every reply carries one link** (owner, 2026-11-27). Tool
-  `get_site_link` (`executeGetSiteLink`): the model picks a purpose, never a
-  URL — trouver_pour_moi (/trouver-pour-moi, prefilled with the known
-  criteria: it reads the /listings names), alerte (the sign-up + alert link
-  from the conversation's criteria; with none it becomes trouver_pour_moi),
-  toutes_les_annonces (/listings?ville=toutes), guides (/guides), prix
-  (/combien-coute); utm_source=whatsapp_assistant; the same purpose in a
-  conversation within 30 min comes back `already_sent`. Rules 12–13 say when,
-  and forbid [texte](lien) and general figures on fees, deposit or visits.
-- **The model is not trusted with links alone** — `finaliseBuyerLinks` runs
-  on every reply: [texte](lien) → the link; a line with a link no tool
-  returned (this turn, or an outbound message earlier in the conversation) is
-  dropped; a reply left with none gets one — alert when criteria are known,
-  else Trouver pour moi, else all listings, skipping any sent in the last
-  30 min — but never after a bare thanks/ok (quickReplies ack) or a handoff.
-  Measured on 13 real customer questions (2026-11-27): the model alone used
-  the tool in 6, invented "https://www.lukkaplace.com" twice and wrote
-  markdown links; with this step 12/13 carried one valid link ("merci": none),
-  no invented link, no markdown. Tests about routing compare
-  `stripFallbackLink(body)`.
-
 **Publish receipt and photos per property** (2026-10-20). The reply to "OK"
 names every listing it created ("✅ *3 annonces bien reçues et en cours de
 modération !*", then "1. Appartement à Kintambo — 500 $ / mois",
@@ -231,14 +128,6 @@ stored as `parsed_json.photo_blocks`, and `db.photosByProperty` splits only
 when blocks and properties line up exactly; otherwise every listing keeps every
 photo, as a building's units always do. §59. The web admin's agent page edits
 the person's first/last name (`updateAgentIdentity`); the phone stays locked.
-
-**Each pasted property keeps its own reference** (2026-11-25). GOLDEN
-TOUCH's four Limete properties (#1442–1445) all carried the first one's
-"entrée 12eme rue" although three gave their own: `reference` was a
-building-shared field. The extraction now asks for `units[].reference`
-(is_multi_property only), and `expandAndPublishListing` gives each property
-the reference its own text states, or NULL (`ownReference`), never another
-property's. A building's reference is still shared by its units. §135.
 
 ### A new listing is never a correction (2026-10-21)
 
@@ -298,45 +187,6 @@ brings them in. `services/groupRelay.js` is the one path for both ways in:
   `splitBurst`: each text message opens a post, a photo joins the post it
   follows, photos before any text join the first post, a lone "Agent :
   0812…" line names the poster of the posts after it.
-- **A relay that stands for one group** (`RELAY_SOURCES`, 2026-11-19, owner:
-  the annonces SIM was lost, so the owner forwards JOKER AGENCY's posts from
-  +44 7932 673460 — which is also their own agent #115 and customer #15 —
-  until a new SIM is linked). Entries `relay|groupJid|agentNumber|group name`,
-  split by `;`, read at call time; the number must ALSO be in
-  `RELAY_NUMBERS`. A relay may stand for several groups (Joker first, then
-  Prince Immo Tout Kin, 243999384203, the same day): a post belongs to the
-  group whose agent an "Agent : …" line names, else the group whose name its
-  own text carries ("PRINCE IMMO TOUT KIN vous suggère…"), else the first
-  entry. Its posts are that group's posts: published when the JID
-  is in `GROUP_CAPTURE_PUBLISH_GROUPS`, the group named in the record, the
-  moderator's note and the relay's receipt, and filed under the agent number
-  (Joker: Jonas #107, 243824276930) unless an "Agent : …" line names another
-  poster. Numbers in
-  the post's text do not decide attribution there. While the owner's number
-  is a relay, everything it sends to the intake number is read as forwarded
-  group posts, never as agent #115's own listings or a customer's message.
-  Remove it from both variables once the new SIM's reader is linked. §121.
-- **A relay's video that comes after its text (2026-11-24)**. The owner
-  forwarded a post with a 2 min 13 s video; the video's webhook came after the
-  text had been saved as draft n° 1573, and the same video sent again alone was
-  dropped as "video-only" with no reply. Now:
-  - the relay's text waits `RELAY_TEXT_WAIT_MS` (60 s) for media while its
-    last post has none, under `RELAY_MAX_WAIT_MS` (90 s);
-  - a burst is split in **send order** (WhatsApp `timestamp`, kept by
-    `normaliseMessage` with the quoted `contextWamid`), so a late video stays
-    with its own post, not the next one;
-  - photos/video with no text (`handleLoneMedia`) go to the draft the message
-    quotes ("Répondre" on the listing's text, or on our "brouillon n° …" reply,
-    read back from `whatsapp_message_log`), else to the relay's **only** open
-    draft from the last `RELAY_ATTACH_WINDOW_MIN` (30) minutes; with several the
-    media is held (`relay_held_media`) and the relay picks with
-    `relay_att:<hold>:<listing>` buttons (3 newest) — never a guess; with none,
-    the relay is told. An attached draft goes to moderation when its group
-    publishes. "Open draft" = relayed capture, `pending_confirmation`, not
-    price-only, no photo and no video.
-  - a video that could not be downloaded (64 MB cap, bad bytes) is named in the
-    receipt ("Vidéo non téléchargée … n° X") instead of "sans photo ni vidéo".
-  §133.
 - **Reader** (`group-reader/`, a Baileys linked device of the same SIM,
   unofficial: the SIM can be banned): `POST /internal/group-posts`
   (requireApiKey; `{groupJid, groupName, posterPhone, posterName, text,
@@ -521,22 +371,6 @@ Postgres is unreachable or the sender is not a verified agent. §35.
 While web's Abonnements tab is hidden (`cms_settings` 'site.features'
 .agentSubscriptions, default off — web/CLAUDE.md, 2026-10-18) the refusal
 points at /contact instead of the redirecting /compte/agent/abonnement.
-
-### Everyone on Pilot until 28 February 2027 (2026-11-27)
-
-Owner: every agent, including those who join later, stays on the free Pilot
-plan (150 listings) until 28 Feb 2027; paid plans start after.
-`services/pilotExtension.js`, hourly job `pilot-extension` (stops by itself
-after `PILOT_UNTIL`, default 2027-02-28; `PILOT_EXTENSION=off` disables):
-moves every active Pilot membership ending earlier to that date, and gives a
-Pilot membership to each agency of a verified, non-deleted, non-demo agent with
-no active membership — creating the agency (`vendors`) row first when the agent
-has none. Other plans are never touched. Vendor and membership ids are
-`MAX(id) + 1` under a table lock (their identity sequences lag; the default
-collides). Run once on 2026-11-27 with `node scripts/extend-pilot.js --write`
-(dry run without `--write`): 48 extended, 39 granted, 38 agency rows created;
-87 Pilot memberships, all to 2027-02-28. A Pilot the team assigns by hand from
-the console is still 60 days and is moved to the date within the hour. §141.
 
 ### Console soft delete (2026-10-18)
 
@@ -783,11 +617,7 @@ model. Engine pieces:
   single-use link to web `/compte/activer` (only the SHA-256 stored). Routed
   in `routes/webhook.js` before the sales referral, with the listing-enquiry
   guards (no draft, no media). Matches only the pre-typed start, never
-  "parrainage". An existing number is pointed to its login. A partner
-  agency's code (kind `agency`, 2026-11-16, JOKER01) is accepted whatever
-  the agents' campaign switch says, while the agency is marked partner — the
-  same SQL text as web `AGENT_CODES_LIVE_SQL` (web/CLAUDE.md, "Agency
-  referral codes"; migration `20261116_agency_partner_codes.sql`). §118.
+  "parrainage". An existing number is pointed to its login.
 - **`services/growthDaily.js`**: job `growth-daily` (registered before
   `sqlite-backup`, pinned in §24), `GROWTH_DAILY_HOUR` (default 7 Kinshasa).
   Web `POST /api/cron/growth-daily` writes the agents' referral credits and
@@ -847,113 +677,6 @@ moderation. Those two accounts and listings were left for the owner to decide.
 - The link-less storefront enquiry itself: see "Listing Enquiries from the
   Storefront's WhatsApp CTA" in `docs/claude/leads-and-enquiries.md`.
 - §97 of verify-pipeline replays both conversations.
-
-## One short card with buttons; one publish gate (2026-11-21)
-
-Why: in the two weeks before, 71 of 220 WhatsApp listings went out without
-the agent answering the card (~530 characters of bold labels, "Répondez OK",
-the "reconnu et lié à votre compte" paragraph under every card). Owner: one
-message, as little back-and-forth as possible; the commune filled in when the
-place names one commune, asked only when it really is not known.
-
-- **The card** (`listingCard.composeIntakeMessage` / `renderShortCard`): five
-  lines — what (`*Appartement 2 ch. à louer*`), where (place label, "commune
-  déduite de « … »", réf.), price and the three entry costs
-  ("garantie 4 · commission 1"; "sans commission" only for a stated 0), rooms
-  and top equipment, photo/video count — then the essential fields still
-  missing. No model prose above a new listing's card; a correction keeps the
-  model's one-line intro. The long `renderListingCard` is unchanged for its
-  other callers.
-- **Buttons** (Meta reply buttons via `chakra.sendInteractiveButtons`, 107
-  sent / 102 taps in production before this): `draft_pub:<id>` Publier,
-  `draft_fix:<id>` Corriger (asks for the correction in words),
-  `draft_pic:<id>` Ajouter des photos; no photo yet → Ajouter des photos /
-  Corriger only. A place in 2–3 communes ("Funa") → one button per commune
-  (`draft_com:<id>:<Commune>`, plus "Autre commune" → typed): **the commune tap
-  is the confirmation** (sets it, then publishes). No known place, more than
-  three communes, or no photo yet → one typed question, no buttons. A
-  multi-unit/multi-property recap gets Tout publier / Corriger. Only the
-  draft's own number may act; a tap on an old card gets `ALREADY_SENT_REPLY`.
-- **A typed yes = Publier** (widened 2026-11-21, owner): `AFFIRMATIVE_PATTERN` accepts a WHOLE message made only of yes-words and emojis — ok, okay, oui, d'accord, c'est bon/bien, bon, bien, très bien, parfait, valide, publie, nickel, top, vas-y, allez-y, good, all good, looks good, well, yes, done, fine, 👍 👌 ✅ 🙏, with a "merci" allowed. Anything more ("ok mais 4 chambres", "oui, change le prix à 900$", "ok 570", "correct ?") goes to the model as a correction; thanks alone ("merci beaucoup") never publishes. Longer approvals ("c'est très bien comme ça") are still caught by the model's `is_confirmed`.
-- **Taps are never buffered**: `enqueueMessage` flushes what is buffered, then
-  processes the tap alone at once (before, every button waited the 8 s idle
-  time and could be merged with — and drop — buffered photos).
-- **Fallback**: `INTAKE_BUTTONS=off` (call time), a body over 1,024 characters,
-  or a failed interactive send → the same card as text ending on "Répondez
-  *OK*"; typed "OK" keeps working everywhere.
-- **One publish gate** (`services/draftPublish.js publishDraft`): photo/video
-  → plan limit → re-send guard → `expandAndPublishListing`. Used by the typed
-  OK, "c'est bon, publiez" (which skipped the quota), the buttons, and the
-  onboarding answer (which skipped quota, re-send guard AND the multi-unit
-  split). draftAutoSubmit keeps its own silent copy of the same checks.
-- **Ack**: "Bien reçu ✅ Je prépare votre fiche… ⏳" now also for a text that
-  stands alone as a listing and for a new listing while a draft is pending
-  (text-first agents waited 20–45 s in silence); never to a relay number, a
-  known customer, or plain chat.
-- **Truthful status**: a correction to a listing already sent says "C'est
-  noté, la fiche est mise à jour" (no "déjà en ligne" — it may still be in
-  moderation); "c'est loué / vendu" on a draft never sent withdraws it
-  (`db.withdrawDraft`, status `withdrawn`, out of every pending query and of
-  auto-submit) with `DRAFT_WITHDRAWN_REPLY`.
-- §123 of verify-pipeline.
-
-## One card per listing, no filler (2026-11-21, owner)
-
-Josué, 2026-11-21: text at 10:18:24, nine photos from 10:18:34. The 8 s idle
-window read the text alone (an "Aucune photo" card), then the photos as a
-second message (a second card), each preceded by "Bien reçu"; his "Ok" got
-the moderation receipt and his Publier tap "déjà envoyée" — 31 s, two model
-calls, seven messages for one listing.
-
-- **A listing's text waits for its photos**: a buffered text that stands
-  alone as a listing, with no photo yet and no draft pending, waits up to
-  `GROUP_TEXT_WAIT_MS` (20 s, bounded by `GROUP_MAX_WAIT_MS`); the first
-  photo resets the ordinary idle window (`GROUP_IDLE_MS`, 8 s). One read, one
-  card. A text sent with no photo at all gets its card 20 s later.
-- **No "Bien reçu … Je prépare votre fiche"** by default — `INTAKE_ACK=on`
-  brings it back (this replaces the always-on ack of the section above).
-- **No publish receipt** ("✅ Annonce bien reçue et en cours de modération")
-  by default — the agent's tap or "OK" is the confirmation and the next
-  message is the approval with its link. `PUBLISH_RECEIPT=on` brings it back.
-  Refusals (no photo, plan full, re-send held) are still said.
-- **A second confirmation is silent**: "Ok" and Publier both sent, or a tap on
-  an old card → published once, nothing more sent (logged).
-- §127 of verify-pipeline (the suite runs with INTAKE_ACK / PUBLISH_RECEIPT on
-  for the older sections and a 120 ms text wait).
-
-## A new property is never merged into the previous one (2026-11-21)
-
-Found by the Claude trial review: on 2026-11-23 09:53 an agent sent "met à
-votre disposition une chambre salon … Prix : 150$, garantie 4+1 … Limete"
-two minutes after their 300$ commercial house in Kinshasa commune (#1531).
-gpt-4o read it as a correction of #1531 and the boundary
-(`services/listingBoundary.js`) never ran: the text had no property or offer
-word it knew, and the model gave no "listing" intent. The 150$ listing was
-never stored.
-
-- `OFFER_WORDS` / the appartement family now know "chambre(s) salon",
-  "à votre disposition / disponibilité", "vous propose / suggère" and
-  "garantie" (same lists in `group-reader/lib/prefilter.js`).
-- `newListingReason`: a text-only message whose price AND commune or kind of
-  property differ from the listing in context is a new listing whatever
-  intent the model gave — unless it read a question, a buyer's search or a
-  greeting. A real correction changes one fact, and written corrections
-  ("pas X mais Y", "non …") never reach this test.
-- §128 of verify-pipeline.
-
-## No duplicate read for a new property (2026-11-23)
-
-40 of 467 production gpt-4o reads (2026-11-14 → 23, ~9 %) were thrown away:
-a message was read WITH the agent's previous listing in context, then the
-boundary (`listingBoundary.newListingReason`) decided it was a new property
-and read it again without the context — the second reading is what was
-stored. `processGroup` now asks the boundary BEFORE the read, from the text
-alone (`intent: null`): photos with a listing of their own, or a different
-price AND commune / kind. When it decides "new", the single read is made
-without context (`[boundary] … — decided before the read, read once`).
-Cases that need the model's intent (a long text the model calls a listing
-with one differing fact) still use read-then-check. Same stored listing,
-~9 % fewer reads. §129 (and §61 now expects one read).
 
 ## Photos Chakra refuses for a moment are retried, then added later (2026-11-26)
 

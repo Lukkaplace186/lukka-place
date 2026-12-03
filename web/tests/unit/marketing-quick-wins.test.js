@@ -17,7 +17,8 @@ import { listingJsonLd } from '@/lib/listingSeo';
  * landings no longer counted as searches.
  */
 
-const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+// Line endings normalised: a Windows checkout may hold CRLF.
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const fr = JSON.parse(read('lib/i18n/fr.json'));
 const en = JSON.parse(read('lib/i18n/en.json'));
 

@@ -5,8 +5,11 @@ import Link from '@/components/LocaleLink';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, MapPinned } from 'lucide-react';
 import PropertyCard from './PropertyCard';
+import dynamic from 'next/dynamic';
 import ListingsFeed from './ListingsFeed';
 import FeedRequestCard from './FeedRequestCard';
+import FeedAlertCard from './FeedAlertCard';
+import { feedAlertIndex } from '@/lib/feedAlertRules';
 import { feedRequestHref, feedRequestIndex } from '@/lib/guestRequestRules';
 import SidebarInsights from './SidebarInsights';
 import ResponsiveMapPane from './ResponsiveMapPane';
@@ -16,6 +19,10 @@ import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { boundsToQuery } from '@/lib/mapViewport';
 import { MAP_MOVING_EVENT } from '@/lib/mapMovingEvent';
 import { useT } from '@/lib/i18n/client';
+
+// The app's card (Motion) only in app mode: on the website it would put Motion
+// in the first load of /listings (components/app/AppChrome.js, 2026-11-22).
+const AppListingCard = dynamic(() => import('./app/AppListingCard'));
 
 function buildPageHref(searchParams, page) {
   const params = new URLSearchParams(searchParams);
@@ -63,12 +70,15 @@ function feedQueryString(searchParams) {
  */
 export default function ListingsSplitView({
   listings, isMapView, page, params, popularCommunes, communes, clearAreaHref = null, similar = null, nextCursor = null, propertyTypes = [],
+  // Inside the store app (lib/appModeRules.js): the app's own card, as on its home screen.
+  appMode = false,
 }) {
   const t = useT();
   const queryString = feedQueryString(params);
   const feedKey = `${queryString}#${page}`;
   const requestHref = feedRequestHref(params);
   const requestIndex = feedRequestIndex(listings.length);
+  const alertIndex = feedAlertIndex(listings.length);
   const router = useRouter();
   // How many listings the map counts in view — the mobile Liste button says it.
   const [inView, setInView] = useState(null);
@@ -205,8 +215,12 @@ export default function ListingsSplitView({
           initialListings={listings}
           initialSimilar={similar}
           initialNext={nextCursor}
+          // The app's cards settle in by themselves (AppListingCard), on every phone.
+          stagger={!appMode}
           place={params.commune || null}
-          renderCard={(listing, i) => (
+          renderCard={(listing, i) => appMode ? (
+            <AppListingCard key={listing.id} listing={listing} priority={page === 1 && i < 2} fetchPriority={page === 1 && i === 0 ? 'high' : undefined} />
+          ) : (
             <Fragment key={listing.id}>
             <PropertyCard
               listing={listing}
@@ -215,13 +229,18 @@ export default function ListingsSplitView({
               // above the fold — priority for those skips next/image's
               // lazy-loading for the real LCP candidate on this page.
               priority={page === 1 && i < 2}
+              fetchPriority={page === 1 && i === 0 ? 'high' : undefined}
               isHovered={hoveredId === listing.id}
               onHoverStart={() => setHoveredId(listing.id)}
               onHoverEnd={() => setHoveredId((current) => (current === listing.id ? null : current))}
             />
             {/* "Pas encore trouvé ?" once, after the 6th card (or the last of a
                 shorter first page): the visitor not ready to write to an agent
-                leaves what they want instead of leaving. */}
+                leaves what they want instead of leaving. Not in the store app. */}
+            {/* "Recevez les nouveaux biens sur WhatsApp" after the 3rd card
+                (2026-11-24): most paid visitors see one page and were never
+                offered an account. */}
+            {page === 1 && i === alertIndex ? <FeedAlertCard params={params} communes={communes} /> : null}
             {page === 1 && i === requestIndex ? <FeedRequestCard href={requestHref} /> : null}
             </Fragment>
           )}
@@ -290,6 +309,11 @@ export default function ListingsSplitView({
               onAreaChange={onAreaChange}
               onInViewChange={setInView}
               openCardsRequest={cardsRequest}
+              // The pencil that draws a zone on the map: the app since
+              // 2026-11-13, the website too since 2026-11-27 (pointer events,
+              // so a mouse draws like a finger).
+              zoneDraw
+              resultSheet={appMode}
               className="h-full w-full"
             />
           </div>
@@ -303,14 +327,18 @@ export default function ListingsSplitView({
             <div
               data-map-glass
               data-away={glassAway ? 'true' : 'false'}
-              className="lkp-glass-wrap pointer-events-none absolute inset-x-0 top-0 z-30 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden"
+              className="lkp-glass-wrap pointer-events-none absolute inset-x-0 top-0 z-30 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden"
             >
-              <div className="u-liquid-glass pointer-events-auto rounded-[22px] px-2.5 pb-2 pt-2.5">
+              {/* No panel behind the controls since 2026-11-28: they float
+                  on their own (MobileMapChrome). data-map-chrome is what the
+                  map measures to keep its first view clear of them. */}
+              <div data-map-chrome>
                 <MobileMapChrome params={params} propertyTypes={propertyTypes} />
               </div>
             </div>
           ) : null}
-          {isMapView && !previewOpen ? <MobileMapBar inView={inView} onOpenCards={openCards} /> : null}
+          {/* The app shows the homes in its own sheet (AppMapSheet, in the map pane). */}
+          {isMapView && !previewOpen && !appMode ? <MobileMapBar inView={inView} onOpenCards={openCards} /> : null}
         </div>
       </div>
     </div>

@@ -2,18 +2,26 @@
   "appId": "com.lukkaplace.app",
   "appName": "Lukka Place",
   "webDir": "www",
+  "appendUserAgent": "LukkaPlaceApp",
   "server": {
     "url": "https://lukkaplace.com/app",
     "cleartext": false,
-    "allowNavigation": ["lukkaplace.com", "www.lukkaplace.com"],
+    "allowNavigation": [
+      "lukkaplace.com",
+      "www.lukkaplace.com"
+    ],
     "errorPath": "offline.html"
   },
   "plugins": {
     "PushNotifications": {
-      "presentationOptions": ["badge", "sound", "alert"]
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
     },
     "SplashScreen": {
-      "launchShowDuration": 1200,
+      "launchShowDuration": 6000,
       "backgroundColor": "#144FC5",
       "showSpinner": false
     }
@@ -22,6 +30,6 @@
     "allowMixedContent": false
   },
   "ios": {
-    "contentInset": "never"
+    "contentInset": "always"
   }
 }

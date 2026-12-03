@@ -29,6 +29,24 @@ const TYPE_SUMMARY_FR = {
   bureau: 'Bureau / local commercial',
 };
 
+/**
+ * "Toute la ville" (2026-11-25). Kinshasa is both the city and one of its 24
+ * communes, and the form listed only communes: 4 of the 7 guest requests in
+ * the 30 days to 2026-11-25 picked "Kinshasa", meaning the city, and were
+ * pushed to the agencies of the small Commune de Kinshasa only. This value
+ * makes a city-wide request instead (no commune, `city` set), which the
+ * engine offers to the city's agencies (services/leadDispatch.js cityWideOf),
+ * as "Mon projet" already does. The commune keeps its own entry, labelled
+ * "Kinshasa (commune)" by guestCommuneLabel.
+ */
+export const GUEST_CITY_WIDE = 'toute-la-ville';
+export const GUEST_CITY = 'Kinshasa';
+
+/** The commune named like the city reads "Kinshasa (commune)" in the list. */
+export function guestCommuneLabel(commune) {
+  return String(commune).toLowerCase() === GUEST_CITY.toLowerCase() ? `${commune} (commune)` : commune;
+}
+
 export const GUEST_REQUEST_TRANSACTIONS = ['location', 'vente'];
 export const MAX_GUEST_BUDGET = 10_000_000;
 export const MAX_GUEST_BEDROOMS = 10;
@@ -46,8 +64,10 @@ export function parseGuestRequest(fields, communes = []) {
   if (!transactionType) return { ok: false, error: 'transaction' };
 
   const wanted = String(fields.commune || '').trim();
-  const commune = communes.find((c) => c.toLowerCase() === wanted.toLowerCase()) || null;
-  if (!commune) return { ok: false, error: 'commune' };
+  const cityWide = wanted === GUEST_CITY_WIDE;
+  const commune = cityWide ? null : communes.find((c) => c.toLowerCase() === wanted.toLowerCase()) || null;
+  if (!commune && !cityWide) return { ok: false, error: 'commune' };
+  const city = cityWide ? GUEST_CITY : null;
 
   const propertyType = GUEST_REQUEST_TYPES.includes(fields.propertyType) ? fields.propertyType : null;
 
@@ -60,7 +80,7 @@ export function parseGuestRequest(fields, communes = []) {
 
   const name = String(fields.name || '').replace(/\s+/g, ' ').trim().slice(0, MAX_GUEST_NAME) || null;
 
-  return { ok: true, request: { transactionType, commune, propertyType, budgetMax, bedrooms, name } };
+  return { ok: true, request: { transactionType, commune, city, propertyType, budgetMax, bedrooms, name } };
 }
 
 /** The type line put in front of the lead's summary, or null. */

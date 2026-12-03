@@ -11,7 +11,7 @@ import { listMembershipsForAdmin } from '@/lib/adminBilling';
 import { listConversations, listLeadMatches, listViewingFeed } from '@/lib/adminApi';
 import { getInvestorMonthlyRows } from '@/lib/investorMetrics';
 import { listProspects } from '@/lib/marketProspects';
-import { contactWindow, filterContactRows, journeySummary } from '@/lib/contactLog';
+import { contactWindow, filterContactRows, journeySummary, UNANSWERED_PARAM } from '@/lib/contactLog';
 import { getContactLabels, loadContactLog } from '@/lib/contactLogLoader';
 
 export const dynamic = 'force-dynamic';
@@ -163,7 +163,7 @@ const DATASETS = {
       const { rows } = await loadContactLog({ days: contactWindow(p.get('days')) });
       const filtered = filterContactRows(rows, {
         channel: p.get('channel'), agentId: p.get('agent'), known: p.get('known') === '1', q: p.get('q') || '',
-        wants: p.get('wants'),
+        wants: p.get('wants'), unanswered: p.get('reponse') === UNANSWERED_PARAM,
       }).slice(0, EXPORT_CAP);
       const { names, listings, projects } = await getContactLabels(filtered);
       return filtered.map((row) => {

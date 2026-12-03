@@ -20,6 +20,9 @@ import FollowAgentButton from '@/components/FollowAgentButton';
 import { getCurrentCustomerId } from '@/lib/customers';
 import { isFollowing } from '@/lib/customerFollows';
 import { listingPath } from '@/lib/listingSlug';
+import { agentMetaDescription, agentOgImage } from '@/lib/agentProfileSeo';
+import { AGENT_RATINGS_PUBLIC, formatAverage, getAgentPublicRating } from '@/lib/agentReviews';
+import { Star } from 'lucide-react';
 
 const PROFILE_MESSAGE =
   "Bonjour, j'ai vu votre profil sur Lukka Place et j'aimerais en savoir plus sur vos biens.";
@@ -35,13 +38,49 @@ const TABS = [
 // the whole portfolio rather than one page of it; 60 covers every agency today.
 const LISTINGS_PER_TAB = 60;
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata({ params }, parent) {
   const { id } = await params;
   const agent = await getAgentProfile(id);
   if (!agent) return {};
 
+  const t = await getT();
   const name = agentPublicName(agent);
-  return { title: `${name} — Lukka Place`, description: agent.bio?.slice(0, 160), alternates: await localizedAlternates(`/agents/${agent.id}`) };
+  // Facts only (2026-11-21, lib/agentProfileSeo.js): the public name, the
+  // communes the agent declared, the count of their public live listings
+  // (the profile's own live_listing_count). A bio was the description before
+  // and was empty for most agents.
+  const description = agentMetaDescription({
+    name,
+    liveCount: agent.live_listing_count,
+    communes: agent.primary_communes || [],
+    t,
+    locale: t.locale,
+    label: communeLabel,
+  });
+  // The share image: the agency's logo, else a photo of its newest public
+  // listing, else the site's default card (the parent's).
+  let image = agentOgImage({ logo: agent.image });
+  if (!image && agent.live_listing_count > 0) {
+    const newest = await getAgentListings(agent.id, { limit: 1, sort: 'newest' }).catch(() => ({ data: [] }));
+    image = agentOgImage({ listingPhoto: listingImages(newest.data?.[0] || {})[0] || null });
+  }
+  // A page's openGraph / twitter replace the layout's whole objects, so the
+  // default card is carried over explicitly when there is no image of ours.
+  const inherited = await parent;
+  const title = `${name} — Lukka Place`;
+  return {
+    title,
+    description,
+    alternates: await localizedAlternates(`/agents/${agent.id}`),
+    openGraph: {
+      title,
+      description,
+      url: `/agents/${agent.id}`,
+      type: 'profile',
+      images: image ? [{ url: image, alt: name }] : inherited?.openGraph?.images || [],
+    },
+    twitter: { card: 'summary_large_image', title, description, images: image ? [image] : inherited?.twitter?.images || [] },
+  };
 }
 
 /**
@@ -72,9 +111,11 @@ export default async function AgentStorefrontPage({ params, searchParams }) {
 
   // Both tabs at once: the segmented control shows each tab's count and
   // switches without a round trip. Projects never take the profile down.
-  // No rating on the profile for now (owner decision, 2026-11-04: the
-  // ratings feature is not launched) — lib/agentReviews.js is untouched.
-  const [rentals, sales, projects, locale, trackRecord] = await Promise.all([
+  // Customers' ratings on the profile (lib/agentReviews.js): from
+  // MIN_PUBLIC_REVIEWS up, with the comments the team approved; never on a
+  // listing page. Switched off again by the owner on 2026-11-27
+  // (AGENT_RATINGS_PUBLIC) — nothing is read while it is off. Never throws.
+  const [rentals, sales, projects, locale, trackRecord, rating] = await Promise.all([
     getAgentListings(agent.id, { transactionType: 'location', limit: LISTINGS_PER_TAB }),
     getAgentListings(agent.id, { transactionType: 'vente', limit: LISTINGS_PER_TAB }),
     getPublicProjects({ agentId: agent.id }).catch((err) => {
@@ -85,6 +126,7 @@ export default async function AgentStorefrontPage({ params, searchParams }) {
     // "N biens loués ou vendus" and "Annonces à jour" (web/CLAUDE.md,
     // "Incentives for keeping listings up to date"); never throws.
     getAgentTrackRecord(agent.id),
+    AGENT_RATINGS_PUBLIC ? getAgentPublicRating(agent.id) : null,
   ]);
 
   // A shared ?tab= wins; otherwise open on À louer unless it is empty and
@@ -190,6 +232,7 @@ export default async function AgentStorefrontPage({ params, searchParams }) {
     subline: subline || null,
     communes: communes.map((c) => communeLabel(c)),
     verifiedLabel: isVerifiedLevel(agent.verification_level) ? t(LEVEL_LABEL_KEYS[agent.verification_level]) : null,
+    ratingLabel: rating ? `${formatAverage(rating.average, locale)} · ${t('agent.portfolio.reviewsCount', { count: rating.count })}` : null,
     memberSince,
     // Shown only when every public live listing is up to date (and there is
     // at least one) — absent otherwise, never "pas à jour".
@@ -318,6 +361,7 @@ ${profileUrl}`),
           <InquiryForm agentId={agent.id} agentName={name} sent={sp.inquiry_sent === '1'} error={sp.inquiry_error} />
         }
       >
+        {rating ? <AgentReviewsSection rating={rating} locale={locale} /> : null}
         {projects.length ? (
           <section className="flex flex-col gap-4">
             <div>
@@ -331,5 +375,54 @@ ${profileUrl}`),
         ) : null}
       </AgentProfileView>
     </>
+  );
+}
+
+const REVIEW_MONTH = {
+  fr: new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'Africa/Kinshasa' }),
+  en: new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Kinshasa' }),
+};
+
+/**
+ * "Avis des clients" (2026-11-27): the average from customers who visited
+ * with this agent, then the comments the team approved (/admin/agent-reviews).
+ * Each review comes from a real visit (one per viewing request, engine
+ * services/agentReviews.js); no name is shown.
+ */
+async function AgentReviewsSection({ rating, locale }) {
+  const t = await getT();
+  const month = REVIEW_MONTH[locale] || REVIEW_MONTH.fr;
+  return (
+    <section id="avis" className="flex scroll-mt-24 flex-col gap-4">
+      <div>
+        <h2 className="u-title-section text-ink">{t('agent.portfolio.reviewsTitle')}</h2>
+        <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] font-semibold text-ink">
+          <Star strokeWidth={2} className="h-4 w-4 fill-brass text-brass" aria-hidden="true" />
+          {t('agent.portfolio.ratingOutOf5', { average: formatAverage(rating.average, locale) })}
+          <span className="font-normal text-ink-45">· {t('agent.portfolio.reviewsCount', { count: rating.count })}</span>
+        </p>
+        <p className="u-meta mt-1">{t('agent.portfolio.reviewsNote')}</p>
+      </div>
+      {rating.comments?.length ? (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {rating.comments.map((review) => (
+            <li key={review.id} className="u-card flex flex-col gap-2 rounded-card bg-surface p-4">
+              <span className="flex items-center gap-0.5" aria-label={t('agent.portfolio.reviewStars', { stars: review.stars })}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star
+                    key={n}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className={`h-4 w-4 ${n <= review.stars ? 'fill-brass text-brass' : 'text-ink-25'}`}
+                  />
+                ))}
+              </span>
+              <p className="text-[0.9375rem] leading-relaxed text-ink-70">{review.comment}</p>
+              <p className="u-meta">{month.format(new Date(review.created_at))}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

@@ -8,7 +8,7 @@ import JsonLd from '@/components/seo/JsonLd';
 import { getListings, getListingStats } from '@/lib/listings';
 import { cachedSeoFacets } from '@/lib/listingsCached';
 import { getT, getUrlLocale, localizedAlternates } from '@/lib/i18n/server';
-import { formatPrice } from '@/lib/format';
+import { formatPrice, frNumber } from '@/lib/format';
 import { SITE_URL, ICON_STROKE_WIDTH } from '@/lib/constants';
 import { KINSHASA_COMMUNE_CENTROIDS } from '@/lib/geocoding';
 import { distanceKm } from '@/lib/mapViewport';
@@ -17,6 +17,8 @@ import { DEFAULT_CITY, provinceOfCity } from '@/lib/cities';
 import { localizeHref } from '@/lib/localePaths';
 import { listingPath } from '@/lib/listingSlug';
 import { listingImages } from '@/lib/listingView';
+import { cachedPriceGuides } from '@/lib/browseFeatures';
+import { guidesForCommune } from '@/lib/priceGuideSeo';
 import {
   SEO_PROPERTY_TYPES,
   OVERLAY_PROPERTY_TYPES,
@@ -79,15 +81,17 @@ const loadPage = cache(async (transaction, slugKey, pageNumber = 1) => {
   if (!page || !pageNumber) return null;
   // ville only on another city's page: without it a feed runs in Kinshasa.
   const filters = { transactionType: page.transactionType, propertyType: page.propertyType, commune: page.commune, ville: page.city };
-  const [stats, results, facets] = await Promise.all([
+  const [stats, results, facets, priceGuides] = await Promise.all([
     getListingStats(filters),
     getListings({ ...filters, limit: LANDING_PAGE_SIZE, offset: (pageNumber - 1) * LANDING_PAGE_SIZE, sort: 'complete' }),
     cachedSeoFacets().catch(() => []),
+    // The commune's price-guide pages (2026-11-21): only slugs that exist.
+    cachedPriceGuides(),
   ]);
   const pages = Math.max(1, Math.ceil((stats.total || 0) / LANDING_PAGE_SIZE));
   // Page 2+ past the last page is not a page (a 404, never page 1 again).
   if (pageNumber > pages) return null;
-  return { page, filters, stats, listings: results.data, facets, pageNumber, pages };
+  return { page, filters, stats, listings: results.data, facets, priceGuides, pageNumber, pages };
 });
 
 async function slugKeyOf(params) {
@@ -192,6 +196,40 @@ function LinkList({ title, links }) {
 }
 
 /**
+ * "Le marché en chiffres" → the price guide (2026-11-21). On a commune page:
+ * one link per published guide of that commune (median per bedroom count,
+ * the guide's own figure). Anywhere else: the guide's index. A commune with
+ * no guide yet shows nothing — never a link to a page that 404s.
+ */
+function PriceGuideLinks({ guides, place, commune, t }) {
+  if (commune) {
+    if (!guides.length) return null;
+    return (
+      <div className="flex flex-col gap-2 pt-1">
+        <p className="text-[0.875rem] text-ink-70">{t('seo.priceGuidesLead', { place })}</p>
+        <ul className="flex flex-wrap gap-2">
+          {guides.map((guide) => (
+            <li key={guide.slug}>
+              <Link
+                href={`/combien-coute/${guide.slug}`}
+                className="inline-flex items-center rounded-full border border-line bg-surface px-3.5 py-1.5 text-[0.8125rem] font-medium text-blue-deep transition-colors hover:border-ink-25"
+              >
+                {t('seo.priceGuideLink', { count: guide.beds, median: `${frNumber(guide.median)} $` })}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <p className="text-[0.875rem]">
+      <Link href="/combien-coute" className="font-semibold text-blue-deep hover:underline">{t('seo.priceGuideIndex')}</Link>
+    </p>
+  );
+}
+
+/**
  * Plain <a href="?page=N"> links to every page of the results (SEO plan
  * 2026-11-26): before them a landing page linked its first 24 listings only,
  * so a commune with 162 left 138 listings reachable through the sitemap
@@ -239,7 +277,7 @@ export default async function SeoLandingPage({ transaction, params, searchParams
   const data = await loadPage(transaction, await slugKeyOf(params), await pageNumberOf(searchParams));
   if (!data) notFound();
 
-  const { page, filters, stats, listings, facets, pageNumber, pages } = data;
+  const { page, filters, stats, listings, facets, priceGuides, pageNumber, pages } = data;
   const firstPosition = (pageNumber - 1) * LANDING_PAGE_SIZE;
   const t = await getT();
   const { type, transaction: txLabel, place, heading, headingLower } = labels(page, t, facets);
@@ -322,6 +360,11 @@ export default async function SeoLandingPage({ transaction, params, searchParams
         .map((c) => ({ href: seoHref({ transaction, propertyType: page.propertyType, city: c.value }), label: c.value, count: c.count }))
         .filter((l) => l.href);
 
+  // ---- the price guide (2026-11-21, marketing plan) ----
+  // A commune page links to each of its /combien-coute pages (only those that
+  // exist, lib/browseFeatures.js); a page with no commune to the index.
+  const communeGuides = guidesForCommune(priceGuides, page.commune);
+
   // ---- figures ----
   const showMedian = Boolean(page.propertyType) && stats.pricedCount >= MIN_MEDIAN_SAMPLE && stats.priceMedian != null;
   const showRange = stats.pricedCount >= 2 && stats.priceMin != null && stats.priceMin !== stats.priceMax;
@@ -364,9 +407,8 @@ export default async function SeoLandingPage({ transaction, params, searchParams
   crumbs[crumbs.length - 1] = { label: crumbs[crumbs.length - 1].label };
 
   const refineHref = listingsHrefFor(filters);
-  const guideOrder = purpose === 'sale'
-    ? ['acheter-parcelle-kinshasa-diaspora', 'parcelle-maison-appartement-kinshasa', 'louer-sans-arnaque-kinshasa']
-    : ['garantie-3-1-1-kinshasa', 'louer-sans-arnaque-kinshasa', 'parcelle-maison-appartement-kinshasa'];
+  // The one guide left (2026-11-11) is about renting.
+  const guideOrder = purpose === 'sale' ? [] : ['garantie-3-1-1-kinshasa'];
   const guides = guideOrder.map((s) => GUIDES.find((g) => g.slug === s)).filter(Boolean);
 
   const jsonLd = {
@@ -467,6 +509,7 @@ export default async function SeoLandingPage({ transaction, params, searchParams
                   ) : null}
                 </dl>
                 <p className="text-xs text-ink-45">{t('seo.statsSource')}</p>
+                <PriceGuideLinks guides={communeGuides} place={place} commune={page.commune} t={t} />
               </section>
             ) : null}
 

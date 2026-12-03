@@ -1,0 +1,81 @@
+# Codemagic: builds the Lukka Place iPhone app on Codemagic's Macs and sends
+# it to TestFlight (2026-12-02; no Mac needed). The app itself is in mobile/
+# (Capacitor: a shell around lukkaplace.com/app, see mobile/README.md).
+#
+# One-time setup in Codemagic (mobile/README.md, "iPhone build with Codemagic"):
+# - Team settings → Integrations → Developer Portal: an App Store Connect API
+#   key named exactly `lukka_place_asc`. Codemagic creates and renews the
+#   signing certificate and the App Store profile for com.lukkaplace.app with it.
+# - App settings → Environment variables, group `firebase_ios`:
+#   GOOGLE_SERVICE_INFO_PLIST = the base64 of GoogleService-Info.plist
+#   (secure). The file is never in git (mobile/.gitignore).
+#
+# Start it by hand: Codemagic → Lukka Place → Start new build → this workflow.
+workflows:
+  ios-testflight:
+    name: iPhone → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: lukka_place_asc
+    environment:
+      groups:
+        - firebase_ios
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.lukkaplace.app
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Install the app's packages
+        script: |
+          cd mobile
+          npm ci
+      - name: Copy the app shell into the iOS project
+        script: |
+          cd mobile
+          npx cap sync ios
+      - name: Firebase config (from the secret, never in git)
+        script: |
+          if [ -z "$GOOGLE_SERVICE_INFO_PLIST" ]; then
+            echo "GOOGLE_SERVICE_INFO_PLIST is missing (group firebase_ios): without it the app crashes at launch."
+            exit 1
+          fi
+          PLIST=mobile/ios/App/App/GoogleService-Info.plist
+          # Pasted as the file itself (XML) or as its base64; spaces and line
+          # breaks from the paste are ignored. Only lengths are printed, never
+          # the value.
+          RAW="$GOOGLE_SERVICE_INFO_PLIST"
+          if printf '%s' "$RAW" | head -c 200 | grep -q '<?xml\|<plist'; then
+            printf '%s' "$RAW" > "$PLIST"
+            echo "GOOGLE_SERVICE_INFO_PLIST: plain XML, ${#RAW} characters"
+          else
+            CLEAN=$(printf '%s' "$RAW" | tr -d '[:space:]')
+            echo "GOOGLE_SERVICE_INFO_PLIST: base64, ${#CLEAN} characters (the original encodes to 1168)"
+            printf '%s' "$CLEAN" | base64 --decode > "$PLIST"
+          fi
+          if ! plutil -lint "$PLIST"; then
+            echo "GOOGLE_SERVICE_INFO_PLIST does not hold a valid GoogleService-Info.plist: paste it again (see codemagic.yaml header)."
+            exit 1
+          fi
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :BUNDLE_ID" "$PLIST")
+          if [ "$BUNDLE" != "com.lukkaplace.app" ]; then
+            echo "GoogleService-Info.plist is for $BUNDLE, not com.lukkaplace.app"
+            exit 1
+          fi
+      - name: Signing profiles
+        script: xcode-project use-profiles
+      - name: Build the .ipa (build number = Codemagic's build counter)
+        script: |
+          xcode-project build-ipa \
+            --project "mobile/ios/App/App.xcodeproj" \
+            --scheme "App" \
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, MapPin, SlidersHorizontal } from 'lucide-react';
 import LocationAutocomplete from './LocationAutocomplete';
+import QueryAlertButton from './QueryAlertButton';
+import { feedAlertQuery, feedAlertReady } from '@/lib/feedAlertRules';
 import { HERO_DEFAULT_TAB, HERO_TRANSACTION_BY_TAB, ICON_STROKE_WIDTH } from '@/lib/constants';
 // Loaded after first paint (lib/searchEngine.js, phone speed 2026-11-26).
 import { loadSearchEngine, searchEngineNow, useSearchEngine } from '@/lib/searchEngine';
@@ -140,7 +142,20 @@ const FIELD_SELECT =
   'min-w-0 flex-1 cursor-pointer truncate appearance-none bg-transparent py-3 text-[0.9375rem] lg:py-2 2xl:py-3 ' +
   'text-ink focus:outline-none';
 
-export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null }) {
+/*
+ * `compact` is the app's home screen (components/AppHomeTop.js, 2026-11-12):
+ * tabs, the city, one field with the criteria button beside it, and the
+ * button, so the first listings reach the first screen. The labels stay for
+ * screen readers, and the commune pills move under the card (AppHomeTop draws
+ * them, for the city `onVilleChange` reports).
+ *
+ * The app's city is on screen too (2026-12-03, same rule as the website's
+ * hero, THE CITY IS ALWAYS ON SCREEN above): it used to sit in the criteria
+ * fold, so the card read "Voir 1038 biens à Kinshasa" and Lubumbashi could
+ * only be found by opening it. On the card it is a select with a pin and no
+ * visible label, to keep the first listings on the first screen.
+ */
+export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null, compact = false, onVilleChange = null }) {
   const t = useT();
   const [homeTab, setHomeTab] = useState(HERO_DEFAULT_TAB);
   const [propertyType, setPropertyType] = useState('');
@@ -250,17 +265,72 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
     if (next && next !== ALL_CITIES && typed && typed !== next) locationRef.current?.setQuery('');
   }
 
+  // The app home's commune chips follow the city chosen here.
+  useEffect(() => {
+    onVilleChange?.(ville);
+  }, [ville, onVilleChange]);
+
   // ---- Live result count -------------------------------------------------
   // Real `/api/listings/count` (the same endpoint FilterBar's Prix popover
   // uses — same parseListingsSearchParams, same getListings, same approved
   // filter), never a client-side guess. `initialCount` is the server's own
   // total for the default tab so the button ships with a real number in its
   // first paint instead of flashing a placeholder.
-  const [count, setCount] = useState(initialCount);
+  // The button names the city ("Voir 871 biens à Kinshasa"), so its first
+  // number is that city's own count for the default tab when the server sent
+  // one — the same figure the select shows beside "Kinshasa" — and the whole
+  // network's total otherwise.
+  const [count, setCount] = useState(() => {
+    const own = cityCounts?.[HERO_TRANSACTION_BY_TAB[HERO_DEFAULT_TAB]]?.cities?.[DEFAULT_CITY];
+    return Number.isFinite(own) ? own : initialCount;
+  });
   // Alternatives the results page would show when the exact count is zero
   // (the count endpoint's `suggested`) — see lib/listings.js relaxSearch.
   const [suggested, setSuggested] = useState(0);
   const isFirstRun = useRef(true);
+
+  // The search the button opens, as /listings params: the count asks for it,
+  // and the bell beside the button (2026-11-24) saves it as an alert.
+  // `parseSearchQuery` is null until lib/searchEngine.js has loaded the parser:
+  // the typed text then adds nothing yet (the count effect awaits the parser).
+  function stagedQuery(parseSearchQuery) {
+    const qs = new URLSearchParams();
+    if (transactionType) qs.set('transaction_type', transactionType);
+    if (stagedType) qs.set('property_type', stagedType);
+    if (stagedMin) qs.set('price_min', stagedMin);
+    if (stagedMax) qs.set('price_max', stagedMax);
+    if (stagedBeds.beds_min) qs.set('beds_min', stagedBeds.beds_min);
+    if (stagedBeds.beds_max) qs.set('beds_max', stagedBeds.beds_max);
+    if (leaseTerm) qs.set('lease_term', leaseTerm);
+    if (ville) qs.set('ville', ville);
+
+    // Parsed exactly the way submitting parses it (LocationAutocomplete's
+    // submitFreeText -> applyParsedFilters), and in the same precedence:
+    // what was typed wins over the selects, so the count describes the
+    // page the button actually navigates to.
+    const parsed = parseSearchQuery ? parseSearchQuery(location) : {};
+    if (parsed.reference) qs.set('reference', parsed.reference);
+    if (parsed.transaction_type) qs.set('transaction_type', parsed.transaction_type);
+    if (parsed.price_min != null) qs.set('price_min', String(parsed.price_min));
+    if (parsed.price_max != null) qs.set('price_max', String(parsed.price_max));
+    if (parsed.beds_min != null) qs.set('beds_min', String(parsed.beds_min));
+    if (parsed.bath_min != null) qs.set('bath_min', String(parsed.bath_min));
+    if (parsed.lease_term) qs.set('lease_term', parsed.lease_term);
+    if (parsed.plot_min != null) qs.set('plot_min', String(parsed.plot_min));
+    if (parsed.amenities?.length) qs.set('amenities', parsed.amenities.join(','));
+    if (parsed.property_type) {
+      qs.set('property_type', parsed.property_type);
+      if (parsed.parcelle_subtype) qs.set('parcelle_subtype', parsed.parcelle_subtype);
+    }
+    if (parsed.ville) qs.set('ville', parsed.ville);
+    if (parsed.commune) {
+      qs.set('commune', parsed.commune);
+      if (parsed.communes?.length > 1) qs.set('communes', parsed.communes.join(','));
+      if (parsed.quartier) qs.set('quartier', parsed.quartier);
+    }
+    if (parsed.keywords) qs.set('q', parsed.keywords);
+    return qs;
+  }
 
   useEffect(() => {
     if (isFirstRun.current) {
@@ -270,48 +340,15 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      let parseSearchQuery;
+      // The parser arrives after first paint (lib/searchEngine.js).
+      let loaded;
       try {
-        ({ parseSearchQuery } = await loadSearchEngine());
+        loaded = await loadSearchEngine();
       } catch {
         return; // keep the last real count
       }
       if (controller.signal.aborted) return;
-      const qs = new URLSearchParams();
-      if (transactionType) qs.set('transaction_type', transactionType);
-      if (stagedType) qs.set('property_type', stagedType);
-      if (stagedMin) qs.set('price_min', stagedMin);
-      if (stagedMax) qs.set('price_max', stagedMax);
-      if (stagedBeds.beds_min) qs.set('beds_min', stagedBeds.beds_min);
-      if (stagedBeds.beds_max) qs.set('beds_max', stagedBeds.beds_max);
-      if (leaseTerm) qs.set('lease_term', leaseTerm);
-      if (ville) qs.set('ville', ville);
-
-      // Parsed exactly the way submitting parses it (LocationAutocomplete's
-      // submitFreeText -> applyParsedFilters), and in the same precedence:
-      // what was typed wins over the selects, so the count describes the
-      // page the button actually navigates to.
-      const parsed = parseSearchQuery(location);
-      if (parsed.reference) qs.set('reference', parsed.reference);
-      if (parsed.transaction_type) qs.set('transaction_type', parsed.transaction_type);
-      if (parsed.price_min != null) qs.set('price_min', String(parsed.price_min));
-      if (parsed.price_max != null) qs.set('price_max', String(parsed.price_max));
-      if (parsed.beds_min != null) qs.set('beds_min', String(parsed.beds_min));
-      if (parsed.bath_min != null) qs.set('bath_min', String(parsed.bath_min));
-      if (parsed.lease_term) qs.set('lease_term', parsed.lease_term);
-      if (parsed.plot_min != null) qs.set('plot_min', String(parsed.plot_min));
-      if (parsed.amenities?.length) qs.set('amenities', parsed.amenities.join(','));
-      if (parsed.property_type) {
-        qs.set('property_type', parsed.property_type);
-        if (parsed.parcelle_subtype) qs.set('parcelle_subtype', parsed.parcelle_subtype);
-      }
-      if (parsed.ville) qs.set('ville', parsed.ville);
-      if (parsed.commune) {
-        qs.set('commune', parsed.commune);
-        if (parsed.communes?.length > 1) qs.set('communes', parsed.communes.join(','));
-        if (parsed.quartier) qs.set('quartier', parsed.quartier);
-      }
-      if (parsed.keywords) qs.set('q', parsed.keywords);
+      const qs = stagedQuery(loaded.parseSearchQuery);
 
       fetch(`/api/listings/count?${qs.toString()}`, { signal: controller.signal })
         .then((res) => res.json())
@@ -330,6 +367,9 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
       clearTimeout(timer);
       controller.abort();
     };
+    // stagedQuery reads exactly these values; listing them keeps the debounce
+    // tied to what the visitor changed rather than to every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transactionType, stagedType, stagedMin, stagedMax, stagedBeds.beds_min, stagedBeds.beds_max, leaseTerm, ville, location]);
 
   // What the parser takes from the typed text, read back as chips — so a
@@ -406,6 +446,31 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   // Criteria set in the folded fields, so a closed fold never hides a choice.
   const foldedActive = [Boolean(propertyType), Boolean(stagedBeds.beds_min || stagedBeds.beds_max), Boolean(budgetMin), Boolean(budgetMax)].filter(Boolean).length;
   const folded = moreOpen ? '' : 'max-sm:hidden';
+  const criteriaButton = (
+    <button
+      type="button"
+      aria-expanded={moreOpen}
+      aria-controls={`hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
+      aria-label={moreOpen ? t('home.search.fewerCriteria') : t('home.search.moreCriteria')}
+      onClick={() => setMoreOpen((open) => !open)}
+      className={`u-press relative flex h-[3.25rem] w-[3.25rem] flex-none items-center justify-center rounded-xl border transition-colors sm:hidden ${
+        moreOpen || foldedActive > 0 ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ink-25 bg-surface text-ink'
+      }`}
+    >
+      <SlidersHorizontal strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-5 w-5" />
+      {!moreOpen && foldedActive > 0 ? (
+        <span className="absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-deep px-1.5 text-[0.75rem] font-bold text-white">
+          {foldedActive}
+        </span>
+      ) : null}
+    </button>
+  );
+
+  // "M'alerter" beside the results button (2026-11-24): once the search names
+  // a commune or a quartier (every listing of the city is the feed, not an
+  // alert — lib/feedAlertRules.js), the same search saved as a WhatsApp alert.
+  const stagedParams = Object.fromEntries(stagedQuery(engine?.parseSearchQuery));
+  const alertQuery = feedAlertReady(stagedParams) ? feedAlertQuery(stagedParams) : null;
 
   let ctaLabel;
   if (count === 0 && suggested > 0) ctaLabel = t('home.search.seeSuggestions', { count: suggested });
@@ -415,14 +480,14 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   else ctaLabel = t('home.search.submit');
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-line bg-surface p-4 u-shadow-panel sm:p-5">
+    <div className={`overflow-hidden bg-surface u-shadow-panel sm:p-5 ${compact ? 'rounded-card p-3.5' : 'rounded-3xl border border-line p-4'}`}>
       {/* --- 1. Intent toggle ------------------------------------------- */}
       <div
         role="tablist"
         aria-label={t('home.search.transactionType')}
         // Widths follow the labels (flex-auto), not three equal columns:
         // "Courte durée" does not fit a third of a 375px card.
-        className="mb-4 flex w-full gap-1 rounded-2xl bg-canvas-alt p-1 sm:mb-5 sm:inline-flex sm:w-auto"
+        className={`${compact ? 'mb-3 rounded-xl' : 'mb-4 rounded-2xl'} flex w-full gap-1 bg-canvas-alt p-1 sm:mb-5 sm:inline-flex sm:w-auto`}
       >
         {HOME_TABS.map(({ value, labelKey }) => {
           const on = homeTab === value;
@@ -451,7 +516,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
                 setCount(null);
                 setSuggested(0);
               }}
-              className={`u-press min-h-12 flex-auto whitespace-nowrap rounded-xl px-3 text-[0.9375rem] font-semibold transition-colors sm:px-6 ${
+              className={`u-press flex-auto whitespace-nowrap px-3 text-[0.9375rem] font-semibold transition-colors sm:px-6 ${compact ? 'min-h-11 rounded-lg' : 'min-h-12 rounded-xl'} ${
                 on
                   ? 'bg-surface text-ink shadow-[var(--shadow-card)]'
                   : 'text-ink-45 hover:text-ink'
@@ -465,7 +530,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
       {/* --- 2. Labelled fields ------------------------------------------ */}
       <div
-        className={`grid grid-cols-2 gap-x-3 gap-y-4 ${
+        className={`grid grid-cols-2 gap-x-3 ${compact ? 'gap-y-2.5' : 'gap-y-4'} ${
           isShortStay
             ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
             : bedsShown
@@ -473,13 +538,15 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
               : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)]'
         }`}
       >
-        {/* Never folded: the city decides every result (see THE CITY IS
-            ALWAYS ON SCREEN above). */}
+        {/* Never folded, on the website or in the app: the city decides every
+            result (see THE CITY IS ALWAYS ON SCREEN above). The app's card
+            draws a pin where the website writes "Ville". */}
         <div className={`col-span-2 min-w-0 ${spanTop}`}>
-          <label htmlFor="hero-city" className={FIELD_LABEL}>
+          <label htmlFor="hero-city" className={compact ? 'max-sm:sr-only ' + FIELD_LABEL : FIELD_LABEL}>
             {t('home.search.city')}
           </label>
           <div className={FIELD_BOX}>
+            {compact ? <MapPin strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-45 sm:hidden" /> : null}
             <select
               id="hero-city"
               value={ville}
@@ -497,9 +564,11 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
         </div>
 
         <div className={`col-span-2 min-w-0 ${spanTop}`}>
-          <label htmlFor="hero-location" className={FIELD_LABEL}>
+          <label htmlFor="hero-location" className={compact ? 'max-sm:sr-only ' + FIELD_LABEL : FIELD_LABEL}>
             {t('home.search.locationLabel')}
           </label>
+          <div className="flex min-w-0 items-start gap-2">
+          <div className="min-w-0 flex-1">
           <LocationAutocomplete
             // Remounts on tab change so a stray typed value doesn't linger
             // from one transaction context into another.
@@ -508,7 +577,9 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             id="hero-location"
             variant="hero"
             ariaLabel={t('home.search.locationLabel')}
-            placeholder={placeholder}
+            // The app's short "Commune ou quartier" while the city is Kinshasa
+            // or every city; another city's own places once one is chosen.
+            placeholder={compact && (ville === DEFAULT_CITY || ville === ALL_CITIES) ? t('appShell.home.searchPlaceholder') : placeholder}
             extraParams={extraParams}
             // Suggests the chosen city's communes first (empty box: all of them).
             city={ville}
@@ -520,6 +591,9 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             rowClassName="flex w-full min-w-0 items-center gap-2.5"
             inputClassName="min-w-0 flex-1 bg-transparent py-3 text-[0.9375rem] text-ink placeholder:text-ink-35 focus:outline-none"
           />
+          </div>
+          {compact ? criteriaButton : null}
+          </div>
         </div>
 
         {isShortStay ? (
@@ -635,7 +709,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
       </div>
 
       {/* Phones only (see `moreOpen`). */}
-      <button
+      {compact ? null : <button
         type="button"
         aria-expanded={moreOpen}
         aria-controls={`hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
@@ -649,7 +723,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             {foldedActive}
           </span>
         ) : null}
-      </button>
+      </button>}
 
       {understood.length > 0 ? (
         <p className="u-reveal mt-3 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-ink-45" aria-live="polite">
@@ -675,9 +749,19 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
           {ctaLabel}
         </span>
       </button>
+      {alertQuery ? (
+        <QueryAlertButton
+          query={alertQuery}
+          label={t('home.search.alertMe')}
+          entry="home_hero"
+          variant="secondary"
+          fullWidth
+          className="mt-2"
+        />
+      ) : null}
 
       {/* --- 4. Quick pills ------------------------------------------------ */}
-      {pills.length > 0 ? (
+      {pills.length > 0 && !compact ? (
         <div className="mt-4 sm:mt-5">
           <span id="hero-quick-communes" className="u-eyebrow mb-2 block">
             {ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}

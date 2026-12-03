@@ -825,40 +825,67 @@ leave a name and number, optional.
   but a typed "visite demain 10h" or "Faites le point" still makes the visit.
 - verify-pipeline §122; web `tests/unit/contact-salvage.test.js`.
 
-## Agency minimum budget (2026-11-25)
 
-Lead #99 (Ngaliema/Gombe, 1 chambre, 200–400 $) went to DONYVES in wave 1;
-the agency answered in words that it handles requests "à partir de 1500 $ ou
-plus", and the answer got the listing-intake fallback ("Pour publier un
-bien…"). One of the two wave-1 places was spent on an agency that would never
-take the request.
+## Agent reply rate and the desk's « Clients sans réponse » (2026-11-21)
 
-- **Columns** (`migrations/20261125_agent_min_budget.sql`): `agents.min_rental_budget`
-  (USD/month), `min_sale_budget` (USD), `min_budget_updated_at`,
-  `min_budget_source` ('admin' | 'agent' | 'whatsapp'). NULL = every budget,
-  never 0. Code reads through a 42703 guard, so nothing changes before the
-  migration runs (no agency skipped, no form shown).
-- **Matching** (`services/leadDispatch.js` `candidatesFor`, rule in
-  `services/agentMinBudget.js` `belowMinimum`): an agency is skipped when the
-  request's `price_max` is under its minimum for the kind (`vente` → sale,
-  anything else → rental). No `price_max` (or only a floor) → never skipped:
-  the customer may pay more. Applied before the neighbouring-commune fallback,
-  so a commune whose agencies all take bigger budgets reaches its neighbours
-  (their alert says "Les agences de cette commune ne prennent pas ce budget")
-  and the desk is told "💰 … ne prend ce budget".
-- **Typed reply** (`handleLeadAlertTextReply`, webhook before the contact-tap
-  reader): within 24 h of a request alert to that number, a short text naming
-  money and a minimum ("à partir de 1500 $", "minimum 2000 $", "pas en dessous
-  de 1 000 dollars", "1500 $ ou plus") saves the minimum (`source`
-  whatsapp), records "Pas dispo" on that alert when the request is under it
-  (`answer_channel` `whatsapp_text`; the next wave goes at once when the whole
-  wave passed) and confirms with the Réglages link. Deterministic, no model
-  call; an advert, francs, or a number without "$/usd/dollars/budget" is
-  never read as a minimum. Any other short non-advert text within 6 h of an
-  unanswered alert gets, once (`lead_matches.text_hint_at`), how to answer the
-  alert instead of the intake fallback.
-- **Editing**: `/admin/agents/[id]` profile form and the agent's Réglages
-  section "Budget minimum des demandes" (`?section=requests`), both through
-  web `lib/agentMinBudget.js`.
-- **Asked on the profile** (same day, owner: "put the minimum rent agents will do as a question on their profile"): web profile gap `no_min_rental_budget` (`lib/completenessRules.js`) on the overview banner and the Réglages checklist, linking to `?section=requests`, where the label is the question « À partir de quel loyer par mois prenez-vous une demande de location ? ». Answered = `min_budget_updated_at` set, so saving it EMPTY (« tous les budgets ») answers it and is a different fact from never answered; matching treats both as "every budget". Read through `to_jsonb(a)`, so nothing is asked before the migration. Every open request reaches agencies only through `dispatchNextWave` → `candidatesFor` (creation, admin edits adding a commune, « Relancer la diffusion », the wave sweep), so the rule has one place; directed requests (a listing, a profile, a desk introduction) go to the agency the customer or the desk chose and are not filtered. Web tests `agent-completeness`, `agent-portal-redesign`.
-- verify-pipeline §134.
+Measured on production (read-only, 2026-11-21): 109 "Un client vous contacte"
+alerts since 2026-11-09, all sent (69 as buttons, 40 as the template); 31
+answered « J'ai répondu » (0 « Visite fixée »), 13 « Rien reçu », 65 nothing.
+Buttons were answered 34/69, the template 10/40. Answers came within 0–14 h,
+most within 4 h. A customer who gets no reply does not come back.
+
+**What "replied" means — the agent's word, not the chat.** The customer writes
+to the agent's own WhatsApp, which we never see. The only signal is the
+agent's answer TO OUR ALERT: « J'ai répondu » / « On s'est parlé » /
+« Visite fixée » (button or template quick reply), a typed "disponible" or
+visit reply (`services/contactTapReplies.js`), or an outcome on "Faites le
+point" (which also sets `answer`). So: replied = `answer IN ('REPLIED',
+'VISIT_SET') OR outcome IS NOT NULL` (`db.CONTACT_TAP_REPLIED_SQL`);
+« Rien reçu » (NOTHING) is counted apart, never as a reply; NULL is "no
+answer to our alert", which does not prove the customer was ignored. Every
+wording says "confirmé" / "a répondu à l'alerte", never "a écrit au client".
+
+- **Per agent** — `db.contactTapReplyRates({ since, agentIds })`, `GET
+  /admin/contact-taps/reply-rates?since=&agent_ids=` (read-only): alerts
+  that left (`sent_via` set), replied, nothing. Demo agents (`2430000…`)
+  left out.
+- **Agent overview** (web `components/AgentReplyRateCard.js`, rules in
+  `lib/agentReplyRate.js`): « Vous nous avez confirmé avoir répondu à 4
+  clients sur 10 ces 30 derniers jours », the rest (« Rien reçu » / sans
+  réponse à notre alerte), why it matters, and what to do (answer within the
+  hour, then tap « J'ai répondu »). Own agent only (session), nothing under 3
+  alerts, nothing when the engine fails. FR/EN from the lib, not the
+  dictionaries.
+- **Console**: the same figure on `/admin/agents/[id]` (raw counts under 3
+  alerts) and a « Réponses aux alertes » column on `/admin/agents` ("4/10 ·
+  40 %", amber under 50 %; one engine call per page; no sort — the list is
+  Postgres, the counts SQLite).
+- **« Sans réponse » on `/admin/contacts`** (`?reponse=sans`, also the CSV):
+  a direct tap whose alert is unanswered or never left, an enquiry still NEW
+  or "pas encore", an unanswered Messagerie thread, a pending visit; not a
+  tap covered by an earlier alert, a tap with no alert, a repeat. A count
+  chip under the total toggles it (web `lib/contactLog.js` `isUnanswered`).
+- **The desk's morning list** (`services/unansweredContacts.js`, scheduler job
+  `unanswered-contacts-digest`, before `sqlite-backup`): from 8:30 Kinshasa
+  (`UNANSWERED_CONTACTS_HOUR`, default 8, minute ≥ 30), once a day
+  (`job_runs`, 20 h gap; a failed send retries after 15 min), every alert
+  created in the last 48 h and at least `UNANSWERED_CONTACTS_AFTER_HOURS`
+  (default 4) hours ago with no answer and no outcome, not yet listed, goes in
+  ONE message to `OPS_WHATSAPP_NUMBER` through `deskAlert.sendDeskAlert` —
+  the `alerte_bureau` template (set in production), else a session message
+  that reaches the desk only inside its 24 h window. Per contact: Kinshasa
+  time, listing n° + title + commune (public listing read; a listing no
+  longer public shows its number only), agent name and number, what the
+  customer asked (visite / disponible ? / question / appel), "l'alerte n'est
+  pas partie" when it failed, and the customer's number only when they left
+  it in « Je veux le visiter » (the desk already gets customers' numbers in
+  the move follow-up and the hand-over). As many as fit the template's
+  700-character body (≤ 10), the rest counted, then the link to
+  `/admin/contacts?reponse=sans&days=7`. Stamped `contact_tap_alerts.
+  desk_digest_at` (idempotent ALTER) after the desk accepted it; nothing due =
+  nothing sent; demo agents and customers never listed; `OPS_WHATSAPP_NUMBER`
+  unset = logged "nobody told", nothing stamped. Every run logs the alert ids
+  it listed. `UNANSWERED_CONTACTS_DIGEST=off` disables (on by default: an
+  internal message to our own desk). The 48 h look-back means a contact under
+  4 h old at one run is caught by the next.
+- verify-pipeline §128; web `tests/unit/agent-reply-rate.test.js`.

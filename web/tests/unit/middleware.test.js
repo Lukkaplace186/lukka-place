@@ -45,6 +45,14 @@ test('the matcher covers exactly the private realms, plus everything for a "view
       source: '/agents',
       has: [{ type: 'query', key }],
     })),
+    // The edge-cacheable public pages (lib/edgeCache.js, 2026-11-21).
+    '/',
+    '/listings',
+    '/listings/:id',
+    '/location/:path*',
+    '/vente/:path*',
+    '/combien-coute/:path*',
+    '/guides/:path*',
   ]);
   assert.equal(config.runtime, 'nodejs', 'node:crypto primitives require the Node runtime, not Edge');
 });

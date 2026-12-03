@@ -103,6 +103,11 @@ const DOT_WINDOW = 5;
  */
 export default function CardImageCarousel({
   images, alt, sizes = '(min-width: 1024px) 22rem, 100vw', onIndexChange, priority = false, loadingShimmer = false,
+  // 'high' only for the page's LCP photo (first slide only). In Next 16
+  // `priority` is just a preload <link>; a preloaded image still starts at
+  // low priority until layout (audit 2026-11-15, modern-web-guidance
+  // optimize-image-priority: 1-2 images per page at most).
+  fetchPriority,
   // The detail page's full-width carousel: a bigger play badge on a video cover.
   fullWidth = sizes === '100vw',
   // How many photos after the cover to fetch once it has painted (0 = none).
@@ -282,6 +287,7 @@ export default function CardImageCarousel({
                 fill
                 sizes={sizes}
                 priority={priority && i === 0}
+                fetchPriority={i === 0 ? fetchPriority : undefined}
                 // Slides after the cover mount only when wanted (`loaded`), so
                 // they load at once: lazy loading inside a horizontal scroller
                 // waits until the slide is nearly on screen, the very delay
@@ -338,7 +344,7 @@ export default function CardImageCarousel({
                 onClick={(e) => scrollToIndex(photoIndex, e)}
                 aria-label={`Photo ${photoIndex + 1}`}
                 aria-current={photoIndex === index}
-                className={`rounded-full shadow-[0_0_0_1px_rgb(11_17_32_/_0.18),0_1px_2px_rgb(11_17_32_/_0.35)] transition-all ${
+                className={`rounded-full shadow-[0_0_0_1px_rgb(11_17_32_/_0.18),0_1px_2px_rgb(11_17_32_/_0.35)] ${
                   photoIndex === index
                     ? 'h-1.5 w-4 bg-white'
                     : edge

@@ -39,6 +39,7 @@ export default function MobileMapBar({ inView = null, onOpenCards }) {
 
   return (
     <div
+      data-map-bar
       className="pointer-events-none absolute inset-x-0 bottom-8 z-20 flex items-center justify-between gap-3 px-3 lg:hidden"
       onPointerDown={(event) => {
         swipeRef.current = event.clientY;

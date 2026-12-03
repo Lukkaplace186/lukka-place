@@ -61,7 +61,9 @@ don't guess. Examples already in this codebase:
 **`web/DESIGN.md` is the current description of the visual system** (tokens,
 type scale, components, do's and don'ts; written 2026-11-12 from
 `app/globals.css`, which stays the source of truth). Design tools read it.
-Update it when a token or shared component changes.
+Update it when a token or shared component changes. Parts of this section
+predate the "WhiteBlue Royal" pass and the single-family change and are kept
+for their reasoning: the warm `#FBF9F6` canvas, bronze and DM Serif are gone.
 
 Warm luxury palette over a Zillow/Rightmove-style portal information
 architecture: the references supply the skeleton (filter pills, card anatomy,
@@ -71,36 +73,51 @@ map/results split, desktop rail), the palette and type supply the skin.
 scannable like the references; `/` and `/listings/[id]` are airy and emotive.
 Scan fast to find, linger to decide.
 
-- **Tokens live in `app/globals.css`** (Tailwind v4 — there is no config file). The page ground is `canvas` (`#ffffff`); see `web/DESIGN.md` for the full palette.
+- **Tokens live in `app/globals.css`** (Tailwind v4 — there is no config file). Ground is `canvas` (`#FBF9F6`, warm, deliberately not `#fff`) with white `surface` cards on top; that figure/ground separation is what the previous all-`#ffffff` palette lacked and why cards needed shadows to be visible.
   - Naming: the ground is `canvas`, **not** `stone` — Tailwind ships a built-in `stone-*` scale and having both `bg-stone-deep` (ours) and `bg-stone-800` (theirs) reads as a typo.
   - The old `--color-lukka-blue*` tokens are **gone**. They held a dark slate identical to the body text, so nothing could read as a primary action. Don't reintroduce a token whose name doesn't match its value.
-- **One family, one scale:** Plus Jakarta Sans for every title, label and body text on all four surfaces (`app/layout.js`); titles use the `.u-title-*` scale in the **Typography** section below. No serif or mono family is loaded: reference codes use `.u-ref`.
+- **Bronze contrast rule — computed, not assumed. Follow it exactly:**
+  - white on `--bronze` (`#A6642A`) = **4.69:1**, passes AA → bronze is a **fill** colour.
+  - `--bronze` as text on `--canvas` = **4.46:1**, **fails AA** → never use it for body-size text.
+  - `--bronze-deep` (`#7E4A1C`) on `--canvas` = **6.93:1**, passes → all bronze text, links and small icons.
+- **Type is sans-led**, and there is now exactly one scale for the whole application — see the **Typography** section below, which supersedes any per-surface heading convention. Plus Jakarta Sans carries all UI, filters, prices, card data and body copy; DM Serif Display is an *accent only*, at regular weight, for page and section titles on every surface including `/admin`. No mono family is loaded: reference codes use `.u-ref`. (This bullet previously named Inter and Fraunces — both were replaced by the "WhiteBlue Royal" pass and the note was stale.)
 - **Utilities that carry the look**: `.u-eyebrow` (uppercase 11px/0.12em — the editorial workhorse), `.u-tabular` (**every price**, or grid columns go ragged), `.u-ref`, `.u-lift` / `.u-lift-lg` (the only real elevations; cards use hairline `border-line` instead of shadows).
 - **Colours that can't reach CSS**: `lib/mapIcons.js` (SVG data URIs) and `lib/mapStyle.js` (Google Maps `styles` array) hardcode their colours because neither can resolve CSS custom properties. The `/listings` pins (`.lkp-pin`) are real DOM and use the tokens.
-- **The map deliberately leaves the site palette** — don't "fix" it back: `lib/mapStyle.js` shows real geography (green parks, vivid blue water, a road hierarchy) because without it Kinshasa disappears and the map becomes a blank sheet pins float on. Pins are white price pills (`lib/mapPinLayer.js`, `$1.5k` format), all with the same solid edge, only the active one blue; every listing shows its price at every zoom — no clusters, no dots. Detail: `docs/claude/map-and-geocoding.md`, "Markers".
+- **The map is the one surface that deliberately leaves the site palette** — don't "fix" it back. `lib/mapStyle.js` renders real geography (green parks, blue water, a warm paper canvas, a warm road hierarchy) rather than the monochrome WhiteBlue treatment it used to carry: with no green, no water and no road hierarchy, Kinshasa disappeared and the map became a blank sheet pins floated on. Pin colour is a **data encoding**, not decoration — `lib/mapMarkerKinds.js` maps each real property category to one colour + one lucide glyph (blue appartement/duplex/penthouse, green maison/villa, orange terrain, red bâtiment/boutique/entrepôt, neutral ink for an unrecognised category), resolved `parcelle_subtype` first then `category_name`, the same precedence `typeLabel()` uses. `PropertyMap`'s legend is what gives those colours meaning; a new kind without a legend entry is an unexplained dot. Cluster bubbles carry a ring split into one arc per type present, sized by the real mix underneath. All of it is pinned by `tests/unit/map-markers.test.js` against the pure helpers, since the icon builders themselves need the Maps JS API.
+  - **Stale above, kept for the reasoning:** the colour kinds, the legend and the ringed clusters were removed (dd425f9) in favour of royal-blue price tags — see the header of `lib/mapIcons.js`. Clustering briefly returned with the viewport map and was removed again: every listing renders as its own price tag at every zoom.
+  - **2026-09-23:** resting pins are white speech bubbles, only the active one is blue; on `/listings` they are HTML pills (`lib/mapPinLayer.js`) and every listing always shows its price (`$1.5k` format) — no clusters, no dots. The basemap is vibrant (`lib/mapStyle.js`: green parks, vivid blue water, local street names and land parcels off). Every pill has the same solid edge. Root CLAUDE.md, "Markers".
 - **`/listings`' map is a viewport map, not a view of the page** (`components/ListingsMap.js`, `GET /api/listings/map`, `lib/mapViewport.js`). It shows every listing matching the URL filters inside the visible area and refetches when the map comes to rest; the 12-card list pane beside it stays paginated. On the map, commune/quartier/radius decide where it OPENS and then give way to the viewport, so panning out of Bandal still applies "2 chambres" to what comes into view. Root CLAUDE.md, "Interactive Property Map", has the full model; the detail page's single-listing map is still `PropertyMap`.
 
 ## Typography — one scale, four surfaces
 
-**One hierarchy, applied identically on the storefront, the agent portal, the
-Espace Client and `/admin`**, all Plus Jakarta Sans (utilities in
-`app/globals.css`, which holds the exact sizes):
+**Before this, the app ran four typographic dialects on one font stack**, which
+is why the storefront, the agent portal, the Espace Client and `/admin` read as
+different products: the public site set headings in DM Serif, the agent portal
+used the serif for its page title but ad-hoc `text-[1.125rem] font-bold` sans
+for every card heading, the client portal had a third set of arbitrary sizes,
+and `/admin` used the display face **zero times** — every heading sans-bold at
+`text-xl` / `text-[1.3125rem]` / `text-sm`.
 
-| Utility | Weight | Size | Use |
+**Two families, one hierarchy, applied identically everywhere** (tokens and
+utilities in `app/globals.css`):
+
+| Utility | Face | Size | Use |
 | --- | --- | --- | --- |
-| `.u-title-hero` | 700 | 28→36px | the h1 of an editorial full-page (Espace Client, /compte/alertes, /compte/demandes) |
-| `.u-title-page` | 700 | 22→28px | every dashboard page header — agent AND admin |
-| `.u-title-storefront` | 700 | 22→26px | homepage section titles |
-| `.u-title-section` | 700 | 20px | a band within a dashboard page; auth-card titles; empty-state titles |
-| `.u-title-card` | 700 | 17px | the heading inside one card or panel |
-| `.u-title-sub` | 700 | 15px | a group label above a field cluster |
-| `.u-micro` / `.u-micro-strong` | 400/600 | 13px | the dashboard workhorse: table cells, filter controls, form labels |
-| `.u-stat` | 800 tabular | 22px | a headline metric on a stat tile |
+| `.u-title-hero` | DM Serif | 32→40px | the h1 of an editorial full-page (Espace Client, /compte/alertes, /compte/demandes) |
+| `.u-title-page` | DM Serif | 28→30px | every dashboard page header — agent AND admin |
+| `.u-title-section` | DM Serif | 22px | a band within a page; auth-card titles; empty-state titles |
+| `.u-title-card` | Sans 700 | 17px | the heading inside one card or panel |
+| `.u-title-sub` | Sans 700 | 15px | a group label above a field cluster |
+| `.u-micro` / `.u-micro-strong` | Sans 400/600 | 13px | the dashboard workhorse: table cells, filter controls, form labels |
+| `.u-stat` | Sans 800 tabular | 28px | a headline metric on a stat tile |
 
-**Use these instead of writing a new arbitrary `text-[…]`**: one-off sizes are
-how the four surfaces drifted into reading as different products.
-`.u-price`, `.u-body`, `.u-meta`, `.u-eyebrow`, `.u-ref` and `.u-tabular`
-also apply.
+**Use these instead of writing a new arbitrary `text-[…]`.** A one-off size is
+exactly how the four dialects happened. `.u-price`, `.u-body`, `.u-meta`,
+`.u-eyebrow`, `.u-ref` and `.u-tabular` are unchanged and still apply.
+
+The serif is what makes an admin console read as part of the same product as
+the storefront — it is why it now appears there at all. It stays regular
+weight only (the face has no bold cut) and never carries UI or data.
 
 ## Listing lifecycle — three independent axes
 
@@ -116,12 +133,16 @@ Conflating any two of these is the bug that keeps recurring:
   filter already excludes. No new visibility mechanism was invented; the only
   new column is `archived_at`, which records *when*, so an agent archive is
   distinguishable from a listing that was simply never enabled.
-- **Closing a transaction requires a real date; the price is optional**
-  ("Faites le point" below — a close the agent would not price is kept with
-  `sold_price` NULL rather than lost). `markListingSoldAction` writes
-  `sold_at` (and `sold_price` when given) and sets `status = 0`, so a
-  concluded property leaves public search. Days-on-market reads `sold_at`,
-  never `updated_at`, which moves every time anything on the row changes.
+- **Closing a transaction requires a real date; the price is optional since
+  2026-11-09** ("Faites le point" below — a close the agent would not price
+  is kept with `sold_price` NULL rather than lost; only the old paragraph
+  below assumes a price).
+- **(History) Closing a transaction requires a real price AND a real date.**
+  `markListingSoldAction` writes `sold_price` + `sold_at` and sets
+  `status = 0`, so a concluded property leaves public search. `sold_at` exists
+  because days-on-market was previously derived from `updated_at`, which moves
+  every time anything on the row changes — a listing touched three months after
+  closing reported a three-month-longer DOM.
 - **`lib/dataExport.js` filters on `approve_status = 1` ONLY**, and is the one
   query in this codebase that deliberately does not apply the public
   `status = 1 AND approve_status = 1` gate. Filtering on `status` there would
@@ -129,30 +150,6 @@ Conflating any two of these is the bug that keeps recurring:
   achieved-vs-asking delta, i.e. the entire commercial value of the dataset.
   Consumers who want live supply only filter the new `currently_listed` column.
   `tests/unit/data-export.test.js` asserts this on the SQL text, not on rows.
-- **The team sets the market state for agents who don't** (2026-11-28,
-  `lib/adminListings.js` `adminSetMarketStatus`, `adminSetMarketStatusAction`
-  in `app/admin/listings/[id]/actions.js`, UI `app/admin/listings/MarketActions.js`):
-  the "Marché" card on `/admin/listings/[id]`, the row menu and the selection
-  bar on the approved and suspended tabs. `listings.edit`, one audit row per
-  listing (`listing.market.let|sold|unavailable|back_on_market`, with the
-  values before), nobody is messaged, approved listings only.
-  - **Loué / Vendu** is the agent's close, same SET clause as `STATUS_WRITES.closed`
-    (`tests/unit/admin-listing-market.test.js` compares them): `closed`,
-    `sold_at` required (empty by default — the team often learns weeks later),
-    `sold_price` only when given (`price_source = 'ADMIN_DASHBOARD'`, a
-    selection never carries a price), `status = 0` + `archived_at`. Let vs sold
-    is the listing's `purpose`, like every analytic; no purpose, no close.
-  - **Plus disponible is the agent's "Retiré"** (`status = 0` + `archived_at`,
-    `listing_status` untouched), not a close without a sale: a `closed` row is
-    a deal to agent performance, milestones and commune reports. In the data it
-    is the same as "Suspendre"; the audit log says which.
-  - **Remettre sur le marché** undoes either: a close goes back to `active`
-    with its sold figures cleared and `status = 1` (like the agent's "Remettre
-    en ligne"); a hidden listing returns to `status = 1`.
-  - The metadata editor no longer enters or leaves `closed` (it used to close
-    with no date and leave the listing public); it only corrects a recorded
-    close, date required. `getListingForAdmin` returns `sold_at` as
-    `YYYY-MM-DD` (`dateOnly`; node-pg makes a `date` a local-midnight Date).
 
 ## Admin console
 
@@ -184,75 +181,6 @@ Conflating any two of these is the bug that keeps recurring:
   `agents.phone` is deliberately **not** editable: it is the primary
   identifier, and changing it would silently invalidate listing attribution,
   the verification that granted the badge, and sessions.
-  - **"Changer d'agence" is on the profile too (2026-11-12)**, not only in
-    the agents list's row menu (`AgentAgencyControl.js`). An agent belongs to
-    an agency by `agents.vendor_id` → `vendors`; `agency_name` is only the
-    name they typed, so typing "JOKER AGENCY" attaches nobody. Every account
-    created alone (console, WhatsApp onboarding) gets its own vendor with its
-    own Pilot trial — Chris Lubamba (#125, vendor #1037) works for Joker
-    Agency (#1024). The dialog searches agencies server-side
-    (`searchAgenciesForAgentAction`, the Agencies list's search, 8 results)
-    instead of a `<select>` of every vendor; the move refuses a soft-deleted
-    agency, audits `from`, and when it leaves the old agency with no agents
-    the dialog links to it so the team can delete it. The listing quota
-    follows the agency's plan. `tests/unit/admin-agent-agency-control.test.js`.
-- **Partner agencies (2026-11-13, owner: JOKER AGENCY first, others later).**
-  `partner_agencies` (one row per `vendors.id`, engine
-  `migrations/20261113_partner_agencies.sql`, RLS on, no anon grants; a new
-  table because `vendors` is Laravel's), `lib/partnerAgencies.js`. Marked on
-  the agency page ("Marquer comme partenaire", `agents.manage`, audited
-  `agency.partner_on/off`). On `/admin/listings` a row of chips under the
-  tabs — Toutes / Partenaires · <names> (count for the tab) / Hors
-  partenaires — sets `?partner=only|none` on every tab, kept across tab
-  changes; each partner listing carries a blue "Agence partenaire" chip in
-  the agent cell, and the CSV export gains `partner_agency` (last column).
-  Console only: nothing public changes. Every read checks the table exists
-  first, so the code is safe before the migration (no chips, no toggle).
-  "Partenaires" in the sidebar is the growth/referral programme, a different
-  thing. `tests/unit/admin-partner-agencies.test.js`, verify-pipeline §111.
-- **Agency referral codes (2026-11-16, owner: Joker's deal is $1 per customer,
-  counted for the agency as a whole).** A partner agency gets ONE code, a
-  `partners` row of kind `agency` with `vendor_id`
-  (`migrations/20261116_agency_partner_codes.sql`), minted from the agency's
-  name (JOKER AGENCY → JOKER01) by `ensureAgencyPartnerCode` the first time
-  it is needed: the agency's console page (code, `/i/CODE` link, "Clients et
-  crédits de l'agence" → `/admin/partenaires/<id>`) or one of its agents'
-  links. `ensureAgentPartnerCode` returns the agency's code for any agent of a
-  partner agency, so every share link, QR, `!share` and the "Mes parrainages"
-  card of the owner and every agent carry it, and the card shows the
-  AGENCY's figures and money (`scope: 'agency'`). Customers brought by any
-  of them land on one partner: one `$1` credit each (same activation rule,
-  hold, fraud voids — an agency agent's own number is `auto:agent_number`),
-  one row on `/admin/partenaires/agents`, one payout. The code is live while
-  the agency is marked partner and not deleted, **whatever the agents'
-  campaign switch says** (`AGENT_CODES_LIVE_SQL`, engine
-  `customerOnboarding.js` the same text); unmarking the agency switches it
-  off. `vendor_id` is read as `(to_jsonb(p) ->> 'vendor_id')::bigint` so the
-  SQL parses before the migration. Agents' older personal codes (JONAS01)
-  are not redirected to the agency: they follow the campaign switch as
-  before. `/admin/partenaires` has an "Agences partenaires" tab; no fee form
-  for an agency (it earns credits). `tests/unit/agency-partner-codes.test.js`,
-  verify-pipeline §118.
-- **Partner codes: bulk on / off (2026-11-28, owner).** `/admin/partenaires`
-  has, for `partners.manage` (owner), "Tout désactiver (N)" / "Tout activer
-  (N)" over the whole tab and search (all pages, counts from
-  `countPartnerStatuses`), checkboxes with a bulk bar, and a dialog stating
-  how many codes change (`PartnerSelection.js`, `bulkActions.js`,
-  `bulkSetPartnerStatus`). It writes `partners.status` only — the same switch
-  as the partner page — and audits `partner.activate/deactivate` per code
-  that actually moved. A switched-off code: resolves to nobody (web
-  `FIND_PARTNER_BY_CODE_SQL`, engine `customerOnboarding.js`, both already
-  `status = 'active'`), is left out of agents' NEW links, QR, captions and
-  the referral announcement (`ensureAgentShareCode`; the "Mes parrainages"
-  card and credit summary keep `ensureAgentPartnerCode`), and its pending
-  sign-ups wait in the credit run (`CREDIT_CANDIDATES_SQL` `p.status =
-  'active'`, like the campaign switch). Nothing is deleted; switching back on
-  restores it. **The agency partner mark is deliberately not touched**: it is
-  the commercial deal (agents.manage), drives `/admin/listings`' partner
-  chips, and re-marking on "Tout activer" would undo a deliberate unmark.
-  Each row's chip says Actif / Désactivé, or why an active code still does
-  not count (agents' campaign stopped, agency not partner, agent account
-  suspended — `partnerCodeState`). `tests/unit/partner-bulk-status.test.js`.
 - **Duplicate detection** flags same-normalised-phone and same-email groups
   only, never name similarity. The phone normaliser folds DRC shorthand onto
   `243…` and leaves every other country's digits alone — an unconditional
@@ -309,59 +237,24 @@ row. That is fine at 10 agents and a multi-megabyte page at 30,000.
   `marketBenchmarks.js`, deliberately: a sold listing is not on the market.
   Yearly rent ÷ 12 exactly as `lib/format.js` renders it; `price <= 0` is "prix
   sur demande", counted apart and never averaged in as $0.
-- **Where visitors come from** (2026-11-16, owner: "see if it's Facebook ads,
-  Instagram, ChatGPT… so we can double down"): the dashboard's "Page views"
-  tile opens `/admin/dashboard/sources` with the same period. Channels, change
-  against the same-length window before, WhatsApp clicks and contact rate per
-  channel, visitors per hour (24 h) / day / week (Kinshasa time), the tagged
-  campaigns (Meta sends `{{campaign.id}}` as utm_campaign and its placement —
-  fb / ig / an — as utm_source) and agents' codes, then the raw sources.
-  Rules in `lib/trafficChannels.js`, as a JS function and as a SQL CASE built
-  from the same lists (checked to agree on all 66 production combinations);
-  queries in `lib/trafficSources.js`, people only (`peopleSql`), so totals sit
-  below the tile's raw count. **An fbclid alone is Facebook, not an ad** —
-  Facebook adds it to every outbound link; an ad is a paid utm_medium, a Meta
-  campaign id, ttclid or gclid (`lib/growthRules.js` still counts fbclid as
-  paid for accounts). A WhatsApp click goes to the channel of the same
-  visitor's last page view before it. ChatGPT tags its links
-  `utm_source=chatgpt.com`; on launch it was the second channel by visitors
-  and the first by WhatsApp clicks. `tests/unit/traffic-sources.test.js`.
-- **The conversion tile also counts people** (2026-11-25, owner): the big
-  figure is WhatsApp taps ÷ listing pages opened (`getWhatsAppConversionRate`);
-  the line under it is people who tapped ÷ people who looked at a listing
-  (`getWhatsAppPeopleConversion`, one browser = one person). Tapping from the
-  results (card, map preview, /location pages) counts as looking: a third of
-  that day's tappers never opened a listing page. 24 h: 3.7 % per page, 37 of
-  464 people (8.0 %). `tests/unit/dashboard-click-breakdown.test.js`.
-- **Taps have their own rate-limit budget** (2026-11-21, `lib/eventIngest.js`):
-  WhatsApp taps fell from ~12 people a day to 3 while the ad sent ~3,300
-  visitors a day; every tracking call shared one 60/min budget per IP, and
-  Kinshasa's carriers put many phones behind one IP. `/api/telemetry/lead-click`,
-  `/api/telemetry/contact-tap` and `/api/track` call_click / whatsapp_click
-  now use `contact:<ip>` (`CONTACT_MAX_EVENTS` 30); everything else keeps the
-  shared budget. Every refusal is counted and logged once a minute per budget
-  (`[rate-limit] refused N event(s)… network(s): 41.243.x.x×N`, addresses cut
-  to two octets) — `grep -a "\[rate-limit\]"` in the web pm2 log.
-  `tests/unit/contact-rate-limit.test.js`.
-- **Direct contacts become visits** (2026-11-20, root
-  docs/claude/leads-and-enquiries.md, "Direct contacts become visits and
-  outcomes"): « Je veux le visiter » offers an optional name + WhatsApp number
-  (`lib/visitContact.js`, sent to the engine with the tap, never stored in
-  `whatsapp_clicks`); back from WhatsApp the sheet asks « Votre message est
-  parti ? » (`listing_events` whatsapp_sent / whatsapp_not_sent);
-  `/admin/contacts` has a « Parcours » column (`attachJourneys`) and the
-  outcome; "Faites le point" lists « Vos contacts de la semaine »
-  (`components/statusCheck/ContactOutcomes.js`).
+- **Agent reply rate and « Sans réponse »** (2026-11-21, root
+  docs/claude/leads-and-enquiries.md, "Agent reply rate and the desk's
+  « Clients sans réponse »"): `lib/agentReplyRate.js` (pure, FR/EN inside,
+  not the dictionaries) turns the engine's `GET /admin/contact-taps/reply-rates`
+  into « Vous nous avez confirmé avoir répondu à 4 clients sur 10 ces 30
+  derniers jours » — the agent's answer to our alert, never "a écrit au
+  client" (the chat is invisible to us). `components/AgentReplyRateCard.js` on
+  the agent overview (own agent, ≥ 3 alerts, nothing when the engine fails)
+  and on `/admin/agents/[id]` (`audience="admin"`, raw counts under 3); a
+  « Réponses aux alertes » column on `/admin/agents` (no sort: SQLite counts
+  beside a Postgres list). `/admin/contacts?reponse=sans` (and the CSV) keeps
+  the contacts where an agent answer was expected and none is recorded
+  (`isUnanswered`), the list the desk's 8:30 WhatsApp links to.
+  `tests/unit/agent-reply-rate.test.js`.
 - **"Lead Analytics"** is the sidebar label for `/admin/telemetry` (URL kept).
   Its conversion rate divides WhatsApp enquiries by CENTRAL-number taps only — a
   direct-to-agent tap is invisible to us and is shown beside the rate, never in
-  it. Since WhatsApp went straight to the agent again (2026-11-15), the tap
-  log's "Agent prévenu" column shows per direct tap the "Un client vous
-  contacte" alert and the agent's answer (`lib/contactTapMatch.js`, engine
-  `GET /admin/contact-taps`; root docs/claude/leads-and-enquiries.md). Each
-  contact with its customer is on **`/admin/contacts`** (Operations,
-  `lib/contactLog.js`); a direct link to an agent outside a listing reports
-  its tap through `contactTapProps` + `ContactTapBeacon`. "Delivery health" is API-accepted vs refused plus agents who answered;
+  it. "Delivery health" is API-accepted vs refused plus agents who answered;
   there is no delivered count because Chakra forwards no receipts.
 
 ### Accounts, roles and the audit log
@@ -430,78 +323,13 @@ row. That is fine at 10 agents and a multi-megabyte page at 30,000.
     unless approved from the compare page (`confirmResend`).
   - `duplicate_photo` now means a photo also on ANOTHER agent's listing, and
     with `duplicate_listing` (title + price) is an `INFO_FLAGS` fact only.
-  - Title + price is no match when the references clearly differ (2026-11-24,
-    owner: generated titles repeat across a commune; #1408 "mino congo" and
-    #1376 "résidence d première ministre" were shown as one): both set and
-    neither contains the other once folded (`REFERENCES_DIFFER`). That removed
-    181 of 431 title+price pairs on production. Photo and text evidence are
-    unchanged. `tests/unit/duplicate-references.test.js`.
   - Every duplicate chip is a visible link ("Comparer ↗", "· même agent /
     autre agent") to `/admin/listings/compare`, which marks same/other agent
     against the first listing, shows a red banner for the same agent, and on
     an older live copy offers "Retirer (doublon) — garder n° X"
     (`compare/actions.js`: hide, audit `listing.withdraw_duplicate`, engine
-    message `withdrawn_duplicate` with `keep_id`). The queue's red "N annonces
-    en ligne en double" banner was removed on the owner's request the same
-    day; the list is `?status=approved&flag=same_agent_resend` (the i18n keys
-    `compare.liveResends` / `cleanUp` are kept, unused, for when it returns).
-- **The approval row shows each fact once** (2026-11-10, `lib/moderationRow.js`,
-  `tests/unit/moderation-row.test.js`): photo count on the thumbnail (amber
-  1–2, red none), place as "quartier, commune" under the title, the median
-  ratio under the price, and an agent cell with initials, person (never
-  `vendors.username`), agency when it differs, a `tel:` number and facts —
-  unverified, "Nouveau compte" (< 7 days), "1ʳᵉ annonce" or N listings. The
-  checks column keeps only flags no other cell shows, plus ONE duplicate link
-  for every listing the row matches ("Doublon possible · autre agent", red
-  "Déjà publiée par le même agent"). Table from `md`, one card per listing on
-  a phone; the live tab drops the decision column for "Publié sur", so the
-  table fits a 1440 px screen without scrolling. A new account's first
-  listing is the one to read twice: on 2026-11-10 two customers were onboarded
-  as agents by the WhatsApp intake, their message text became their "name".
-- **Review mode and the queue split** (2026-11-10, same day). Cells shared by
-  the queue and review mode: `app/admin/listings/ModerationCells.js`; rules:
-  `lib/moderationRow.js` (`readiness`, `splitQueue`, `reviewOrder`,
-  `queueSummary`, `nameLooksLikeSentence`, `agentTextLine`).
-  - **Pending tab, unfiltered**: a summary line ("5 en attente · la plus
-    ancienne il y a 3 h · 2 à vérifier", over the whole pending queue up to
-    100; past 100 the "à vérifier" count is left out) with "Commencer la
-    revue", then **À vérifier** ("Revoir ces N" → `?only=check`) and
-    **Prêtes** = verified agent registered more than 7 days ago, no flag at
-    all, ≥3 photos, with "Tout approuver (N)" (the same bulk action, which still
-    re-checks each listing and reports skips). A filter or sort shows one table.
-  - **Each row** has the agent's first words in grey: the first inbound
-    WhatsApp text (engine `GET /admin/properties/sources`,
-    `services/listingSource.js`: inbound messages from 15 min before to 30 min
-    after the draft, `adminApi.getListingSources`), else the text we read,
-    else the description (web-form listing). Engine down = no grey line, never
-    a broken page. The thumbnail opens `PhotoViewer` (all photos, ← → inside it,
-    swipe, approve/reject). Decided tabs show only the date; who, when and the
-    note open in a popover (hover or tap).
-  - **`/admin/listings/review`** (`listings.moderate`): full screen over the
-    console, À vérifier then Prêtes, oldest first. Photo gallery, agent card,
-    checks, "Message de l'agent" (those inbound messages) beside "Ce que nous
-    avons lu" (`getListingFactsForReview`; NULL = "non indiqué", the three
-    entry costs separate). Keys: A approve, R reasons (1–7, Entrée confirms),
-    → skip, ← back, Échap leaves; ignored while typing or with the photo viewer
-    open. Each decision opens the next undecided listing; the end screen counts
-    approved / rejected / skipped and can go back over the skipped ones. Reject
-    reasons are chips everywhere (`RejectReasons.js`, also the queue's dialog).
-    A same-agent re-send is still refused by `moderateListingsAction` and the
-    reason is shown; compare first.
-  - **Correcting in place (2026-11-16, owner request)**: "Corriger ici" (or
-    E) turns "Ce que nous avons lu" into a form (title, type, sub-type,
-    transaction, price/currency/period, commune + quartier picker, reference,
-    rooms, area, the three entry costs, description) beside the agent's
-    message; the footer's green button becomes "Enregistrer et approuver"
-    (Ctrl+Entrée), Échap cancels. It saves through the listing page's
-    `adminUpdateListingAction` (`listings.edit`), sending only what changed —
-    plus `price_period` and `listing_status`, which that action clears when
-    absent, and commune + quartier together (the address is rebuilt from
-    both): `lib/reviewQuickEdit.js`, `tests/unit/review-quick-edit.test.js`.
-    An approval refused for missing price/content opens the form. The review
-    keeps the queue it opened with (a Server Action's revalidation re-renders
-    the page without the decided listing, which shifted the index) and shows
-    corrections from local state.
+    message `withdrawn_duplicate` with `keep_id`). The queue's banner links
+    `?status=approved&flag=same_agent_resend` ("Faire le ménage").
 - **Work queues** (`lib/adminWorkQueues.js`, dashboard top, sidebar badges) mix
   Postgres counts and the engine's `GET /admin/work-queues`, cached 15s
   server-side; the browser polls `/admin/api/queue-counts` every 30s while
@@ -756,38 +584,6 @@ cascade; engine leads and visits stay).
   cookie stays valid until its own 60 minutes even after the row is ended;
   exit deletes it from the browser.
 
-### Demo accounts (2026-11-14, owner request)
-
-`/admin/demo` (`accounts.demo`: owner, support). Engine half and the rules
-that seal the pair: root docs/claude/whatsapp-delivery.md, "Demo accounts".
-`lib/demoPhone.js` (pure, engine twin), `lib/demoAccounts.js` (SQL),
-`lib/demoSession.js` (cookies), `app/admin/demo/*`, `components/DemoBanner.js`.
-Migration `migrations/20261114_demo_accounts.sql` (engine repo); before it runs
-the page says so and nothing else changes. `tests/unit/demo-accounts.test.js`.
-
-- **A pair** = a real `customers` row and a real `agents` row (`is_test`,
-  verified, `onboarding_source = 'demo'`, no password) on reserved numbers, so
-  every page and action runs unchanged. "Ouvrir l'Espace Client / l'espace
-  agent" mints an ordinary session cookie for it plus `lukka_demo`
-  (`<pair>.<agent>.<customer>`); both sides can be open in one browser. Opening
-  one ends a read-only "view as" (it would refuse every click).
-- **`lukka_demo` only restricts** and counts only while the signed-in session
-  IS that pair's account (checked against the signed tokens, no DB): engineFetch
-  then sends `x-lukka-demo`, page views/taps count as `staff`, ad events are
-  skipped, and the bottom banner shows (switch side, "Quitter la démo").
-- **Web guards**: the five public lead forms submit the demo customer's own
-  number whatever was typed (`demoCustomerPhoneOr`); chat sends a demo
-  customer to the paired agent and refuses a demo agent to anyone else; demo
-  saves are left out of an agent's favourite count; a demo customer cannot
-  change number or delete the account; a demo agent cannot start a FlexPaie
-  payment.
-- **Réinitialiser / Supprimer**: engine purge first (SQLite), then Postgres —
-  the demo agent's listings and their child rows, notifications, devices, the
-  customer (FK cascade) and the agent (`deleteAgentAccount`, delete mode);
-  each refuses a row whose number is not a demo one. Reset recreates both
-  accounts on the same numbers with the same names (new ids). Messages:
-  `/admin/demo/[id]`, the two numbers' WhatsApp history.
-
 ### Deliberately not done yet (and why)
 
 - **Engine leads/conversations/viewings are still SQLite.** Moving them to
@@ -848,7 +644,6 @@ the page says so and nothing else changes. `tests/unit/demo-accounts.test.js`.
   - Radix content portals to `document.body`, so it is **outside the `<form>`**. `FilterBar` therefore owns every filter value in React state and renders hidden inputs inside the form; the pill panels and the sheet are pure UI. Don't put a named form field inside a portalled panel and expect it to submit.
 - **Icons are `lucide-react`, always**, with `ICON_SIZE` / `ICON_STROKE_WIDTH` from `lib/constants.js`. The hand-rolled WhatsApp/Facebook/Instagram brand SVGs in `Footer.js` and `WhatsAppCTA.js` are the one deliberate exception — this lucide version ships no brand glyphs (confirmed by a failed build, not assumed).
 - **Motion is CSS, not a library.** `framer-motion`, `lib/motion.js` and `lib/useMotionSafe.js` are gone (see "Mobile performance & resilience" below). The presets live in `app/globals.css`: `.u-pop` (a toggled icon — key the span on a counter and apply the class only when it is > 0, so it never plays on mount), `.u-reveal` (entrance on mount), `.u-rise` (small panel over the map), `.u-reveal-in-view` (scroll-driven, `animation-timeline: view()`, no JS; a browser without it shows the element with no reveal). All are gated on `prefers-reduced-motion` in the CSS itself. Radix `Dialog`/`Sheet` animate via `data-state` + `tw-animate-css`. Don't add a motion library back for decoration: it was ~40 KB gzip on every page for effects most of them never ran on a phone.
-  - **One exception, owner's request 2026-11-13: `/guides` uses Motion (`motion` package) for its App Store "Today" cards** (`components/blog/GuideCards.js`, modelled on motion.dev's react-app-store example). A tap lifts the card into a panel (photo, title, summary, the article's opening from `articleIntro`, "Lire l'article complet"); Escape, the backdrop, the ✕ and Android's back button (a `#slug` history entry) close it, and the read link uses `replace` so back from the article lands on /guides. It stays on that page only: `LazyMotion strict` + `m.*` components, with `domMax` loaded by dynamic import (`guideCardFeatures.js`), and every card is a server-rendered `<a href>` that opens the article without JS or with a modifier key. The photo and the title box keep the same pixel size closed and open (CSS variables `--gc-w/--gc-h/--gc-title`), because a layout animation is a transform and a box that changes shape stretches its content. Don't import `motion` anywhere else without the same scoping.
   - **The motion layer (2026-09-23)** adds, same file, same rules: `.u-stagger` (a list's rows enter on mount, 60ms apart, capped at 7) and `.u-stagger-inner` (the same on each row's *content*, for hairline grids where a fading cell flashes `bg-line` — `AgentStatGrid`); `.u-stagger-in-view` / `.u-stagger-in-view-inner` (scroll-driven per child, columns of a grid row cascading via `--u-col`); `.u-rail-reveal` (FeaturedListingsCarousel only: whole strip below `sm`, per card from `sm`); `.u-hero-settle` + `.u-lift-in` (hero photo and headline — transform only, never opacity, because the hero is the LCP); `.u-attention` (three beats on an overdue to-do badge, then still); `.u-header-elevate` (the header's shadow deepens over the first 120px of scroll, via a pseudo-element's opacity on `scroll(root)`). Card photos zoom 1.04 on hover and the card presses to 0.985 unless the press is on one of its buttons.
   - **Keyframes use `translate`/`scale`, never `transform`.** A `both`-filled entrance holds its last frame forever, and a held `transform: none` silently kills every transform-based hover/press on that element (`.u-press`, `.u-card-interactive`, `.u-btn-primary`). Don't put an entrance on an element that uses Tailwind's `translate-*`/`scale-*` utilities either — that is the property they now share.
   - To stagger a list that shares its parent with other elements, wrap the `map` in `<div className="u-stagger contents">`: no box, so the parent's gap is untouched, and `nth-child` counts only the rows.
@@ -882,22 +677,11 @@ loading or error boundary anywhere outside the client portal and `/admin`.
     type badge was tried the same day. No
     price on the map — the page shows it twice. A price pill was tried first. A comparison with nearby similar listings was tried and reverted
     the same day (2026-09-28) on product direction. Without coordinates it
-    draws the same circle around the listing's quartier point or commune
-    centre (`lib/listingZone.js`, built on the server, 2026-12-02); it no
-    longer geocodes in the browser (that was ~1,100 billable Google calls a
-    day) — see root docs/claude/map-and-geocoding.md, "No browser geocoding
-    on the listing page".
+    keeps the geocoding single-pin `PropertyMap` (max zoom 14).
   - `lib/useSaveData.js` (`saveData` or a 2G `effectiveType`) skips work nobody
     asked for: auto-loading the map, preloading the neighbouring card photo.
     It never hides content, and it is false on the server and in
     Safari/Firefox.
-  - **The search parser and place gazetteer load after paint** (2026-11-26,
-    `lib/searchEngine.js`): `useSearchEngine()` fetches `lib/searchParser.js`
-    + `lib/gazetteer.js` at window load + idle, an input's focus fetches them
-    at once, and every submit awaits `loadSearchEngine()`. No first-paint
-    component may import either statically — `searchedPlaceLabel` and
-    `escapeRegExp` live in `lib/searchPlaceLabel.js` for that reason
-    (`tests/unit/seo-crawl-links.test.js`).
   - Dialogs that only open on a tap (`AuthPromptModal`,
     `SearchAlertConfirmModal`) are `next/dynamic`. The DM Serif italic font
     file is not loaded.
@@ -966,19 +750,6 @@ loading or error boundary anywhere outside the client portal and `/admin`.
   `[vitals] {json}` line per metric to the web process log, with no table and
   no migration. Read with
   `pm2 logs lukka-place-web --lines 5000 --nostream | grep '\[vitals\]'`.
-  - **A TTFB line also says where the wait went (2026-11-19)**: `parts`
-    `{ wait, dns, conn, req, proto }` in ms — before the request for our URL
-    (redirects, the in-app browser), DNS, TCP + TLS, request → first byte
-    (`ttfbParts` in the component, `sanitizeTtfbParts` in the route). Added
-    because the home page's field TTFB doubled to ~2.1 s (p75 2.8 s, LCP p75
-    4.9 s) the day ads started landing on it, while the server renders it in
-    50 ms; no access log exists to tell a redirect from a slow handshake.
-    Read `parts` per route before changing anything for "slow" pages.
-  - **The home rails preload nothing (same day)**: `FeaturedListingsCarousel`
-    and `SavedListingsRail` sit below the first phone screen, so `priority`
-    there put four listing photos (~280 KB) in the head against the hero.
-    The hero is the page's one high-priority photo.
-    `tests/unit/home-landing-speed.test.js`.
 - **Open: React hydration error #418 on lukkaplace.com.** It predates this
   pass: the pre-deploy build, run on the VPS and reached through an SSH tunnel,
   throws it too. One cause is found and fixed. Listing dates were formatted in
@@ -998,7 +769,9 @@ loading or error boundary anywhere outside the client portal and `/admin`.
 - **Deliberately not done here:**
   - **Cacheable HTML.** The locale cookie makes every route dynamic (see
     "Bilingual FR/EN"). The fix is the `app/[locale]/` migration, a URL change
-    that is a product decision in its own right.
+    that is a product decision in its own right. (Since 2026-11-21 Cloudflare
+    may keep the ANONYMOUS French render of the main public pages for a
+    minute — "Edge caching of anonymous HTML" below; still dynamic at origin.)
   - **Direct-to-Storage per-photo uploads with progress.** That needs
     signed upload URLs, ownership checks on the returned paths, and a new
     offline-replay contract. Shrinking already removes most of the upload time.
@@ -1007,6 +780,137 @@ loading or error boundary anywhere outside the client portal and `/admin`.
   - **`PropertyCard` as a Server Component.** It renders inside client parents
     (`ListingsSplitView`, both rails), so it stays a client component until
     those are restructured.
+
+### Public JS and HTML diet (2026-11-21)
+
+Measured on live 2026-11-21: ~370 KB compressed first-party JS on `/`,
+`/listings` and a listing (28 scripts; 257 KB gzip on 2026-09-15), and 67–79 KB
+compressed HTML, of which ~104 KB raw was the i18n dictionary in the RSC
+payload. Before/after on a local `next build --webpack` (same bundler both
+sides; production is Turbopack, so absolute sizes differ), first-load JS =
+main-app + every layout/error/loading/not-found entry of the route + the page,
+`next/dynamic` chunks excluded (gzip -9; React + Next runtime are a fixed
+~126 KB of each):
+
+| Route | Before | After |
+| --- | --- | --- |
+| `/` | 281.1 KB (35 scripts) | 239.8 KB (33) |
+| `/listings` | 305.9 KB (40) | 298.8 KB (40) |
+| `/listings/[id]` | 281.3 KB (40) | 244.3 KB (36) |
+| `/location/…` | 254.5 KB | 211.7 KB |
+| `/a-propos` | 217.8 KB | 182.9 KB |
+
+`/listings` moves little: FilterBar, MapQuickFilters and SortDropdown import
+the same Radix primitives statically. The dictionary each page carries, from
+`pickMessages` over the real layout lists (JSON as escaped in the flight
+payload): every public page 105.6 KB (31.2 KB gzip) before; after, home
+47.0 KB (14.6), /listings, a listing, landing pages, /guides, /combien-coute
+37.5 KB (12.3), /compte/* 95.6 KB, /agents/[id] 32.5 KB (was 84.2).
+`tests/unit/public-js-diet.test.js`, `i18n-namespaces.test.js`.
+
+- **Header's drawer and account menu are on-demand chunks**
+  (`components/HeaderDrawer.js`, `HeaderAccountMenu.js`): Radix Dialog /
+  DropdownMenu / Popper, react-remove-scroll and tailwind-merge left every
+  public page. The ☰ is a plain button (`aria-haspopup`, `aria-expanded`)
+  that fetches the drawer on hover / focus / touch and mounts it on first
+  open; focus goes back to it on close (`returnFocusRef`). A signed-in
+  visitor gets a look-alike account button until the menu's chunk arrives.
+  The test fails if Radix, `components/ui/*` or `lib/constants.js` come back
+  into the shell's static graph.
+- **The WhatsApp sheet and the visit dialog load on demand**:
+  `WhatsAppIntentSheet.js` keeps the button, routing, tap logging and the
+  « message parti ? » card; the sheet (Radix Sheet + PhoneField and its
+  country list) is `WhatsAppIntentPanel.js`. `EnquiryCard`'s
+  `VisitRequestDialog` likewise. Both are fetched on hover / focus / touch;
+  on the listing page (the page's main actions) also once the browser is
+  idle, never under Data Saver (`prefersLightData`). The visit dialog is
+  mounted closed after that idle load, as before, so the account prefill
+  still arrives before the tap.
+- **`lib/iconStyle.js`** holds ICON_SIZE / ICON_STROKE_WIDTH /
+  ICON_ACCENT_CLASS (re-exported by `lib/constants.js`); shell components
+  import it so the 12 KB constants module is not in every page.
+- **`storedPosition` (lib/listingPin.js) no longer imports mapViewport**, which
+  pulled the geocoder, quartier data and the city list into the listing
+  page for a range check on two numbers.
+- **Motion**: not imported anywhere on this branch's public pages (the test
+  walks the static graph of the shell, home, /listings and a listing). On the
+  app branch (origin/master) Motion's `m` components are imported by the app
+  shell (`AppTabBar`, `AppHomeTop`, `components/app/*`): put them behind
+  next/dynamic or CSS when merging, or this test fails — that is its job.
+- **The dictionary ships per section** (dot-path subtrees, see "Bilingual
+  FR/EN"): the (site) shell keeps `breadcrumb listings enquiry search` and a
+  few subtrees (`account.limits`, `account.requests.call`,
+  `account.move.steps.reasons`, the phone field's five `auth.*` labels,
+  `auth.nudge`, `chat.inbox.unreadLabel`, `chat.cta`, `chat.errors`,
+  `home.search`, `home.exploreCommunes`, `home.popularCommunes`); `home`
+  ships from `(home)/layout.js`, `account auth chat` from `compte/layout.js`,
+  `account auth` from `favoris/`, `chat auth` from `messages/`, `auth` from
+  `mot-de-passe-oublie/`; `(portfolio)` takes subtrees too. `about`,
+  `contact` and `updates` are server-only and no longer ship.
+- **Not done**: the home hero's search (`LocationAutocomplete` + gazetteer +
+  search parser, ~55 KB raw) is above the fold and wired into SearchBar's own
+  parsing — a lazy split there needs its own pass; `listings` (20 KB of
+  copy) still ships on every public page; FilterBar on /listings is 31 KB raw.
+
+### Edge caching of anonymous HTML (2026-11-21)
+
+Every public page was `private, no-store` (`cf-cache-status: DYNAMIC`), so
+each one crossed to Paris. `lib/edgeCache.js` + `middleware.js`: for `/`,
+`/listings`, `/listings/<id>`, `/location…`, `/vente…`, `/combien-coute…`,
+`/guides…`, a GET with **no `lukka_*` cookie, no `lp_staff`, NEXT_LOCALE
+absent or `fr`, no RSC / router / `next-action` header, no `_rsc=` and no
+`x-lukka-url-locale`** gets `Cache-Control: public, max-age=0, must-revalidate`
+(browsers keep nothing) and `CDN-Cache-Control: public, max-age=60,
+stale-while-revalidate=300` (Cloudflare only). Next keeps a Cache-Control the
+proxy set on a dynamic page; any other request keeps `private, no-store`.
+A response that sets a cookie is never marked.
+
+- **Why it is safe**: on those routes the server render reads only the
+  customer session (home's "Biens enregistrés", the listing's
+  ProjectFitLine), the demo / "view as" cookies (banners) and the locale —
+  all excluded. Header state, favourites, the visit cart and currency are
+  read in the browser. **A new server-side cookie or header read on these
+  routes must be added to `isPersonalCookie` / `edgeCacheable`, and a new
+  personal cookie must be named `lukka_…`** (the Cloudflare rule bypasses on
+  that prefix). `tests/unit/edge-cache.test.js`.
+- **Accepted staleness**: a price change, a listing going offline or a new
+  listing shows up to 60 s late (+ one stale hit while Cloudflare
+  revalidates); a streamed error page could be kept 60 s.
+- **The owner must add the Cloudflare rule** (nothing is cached until then;
+  Caching → Cache Rules → Create rule, name "Anonymous public pages"), custom
+  expression:
+
+  ```
+  (http.host eq "lukkaplace.com" and http.request.method in {"GET" "HEAD"}
+   and (http.request.uri.path in {"/" "/listings" "/location" "/vente" "/combien-coute" "/guides"}
+        or starts_with(http.request.uri.path, "/listings/")
+        or starts_with(http.request.uri.path, "/location/")
+        or starts_with(http.request.uri.path, "/vente/")
+        or starts_with(http.request.uri.path, "/combien-coute/")
+        or starts_with(http.request.uri.path, "/guides/"))
+   and not http.cookie contains "lukka_"
+   and not http.cookie contains "lp_staff"
+   and not http.cookie contains "NEXT_LOCALE=en"
+   and not http.request.uri.query contains "_rsc=")
+  ```
+
+  Then: **Cache eligibility: Eligible for cache. Edge TTL: Use cache-control
+  header if present, bypass cache if not** (Cloudflare reads
+  CDN-Cache-Control). **Browser TTL: Respect origin.** Cache key: default
+  (query string included). If the dashboard offers status-code TTLs, set
+  400–599 to "No store". Check: `curl -sI https://lukkaplace.com/listings`
+  twice → second `cf-cache-status: HIT`; with
+  `-H 'Cookie: lukka_logged_in=1'` → `BYPASS` or `DYNAMIC`, never HIT.
+- **Ad clicks carry a unique `fbclid`**, and the query string is in the cache
+  key, so ad landings miss the cache. If the plan allows excluding query
+  parameters from the cache key, exclude `fbclid`, `gclid`, `ttclid` and
+  `utm_*` (no server render reads them; check before adding another).
+- **Deploys**: HTML kept at the edge (≤ 60 s + one stale hit) names the
+  previous build's chunks, and a swap deletes them — the unstyled-site
+  failure. Keep the old `/_next/static` files in the new build
+  (`cp -rn <old>/.next/static/. <new>/.next/static/` before the restart), or
+  purge the cached pages (Custom purge by URL) right after it. Not done in
+  the deploy procedure yet.
 
 ## Phone numbers are international now — the country is data, not a guess
 
@@ -1396,6 +1300,14 @@ migration is to `app/[locale]/`, not to reading the cookie in fewer places.
   real import graph and fails if a client component resolves a namespace its
   layout doesn't provide — that gap is otherwise silent in production, warned
   about only in dev.
+  - **A layout can ship a dot-path subtree** (`'account.limits'`, 2026-11-21,
+    `lib/i18n/messageSubset.js`); providers deep-merge. For a namespace a
+    chain ships only in subtrees, the same test checks every key literal (or
+    template prefix) in everything the browser runs under that layout —
+    `import()` targets and plain lib files included. A key built from a bare
+    variable right after the namespace fails it: ship the namespace whole in
+    that section's layout. Which sections ship what: "Public JS and HTML
+    diet" under Mobile performance.
 
 ### The three mistakes that actually happened here, repeatedly
 
@@ -1929,10 +1841,9 @@ Migration `migrations/20260922_agent_quick_replies.sql` (new table only).
   anchors are ids on Paramètres and in `AgentListingEditor`, pinned by the
   test). Consequences:
   - `no_map_pin` fires only when coordinates are missing AND quartier is
-    blank. A quartier the lookup cannot place is still not something the
-    agent can fix, so it is not nagged. (Since 2026-11-14 the web forms do
-    geocode — `geocodeListing`, see "Map: web listings located, commune
-    bubbles" below — but a quartier with no checked point stays unplaced.)
+    blank. Nothing on the web write path geocodes (only the engine's publish
+    sync and its backfill script), so a pin nag with a quartier already set
+    would be unfixable.
   - `missing_deposit` is rental-only and means `deposit_months IS NULL`
     (0 is a stated value).
   - `no_communes` needs BOTH primary and serviced empty — the matcher scores
@@ -2787,9 +2698,16 @@ replaces both `listing_shares` CHECKs: channel gains `wa_command`, format gains
 `watermarked_photo` and `fiche_neutre`. Until it runs, those records fail the
 CHECK and record nothing; the share itself is unaffected.
 
-- **"Photos avec mon logo"** was removed with the share kit's graphics (see
-  "Documents et rapports" below); `watermarked_photo` survives only in the DB
-  CHECK.
+- **"Photos avec mon logo"** (share kit row → `components/marketing/WatermarkedPhotos.js`,
+  layout `lib/marketing/watermark.js`, `renderWatermarked` in CanvasRenderer):
+  every photo in the pack's new `gallery` (≤ 10, same-origin /_next/image URLs)
+  drawn in the browser at its own aspect (longest edge ≤ 1080, never cropped or
+  upscaled) with a band over the bottom: the agent's logo or initials, name,
+  and phone only under `agentContactPhone`; "lukkaplace.com" on the right; no
+  brand → only "lukkaplace.com". "Partager les N photos" uses the share sheet
+  with every file, else sequential downloads 350 ms apart; a tap on one
+  downloads it. Recorded `kit_share` / `kit_download` × `watermarked_photo`.
+  Online only (the gallery is not stored with the offline pack).
 - **Fiche neutre** (`/compte/agent/biens/[id]/fiche?variant=neutre`,
   `sheetVariant`, toolbar toggle Complète | Neutre): the same one-page sheet
   without the Lukka Place logo, the reference, the agent's name and phone, the
@@ -2826,8 +2744,8 @@ text[]`, CHECK against the ten codes, GIN index). Every read goes through
   électrogène", "courant", "forage") were in `features` on 4–14 live listings
   and in no description, so the title/description-only match — the amenity
   boxes' rule until now — found nothing at all.
-- **Listing page**: the "Équipements" card (`components/listings/ListingEquipment.js`),
-  captioned "Déclaré par l'agent", never "vérifié" (`verified_at` owns that word).
+- **Listing page**: `components/listings/UtilityBadges.js`, captioned
+  "Déclaré par l'agent", never "vérifié" (`verified_at` owns that word).
   Nothing renders without codes.
 - **Agent editor**: one-tap chips grouped by chip (`#utilities`), sent only
   when touched (`utilities_touched`), saved by `setListingUtilities`
@@ -3405,9 +3323,9 @@ Tests: `tests/unit/listing-videos.test.js`.
   WhatsApp listings only. Read through `to_jsonb(p) -> 'videos'`
   (`lib/listingVideos.js` `VIDEOS_SQL` / `VIDEO_COUNT_SQL`), so nothing 42703s
   before the engine migration. `listingVideos()` keeps https URLs only.
-- **Listing page**: the videos play in the photo gallery itself
-  (`components/PhotoGallery.js`, fed `listingVideos(listing)`; `preload="none"`
-  when there is a cover — visitors pay per MB). With
+- **Listing page**: `components/listings/ListingVideos.js` (plain `<video>`,
+  `preload="none"` when there is a cover — visitors pay per MB) under the
+  facts, plus a "Vidéos" entry in the phone section strip. Not on cards. With
   no photo, the cover frame is `featured_image`, so cards and the gallery show
   it as the listing's picture.
 - **Moderation**: the panel plays the videos; the queue's `no_photos` flag
@@ -3563,8 +3481,7 @@ From two phone reports (iPhone, 4G). Tests: `tests/unit/gallery-close-map-card.t
   the first frame; the rest load tapped-card-and-neighbours first and draw
   after each batch. The active card's cover is `priority` (eager, high
   fetch priority) and the photo slot shimmers (`.lkp-shimmer`,
-  `CardImageCarousel loadingShimmer`; the detail page's phone gallery too
-  since 2026-11-17, see "Detail-page photos on a slow link") until it paints. Photos were
+  `CardImageCarousel loadingShimmer`, map only) until it paints. Photos were
   already next/image with `sizes` and q75; there is no blur placeholder
   because no row carries a blurDataURL, and inventing one per photo would
   cost a server pass for a few hundred bytes of saving.
@@ -3612,7 +3529,7 @@ Owner requests from phone screenshots. Tests: `tests/unit/budget-steps.test.js`,
   `--font-display` / `--font-heading` resolve to the sans so old classes keep
   working; the 26 `font-display` class uses became `font-bold`; `.u-title-*`
   are sans 700 (hero 28→36px, page 22→28, section 20, storefront 22→26); the
-  print sheets' `.lp-serif` too.
+  print sheets' `.lp-serif` too. Supersedes the "accent serif" notes above.
 - **Agent sign-in attempts** (`agent_login_attempts`, engine
   `migrations/20261024_agent_login_attempts.sql`; `lib/agentLoginLog.js`
   reads/writes, `lib/agentLoginRules.js` pure). Recorded from the password
@@ -4002,7 +3919,7 @@ AFTER `20261027_growth_attribution.sql`. Every read before it says "not
 switched on" (42P01) and the pages render. Tests:
 `tests/unit/growth-launch.test.js`; engine §24 (job order), §67.
 
-- **$1 per activated customer, agents (and partner agencies, 2026-11-16) only** (`lib/referralRules.js` is THE
+- **$1 per activated customer, agents only** (`lib/referralRules.js` is THE
   rule, change it there; `lib/referralCredits.js` is the ledger). Owner
   decision: a customer counts once their number is verified AND they saved a
   listing, set an alert or requested a visit within 14 days (visit times come
@@ -4083,12 +4000,9 @@ switched on" (42P01) and the pages render. Tests:
   `POST /api/cron/growth-daily` (credit run + yesterday's text) and sends the
   text to `ADMIN_ALERT_NUMBERS` (else the desk), through the desk-alert
   template when set.
-- **Signup on WhatsApp** (item 23): "Créer mon compte via WhatsApp" was on
+- **Signup on WhatsApp** (item 23): "Créer mon compte via WhatsApp" on
   `/compte/inscription` and the invite page (`lib/whatsappSignup.js`,
-  "Inscription Lukka Place — Code : X"). **Removed from both pages on
-  2026-11-16 (owner: too confusing, it led to errors)** — the web form is the
-  only way in; `lib/whatsappSignup.js` and the engine handler stay so links
-  already shared still work. The engine
+  "Inscription Lukka Place — Code : X"). The engine
   (`services/customerOnboarding.js`, routed before the sales referral)
   creates a VERIFIED customer (`signup_channel 'whatsapp'`, no usable
   password until set), credits the code's partner, records the acquisition
@@ -4188,9 +4102,8 @@ Tests: `tests/unit/blog.test.js`.
   segment's skeleton; the index lives in `guides/(index)/` with its own.
 - **No HTML anywhere.** The body is a textarea in a small format parsed by
   `parseBody` (`## titre`, `- point`, `1. étape`, blank line = paragraph,
-  `[texte](/chemin)` or https links only, plus the rich blocks below) into
-  the same blocks the code guides use, rendered by
-  `components/blog/ArticleBody.js` as text.
+  `[texte](/chemin)` or https links only) into the same blocks the code guides
+  use, rendered by `components/blog/ArticleBody.js` as text.
 - **Linked to the listings**: a post can name a transaction, a commune and a
   type; the article ends with three live listings (`getListings`, public gate)
   and a button to the matching landing page (`postListingsHref`: `seoPath`,
@@ -4203,34 +4116,6 @@ Tests: `tests/unit/blog.test.js`.
 - Every write is audited (`blog.create|update|unpublish|delete`, body length,
   never the text). Delete is soft and frees the slug. Preview at
   `/admin/blog/[id]/apercu` whatever the state or the switch.
-- **Rich blocks, written with Claude (2026-11-10, owner decision: articles are
-  written in Claude, not in a console editor).** The body format gained pipe
-  tables and `:::` directives — `tableau`, `chiffres` (key figures),
-  `graphique` (bars / line; `source=` required), `astuce|attention|info`,
-  `citation`, and two LIVE blocks: `prix` (the price guide's medians via
-  `getPriceGuides`, a commune short of listings is named, never priced) and
-  `annonces` (three public listings). `parseBody` never throws (an unreadable
-  block is `{invalid}`); `bodyProblems` makes Save and the import refuse it
-  with the block's name (`badBlock` + `detail`). Still no HTML path.
-  Rendering: `components/blog/ArticleBody.js` (async; a plain body stays
-  translator-free), `BlogChart.js` (server HTML bars / SVG line, axis from 0,
-  no chart library), `LiveBlocks.js` (`:::prix`), `LiveListings.js` — passed
-  as `listingsBlock` by the public page ONLY, because PropertyCard's client
-  namespaces are not provided under /admin; the preview names the search.
-  Motion: `Reveal.js` arms a below-the-fold block and plays it on scroll
-  (`[data-reveal]` in globals.css: rise, bars grow, line draws), `CountUp.js`
-  counts the first number of a key figure (writes textContent, no state);
-  SSR output is the final content and reduced motion shows it still.
-- **`npm run blog:import -- content/blog/<slug>.md [--write]`**
-  (`scripts/blog-import.mjs`): header between `---` lines (titre, resume,
-  categorie, slug, commune, type, transaction, couverture, couverture_alt,
-  titre_en, resume_en), French body, optional English after
-  `=== english ===`. Dry run by default; new posts are drafts, a re-import
-  updates the text and KEEPS the state (a published post's new text is live —
-  it warns); a local cover is resized and uploaded like the console's. Audited
-  as `script:blog-import`. Source files live in `content/blog/`; the writing
-  rules are the user-level `lukka-blog` skill.
-  `tests/unit/blog-rich-blocks.test.js`.
 - Not built: a WhatsApp share preview image per post (the cover is og:image
   when set), comments, authors' names on articles.
 
@@ -4358,8 +4243,7 @@ carries the same condition. While stopped an agent's link lands untagged,
 (`CREDIT_CANDIDATES_SQL`) creates no agent credit — sign-ups already linked
 wait and are credited only if the campaign is restarted. On 2026-11-04 the
 only agent credit on record was already void.
-Creators' and campaigns' codes are not affected, nor a partner agency's code
-(2026-11-16, "Agency referral codes" above): its agents' card stays up.
+Creators' and campaigns' codes are not affected.
 Tests: `tests/unit/referral-campaign-switch.test.js`.
 
 ## Interactions clients → agents (`/admin/interactions`, 2026-11-04)
@@ -4444,7 +4328,12 @@ Tests: `tests/unit/conversion-features.test.js`.
   - A Meta/TikTok **Lead** event (`AD_EVENTS`, TikTok "SubmitForm") is sent
     from the action under `lead-g-<id>`; `form: 'request'` funnel steps go to
     `[signup-funnel]`.
-- **No viewer count on the listing page** (owner, 2026-11-16).
+- **"N personnes ont consulté ce bien ces 7 derniers jours"**
+  (`lib/listingInterest.js`, `components/listings/ListingInterestLine.js`,
+  under the availability badge, in its own Suspense). Distinct `visitor_id`,
+  visitors only (no owner, agents, team, bots, prefetch). Shown as counted
+  from 1 ("1 personne a consulté…", plural object), nothing at 0 — the owner
+  chose real numbers over the first version's 5-person minimum. Never padded.
 - **Meta home listings catalogue** at **/feeds/meta-home-listings.csv**
   (`lib/metaHomeListingsFeed.js`). Public listings, active, residential, a USD
   price (monthly for a rent; day / week / year rents left out), ≥1 usable
@@ -4492,78 +4381,6 @@ is for. Tests: `tests/unit/landing-conversion.test.js`.
   so an $800/month flat showed a $1,000,000 building for sale (listing 653).
   It now keeps the purpose, the rent period and the same 70–130 % band; the
   commune and citywide fallbacks keep the purpose.
-  - **Spread across agencies (2026-11-29, owner: contacts concentrated on a
-    few agencies).** The query draws the 30 closest that pass those rules
-    (`SIMILAR_CANDIDATE_POOL`) and `pickDiverseSimilar` keeps one per agency
-    (vendor, else agent), closest first, with the page's own agency only
-    filling what is left. Before, the ten most-contacted listings showed up
-    to 4 of 6 cards from their own agency and only five agencies in all. On
-    production after the change, no rail shows its own agency — but a
-    budget studio's band holds only 3–6 agencies (e.g. #1500: 17 matches, 3
-    agencies), so the rail cannot spread wider than the supply.
-    `tests/unit/similar-agency-spread.test.js`.
-  - **Three more ways contacts reach other agencies (2026-11-29, same owner
-    request; same test file):**
-    1. After « Oui, c'est envoyé » on the return card
-       (`WhatsAppIntentSheet.js`), up to three close matches from OTHER
-       agencies — never the listing's own (`GET
-       /api/listings/:id/other-agencies`, `otherAgencyListings` /
-       `otherAgencyCard`: an agency is named only when routable, no phone
-       leaves the server). Read while the customer answers; none → the card
-       closes as before. `[wa-sheet]` log lines `others_shown` /
-       `others_open` measure it. **Since 2026-12-01 the same card offers
-       « Recevoir les nouveaux biens comme celui-ci »** (owner: bring
-       customers back) — under the list, or alone when there is none
-       (stage `alert`); nothing when `similarAlertQuery` finds too little to
-       search on. It is the listing page's similar alert through the same
-       `QueryAlertButton` (signed in: confirm then save; guest: sign-up, saved
-       once the account exists). `components/ReturnAlertOffer.js`, its own
-       chunk like `OtherAgenciesList`; logged `alert_shown` / `alert_tap`;
-       `tests/unit/return-alert-offer.test.js`.
-    2. Relaxed results (no exact match: `relaxation` or `locationRelaxed`)
-       carry a link under the notes to `/trouver-pour-moi` prefilled from the
-       search (`feedRequestHref`), whose request goes to the commune's agencies
-       in waves. `search_events.result_count = 0` counts these searches; the
-       visitor was already shown alternatives, not an empty page.
-    3. Default order (2026-11-29, reworked 2026-11-30 — owner: "5 days,
-       quality listings at the top that match the search more"): after the
-       up-to-date tier and the cover photo, activity counts in 5-day windows
-       (`ACTIVITY_WINDOW_SQL`), so posting or confirming every day no longer
-       beats a better listing; within a window `QUALITY_SCORE_SQL` (up to 5
-       photos, price, commune, quartier, entry costs, bedrooms, a description
-       of 150+ characters — one point each, from what is stated), then fewer
-       visitor WhatsApp taps over the last 7 whole days (`RECENT_CONTACTS_SQL`),
-       then the exact time. Search match leads: the exact bedroom count, and a
-       quartier the "Rayon" pill widened away from (`quartierFirstSql`).
-       Whole days only, so the order does not move while someone scrolls.
-       `p.description` does not exist: the text is `pc.description`.
-    4. **At most 4 listings of one agency per page of 12 (2026-11-30,
-       owner chose 4; Ligne 11 alone had 46 % of a week's taps).**
-       `lib/agencyCap.js` `capPerAgency`: page by page, the next listings in
-       the default order, an agency's 5th skipped to lead the next page;
-       when too few agencies remain the page fills in order — nothing is
-       hidden. Agency = vendor, else agent. Opt-in `agencyCap: true`, passed
-       only by the /listings results page and `lib/listingsFeed.js` (pages
-       of 12, OFFSET multiples of 12); a chosen sort, nearby results and
-       internal readers are untouched. getListings reads the ordered ids
-       (id, vendor, agent), caps them, and fetches the page by id with the
-       public gate. Production, first 3 pages: rentals ≤ $250 went from up to
-       8 of 12 cards from one agency (3–4 agencies a page) to 4 (5–6);
-       Limete ≤ $250 from 8–9 to 4. Cost from a local client ~0.1–0.3 s a
-       page. `tests/unit/agency-cap.test.js`.
-    5. **New agencies get a start (2026-12-01, owner: "during an agency's
-       first 2 weeks, guarantee one of its listings a place on every page of
-       results where it matches").** In the same capped pages: every agency
-       whose earliest account is under 14 days old (`NEW_AGENCY_SQL`, vendor
-       else agent; demo numbers 2430000… and `is_test` never) and that has a
-       matching listing not already on the page gets its best one, at most 3
-       a page (`NEW_AGENCY_SLOTS`), rotating so the least-shown agency goes
-       first, at positions 3, 7 and 11 (never first). The card it displaces
-       leads the next page; nothing is hidden. An agency with one matching
-       listing appears on one page — nothing is repeated. On 2026-12-01 six
-       new agencies had live listings (MARC IMMO, El-immo, espoir de vie,
-       Mathias Black, Nour Perspective, #152); on `?ville=toutes` they were on
-       each of the first 3 pages. Same test file.
 - **Signup page** lists what the account does (alerts, favourites on every
   device, price drops on saved listings) above "Vos favoris… seront conservés".
 - **SignupNudge on /listings** docks above the phone's Carte | Trier | Alerte
@@ -4670,10 +4487,7 @@ Decluttered from an approved mockup; the hero and search panel are unchanged.
   node:crypto → access token → searchAnalytics + sitemaps, cached 10 min,
   never throws. Env `GSC_SERVICE_ACCOUNT_JSON` (raw JSON or base64),
   `GSC_PROPERTY` (default `sc-domain:lukkaplace.com`). Setup steps are on the
-  page. **Connected 2026-11-10** (service account
-  `lukka-seo-reader@project-93c8620f-b903-4735-9e2.iam.gserviceaccount.com`,
-  Restricted user; key base64 in the VPS `.env.local`); checked live:
-  queries, positions and the sitemap come back.
+  page. **Not connected yet, so that half is unverified against Google.**
 - **Coverage** per commune (≤5 listings = thin, 0 = noindex page) and
   **listing quality** over every public listing (<3 photos, no commune, no
   quartier, description <120 chars, no price, land with bedrooms and no
@@ -4682,34 +4496,6 @@ Decluttered from an approved mockup; the hero and search panel are unchanged.
   /admin/settings links over the env ones, no WhatsApp, query strings
   stripped). Before, only `NEXT_PUBLIC_*_URL` was read, so the Instagram and
   TikTok links the footer showed never reached Google's Organization data.
-
-## Keyword listing URLs and the homepage's search words (2026-11-10)
-
-First Search Console week: 174 impressions, average position 16; the
-homepage ranked for "luka place" and little else, "maison à louer à
-kinshasa" sat at 58. mediacongo and expat.com own those searches, with the
-words in every listing URL and title.
-
-- **Listing URLs carry words**: `/listings/509-appartement-1-chambre-a-louer-limete`
-  (`lib/listingSlug.js` `listingPath`; kind → rooms → louer/vendre → commune,
-  quartier or city; French whatever the reader's language; a missing fact is
-  left out). The id is the only part read back (`getListingById` parses the
-  leading integer), so `/listings/509`, an old slug and every WhatsApp link
-  open the same page. **No redirect, by choice**: the page declares the slug
-  URL canonical and the sitemap, JSON-LD and public cards (`PropertyCard`,
-  map previews, `RecentlyViewed`, agent profile, landing-page ItemList) link
-  it — a 308 would cost a Kinshasa phone ~330 ms on every old link.
-  Dashboards, admin and messages still build `/listings/<id>`; that is fine.
-- **Analytics unchanged**: `ListingViewTracker` records `/listings/<id>`
-  whatever the address; `listingIdFromPath` and `lib/localePaths.js`
-  (`/en/listings/…`) accept either form, so a slug page is not counted again
-  as a site page. `tests/unit/listing-slug.test.js`.
-- **Homepage**: its own `<title>` / description (`home.seoTitle`,
-  `home.seoDescription`; a title saved on /admin/cms still wins) and a small
-  first line inside the hero `<h1>` (`home.hero.kicker`, "Maisons et
-  appartements à louer et à vendre à Kinshasa et en RDC") above the stacked
-  nouns. The phone hero grew 19.5 → 22.25rem so the "N nouveaux biens" pill
-  stays clear of the search panel. The site-wide default title is unchanged.
 
 ## English pages for search engines — `/en/…` (2026-11-05)
 
@@ -4893,16 +4679,11 @@ tap takes, and fewer bytes. `tests/unit/navigation-speed.test.js` pins it.
 - **The similar-listings rail streams** (`RelatedSection` in
   `listings/[id]/page.js`, Suspense): pgvector + fallback queries no longer
   hold the gallery and price.
-- **Photos are WebP only again (2026-11-14).** AVIF first (from here,
-  2026-11-06, 35–45% smaller) left every photo a phone had not cached grey
-  on iPhone ("pictures don't load from page 2"): Next encodes AVIF through
-  sharp's default 4:4:4 chroma — AV1 High profile, read in the file's av1C
-  box — which iOS Safari does not decode, and SafeImage's `noimage.jpg`
-  fallback is a `/_next/image` URL too, so it came back as the same AVIF.
-  Next 16 has no chroma option. `public/sw.js` drops any AVIF it meets (its
-  own cache, or the HTTP cache's 30-day copy → refetched with
-  `cache: 'reload'`). After deploying, run `node scripts/warm-image-cache.js`
-  on the VPS (WebP variants of photos added since 11-06 start cold).
+- **Photos are AVIF first** (`images.formats`): with Next's own AVIF quality
+  mapping, 35–45% smaller than WebP on live photos (640w 48 → 29 KB, 1080w
+  87 → 59 KB), ~0.1–0.2 s more encoding once per variant. After deploying,
+  run `node scripts/warm-image-cache.js` on the VPS (it already asks for
+  image/avif) — every AVIF variant starts cold.
 - **Static map, built, OFF**: `lib/staticMap.js` draws the detail page's
   zone as one Static Maps image (same styles, zoom 14, the same jittered
   point and 500 m circle) — one ~50 KB request instead of the Maps JS chain.
@@ -4991,9 +4772,8 @@ half: `docs/claude/leads-and-enquiries.md`, same heading.
 - **`/compte/client/projet`**: the story (reasons, "Aujourd'hui", "Vous
   cherchez", "Quand"), whether the alert is on, up to 8 matching homes
   (`getListings`, newest, never widened; none → an honest line and a wider
-  /listings link), and **"Envoyer ma demande aux agences"** (since 2026-11-16
-  the project is also sent by itself when saved — see the note below — and
-  this button is the resend): a `move-project` lead with the story, once per 20 h
+  /listings link), and **"Envoyer ma demande aux agences" — the only thing
+  that contacts anyone**: a `move-project` lead with the story, once per 20 h
   (`MOVE_RESEND_AFTER_MS`). `/compte/client/projet/modifier` reopens the cards
   on the stored answers and saves through `saveMoveProjectAction`.
 - **Accueil** opens with a "Mon déménagement" card (the story in one line, or
@@ -5405,7 +5185,8 @@ This replaces the 2026-10-27 "no target" decision on that page.
 - **Entry** = where a sign-up started (`lib/signupFunnelRules.js`
   `SIGNUP_ENTRIES`): favorite / save_search / alert (AuthPromptModal, by its
   `trigger`), nudge (SignupNudge), messages, updates, login_page,
-  partner_invite (static links), price_guide (reserved), direct (no or
+  partner_invite (static links), price_guide (the guide pages' alert, a
+  prompt since 2026-11-21), direct (no or
   unknown entry). It rides to `/compte/inscription` as `?entree=`, then a
   hidden `entry` field into `signupAction`. A new sign-up link adds
   `withSignupEntry(href, entry)`; a new entry is added to the rules list,
@@ -5452,219 +5233,305 @@ This replaces the 2026-10-27 "no target" decision on that page.
   still require a confirmed number, an owner pricing decision not changed here.
 - Tests: `tests/unit/customer-signup-friction.test.js`.
 
-## Endless /listings feed (2026-11-14)
+## Fiche pratique — nothing is asked after "OK" (2026-11-12)
 
-Owner decision: the results scroll endlessly, no "Page 1 / 32". `lib/listingsFeed.js`
-(rules), `lib/listingsFeedCursor.js` (pure cursor), `GET /api/listings/feed`,
-`components/ListingsFeed.js`. `tests/unit/listings-feed.test.js`.
+**The WhatsApp questions were removed the day they shipped** (owner): after
+"OK" the agent gets the receipt only. The card below still shows answers
+agents gave on 2026-11-12 (or by tapping an old button), and renders nothing
+for every other listing. Don't add a question after "OK" without the owner.
 
-- **Two parts, never mixed.** First the exact answer to the search, 12 at a
-  time; then, only for a commune/quartier search, the same search in the
-  communes around it (`getNearbyContinuation`: within 15 km, grouped commune by
-  commune, nearest commune first, under the "Aussi à proximité de …" heading
-  with the communes and distances). "2 chambres à Kintambo" lists every
-  Kintambo match before Bandalungwa, then Ngaliema (Ma Campagne). It replaced
-  the six-card "aussi à proximité" row (`getNearbyExtras` is kept, unused by the
-  page). No continuation on a map area, a relaxed/fallback result, a km radius,
-  a landmark, an id list, a reference or an agent's portfolio
-  (`canContinueNearby`).
-- **Default order** (`orderByFor`, "complete"): exact bedroom count before more
-  rooms, up to date (confirmed/published within 14 days) before stale, real
-  photo before none, most recent activity (`LAST_ACTIVITY_SQL`: publication or
-  the agent's last availability confirmation — never `updated_at`), then
-  completeness. Every sort ends in `p.id DESC`: a total order, so OFFSET batches
-  never repeat or skip a card. The sort dropdown's label is unchanged.
-- **The browser**: the first batch is server-rendered (LCP, SEO); the next
-  batch is asked 1,200 px before the bottom (IntersectionObserver plus a
-  scroll check for browsers without it). "Voir plus" under the list is a real
-  `?page=N` link for crawlers and no-JS (that page starts at its offset and
-  shows "Précédent" back to the start). Nothing loads in phone map view.
-- **Back from a listing** restores the loaded batches and the scroll position:
-  a tap in the feed stores them in sessionStorage with a `leftAt` mark, and the
-  same search mounting within 30 minutes puts them back once. The router's
-  popstate is not observable from the component, which is why the tap is the
-  signal. In the in-app test browser neither IntersectionObserver nor scroll
-  events run without painted frames: test loading with a dispatched `scroll`
-  event, not by scrolling and waiting.
+Engine half (the WhatsApp questions, storage, the codes an answer adds):
+docs/claude/listing-data.md, same heading. `lib/practicalFacts.js` (pure),
+`components/listings/PracticalFacts.js`, `tests/unit/practical-facts.test.js`.
 
-## Map: web listings located, commune bubbles (2026-11-14)
+- `SELECT_FIELDS` reads the five columns as one `practical_facts` jsonb
+  through `to_jsonb(p)` (`PRACTICAL_SQL`), so nothing 42703s before
+  `migrations/20261112_listing_practical_facts.sql` runs.
+- The listing page shows "Fiche pratique" above the utility badges only when
+  the agent answered at least one question; an unanswered one reads "Non
+  indiqué". A flooded or difficult road and a paid visit are tinted warning.
+  Captioned "Réponses de l'agence sur WhatsApp, le <date>. Vérifiez-les
+  pendant la visite." — never "vérifié".
+- The filters need nothing new: an answer adds the utility codes the
+  "Électricité" / "Eau" / "Accès" chips already match.
+- **The visit fee is no longer asked** (owner, 2026-11-12, the day it
+  shipped). `practicalRows` drops the fee row when `visit_fee` is NULL, so
+  new listings never show "Frais de visite : Non indiqué"; an answer given
+  before keeps its row. No visit-fee filter, by the same decision.
+- Not built (owner's choice): any other way to collect these answers.
 
-From the owner's phone screenshots: prices formed rings around communes.
-307 of 592 public listings had no stored point, so `/listings` drew them on
-their commune's centre and `placeResolvedListings` fanned them onto one ring
-(89 in Limete, ~1 km across). Engine half: docs/claude/map-and-geocoding.md,
-same heading. Tests: `tests/unit/commune-scatter.test.js`, verify-pipeline §113.
+## Customer UX pass — easier from first open to after the visit (2026-11-12)
 
-- **Web forms now get a point.** `lib/adminApi.js` `geocodeListing(id,
-  { replace })` → engine `POST /admin/properties/:id/geocode` (the
-  name-checked lookup WhatsApp listings get at publish). Called without
-  waiting after agent create, agent edit (`replace` when quartier,
-  reference or commune changed — `getListingLocationText` /
-  `locationTextChanged`, lib/agentListings.js), admin create, and admin edit
-  (fill only: the admin's editor owns coordinates). Project units are never
-  touched. 114 of the 307 came from these forms.
-- **Listings that only know their commune are scattered** around its centre
-  (owner: a single bubble broke the immersion): `lib/communeScatter.js`;
-  detail in `docs/claude/map-and-geocoding.md`, "Commune-only listings scattered".
+`tests/unit/customer-ux-pass.test.js` pins all of it.
 
-## WhatsApp asks what the customer wants; "Mon projet" goes by itself (2026-11-16)
+- **One main button on a listing** (`components/app/AppListingBar.js`):
+  "Demander une visite" is the only wide button, on the right; WhatsApp is the
+  one second button; calling the agent and writing in the app sit behind "…"
+  (a Radix dropdown that opens upward, drawn only when it holds something).
+  Same contact rules and tracking as before.
+- **Sign in with WhatsApp** (`app/(site)/compte/connexion/whatsappActions.js`,
+  `WhatsAppSignInForm.js`, `/compte/connexion/whatsapp`, `lib/whatsappSignInRules.js`):
+  the number (and, for a number we do not know, the name) → the signed
+  attempt cookie (`lib/verifyAttempt.js`) → the code screen, where the person
+  sends the code from their own WhatsApp and `checkWhatsAppSignInAction`
+  opens the session once the engine matched it on that number
+  (`consumeVerifiedChallenge`). No password; a new account is created with
+  `password_hash` NULL before the proof, as a typed-number sign-up always was
+  (owner-accepted risk, 2026-11-06). Rate-limited per connection; the
+  device's saved homes and searches are merged in; CompleteRegistration only
+  for an account opened in the last hour. The login page leads with it; the
+  password form is one tap away in a `<details>` (open after a password error).
+- **An account only when needed** — this changes the earlier "a guest's heart
+  always opens the prompt" decision (FavoriteButton's header): a guest keeps
+  up to 3 homes on the device (`lib/guestSaveRules.js`); the third save is
+  kept and asks, past it the heart asks first. `AuthPromptModal` now says why
+  (`listings.authPrompt.reasons.*`) and signs in with WhatsApp in place; the
+  sign-up funnel records it under the prompt's entry (new entries `whatsapp`,
+  `visit`, `onboarding`). A visit still needs no account; its done screen asks
+  a guest to sign in to follow the answer (`entree=visit`).
+- **Back keeps your place** (`lib/useBackToClose.js`): an open overlay pushes
+  one history entry, so Android's back button (Capacitor's goBack), the
+  browser's back and the iPhone edge swipe close it instead of leaving the
+  page. Used by the app's filter sheet (its "Voir N biens" releases the entry
+  rather than racing the router) and the photo viewer and grid. iOS: the
+  native shell's `LukkaBridgeViewController` (mobile/ios/App/App/SceneDelegate.swift)
+  turns on `allowsBackForwardNavigationGestures` — needs the next app build.
+- **First-open questions** (`/bienvenue`, `components/app/AppWelcome.js`,
+  `lib/welcomeRules.js`): GET /app sends there until the `lp_welcome` cookie is
+  set (answered or "Passer"); agents never see it. Louer / Acheter / Courte
+  durée, a budget ceiling (none for short stays), up to 3 of the communes with
+  the most live listings → an ordinary /listings query, kept as the first
+  saved search on the device. Then, not before: "On vous prévient dès qu'un
+  bien correspond ?" → the sign-in prompt (alerts need an account). No tabs
+  and no back arrow on that screen.
+- Already in place before this pass, so not rebuilt: typed search like
+  "2 chambres Limete 500$" (`lib/searchParser.js`), recent searches
+  (`lib/searchHistory.js`), merging a device's homes at sign-in
+  (`mergeAnonymousData`).
 
-Engine half and the measurements: `docs/claude/leads-and-enquiries.md`,
-"Direct contact, measured". Web side:
+## App home, tightened from the owner's references (2026-11-12)
 
-- **Listing WhatsApp buttons open `components/WhatsAppIntentSheet.js`** (a
-  bottom sheet: Je veux le visiter / Est-il toujours disponible ? / Une
-  autre question) before WhatsApp. The choice pre-types its question
-  (`lib/whatsappIntent.js` `INTENT_QUESTION_FR`, through
-  `buildWhatsAppMessage({ intent })` and `resolveWhatsAppRouting(listing,
-  intent)` — the words change, never the number) and rides the tap beacon
-  (`trackLeadClick(…, intent)` → `whatsapp_clicks.intent` → the agent alert).
-  The trigger is a `<button>` and every click inside the sheet stops
-  propagation: card buttons sit inside the card's `<Link>`. Copy lives in
-  `listings.waIntent` (a namespace every layout that shows listings already
-  loads). `NEXT_PUBLIC_WHATSAPP_INTENT=off` (build time) = one tap.
-- **`/admin/contacts`** reads the intent (`lib/contactLog.js` `CONTACT_WANTS`:
-  visit / enquiry / unknown) — cards, filter `wants`, a column, CSV.
-- **Move projects are sent when saved** (`lib/moveProjectRequest.js`):
-  sign-up, login with answers and `saveMoveProjectAction` call
-  `autoSendMoveProject` — once per project (never-sent only), when it says
-  rent/buy and a city or communes (`moveRequestBlocker` accepts a city
-  alone: the engine asks that city's agencies). `sendMoveRequestAction` and
-  the console's "Envoyer aux agences" (`app/admin/move-projects/actions.js`,
-  `leads.manage`) use the same `sendMoveProjectRequest`. `MOVE_AUTO_SEND=off`
-  = the tap only. The cards and the project page say only an agency that
-  takes the request gets the number (waves, up to 3).
-- `tests/unit/direct-contact-intent.test.js`.
+Supersedes the "serif title / serif wordmark" wording in "App mode" for the
+home screen and the top bar. Layout taken from the owner's reference
+screenshots (Rightmove, Zoopla), colours and type from `DESIGN.md`.
 
-## "Visite par appel vidéo" (2026-11-16)
+- `SearchBar compact` (app home only): tabs, the location field with a
+  52px criteria button beside it (opens Ville / Type / Budget, shows the
+  count of criteria set), the button. The label stays for screen readers.
+  The card is ~220px instead of ~480px, so listings reach the first screen.
+  The website's card is unchanged.
+- The popular communes are a row of links under the card (each opens that
+  commune's results); three shortcut rows follow, always there: "Recherches
+  et alertes" (`/favoris?onglet=recherches`, which opens the saved screen on
+  its searches tab; shows the latest saved search's name when there is one),
+  "Trouver pour moi", "Combien ça coûte". They replace the "Reprendre" row
+  and the bottom "Pas encore trouvé ?" card.
+- The home title is `.u-title-page` (sans) on a shorter royal band; the top
+  bar shows the real logo (`/brand/logo-dark.png` on the royal bar,
+  `logo-light.png` elsewhere). `.u-app-serif` is still used on the welcome,
+  visit-sent and account screens and the avatar initials: not changed yet.
 
-Engine half and the why: root docs/claude/viewings.md, same heading. The mode
-follows the app's rules (`lib/visitModeRules.js`, 2026-11-13: `visit_mode`
-'video' or nothing, « (appel vidéo WhatsApp) » after the time, `&mode=video`
-on the confirmation redirect). Here: `lib/visitMode.js` (pure: the owner's
-warning, the visitor's clock), `VisitRequestDialog` (« Sur place » / « Par
-appel vidéo » above the calendar, shown once the slots API says
-`videoVisits`; video shows the payment warning), `VisitSlotPicker`
-(`visitMode="video"`: each time also in the visitor's own zone when it
-differs — « 10:00 (04:00 à New York) » and « 10:00 à Kinshasa · 04:00 à New
-York » under the pick; the zone is the browser's `Intl`, never guessed from
-the phone; Paris and Brussels share Kinshasa's clock in winter, so nothing is
-added there then), `WhatsAppIntentSheet` (second step after « visiter » when
-the agent takes video visits, intent `video_visit`), `AgentVisitAvailability`
-(the switch, saved on its own by `saveVideoVisitsAction`), the agent's
-reminder banner (the card's « · Appel vidéo WhatsApp demandé » is the app's),
-`/admin/viewings` (filter `mode`, a chip), the customer's visit timeline.
-`lib/agentAvailability.js` reads `video_visits` through `to_jsonb` (works
-before the migration; only an explicit false turns it off).
-`tests/unit/video-visits.test.js`.
+**Later the same day (owner: "looks like a cheap app"), the home was rebuilt
+so homes carry it.** This replaces the blue band, the shortcut list and the
+pills-under-the-card of the paragraph above.
 
-## Detail-page photos on a slow link (2026-11-17)
+- `components/app/AppHomeHero.js`: the website's own hero picture
+  (`getHeroSettings()`, else `Hero/hero-sunlit.jpg`; the CMS credit shows when
+  there is one) running up under the top bar, title in `.u-title-hero` (sans,
+  owner's choice) and the live count on the sky. A royal tint on the top of
+  the sky only, for the logo and title. Scroll: the photo moves at a third of
+  the page's speed and grows a little, the title lifts away (motion
+  `useScroll`/`useTransform`; off under reduced motion).
+- `AppTopBar` is clear over the photo on `/` (white logo) and turns white
+  with a hairline past 150px of scroll; the two logos cross-fade.
+- Under the compact search card (now `rounded-card`, no outline): a quiet
+  "Reprendre : <saved search>" line when the customer has one, then
+  "Ajoutés récemment" as a sideways rail of `components/app/AppRailCard.js`
+  (the 5 newest, photo 4:3 with nothing around it, `.u-price`), three small
+  shortcut tiles, the communes as a quiet chip row, the other 3 newest as
+  `AppListingCard` ("Aussi en ligne"), then "Où chercher".
+- `AppListingCard` (also the app's results list): `rounded-card`, soft shadow
+  instead of an outline, `.u-price`. `components/app/AppVerifiedMark.js` is
+  the app's one use of brass: "Agent vérifié" on the photo only when
+  `agent_verification_level` is set, nothing otherwise.
+- Motion: one entrance (title, card, rail cards sliding in), lower sections
+  settle once as they scroll in. Transform only, never opacity, as before.
+- The active tab's icon is filled (heart, person).
 
-Reported from the owner's iPhone: "2/8 photos" on a grey frame. Measured from
-Kinshasa: ~260 ms round trip to the Paris VPS, ~1.6 s per photo even when the
-optimiser answers from cache (connection, TLS and TCP slow start, not bytes or
-server time). Photo 2 was only mounted once the swipe was half done
-(`Math.round` of the scroll position), so the first swipe always waited.
+## App results list, from the owner's reference (2026-11-12)
 
-- `CardImageCarousel` mounts the slide being swiped to on the swipe's first
-  pixel (`Math.floor`/`Math.ceil` of the position), on every carousel.
-- `preloadAhead` (PhotoGallery passes 2): once the cover's `onLoad` fires,
-  photos 2–3 are fetched, never with Data Saver and never while the carousel
-  is `display:none` (it renders hidden on desktop). After the cover, so it
-  never competes with the LCP image.
-- Slides after the cover are `loading="eager"` (they mount only when wanted;
-  lazy loading in a horizontal scroller waited until nearly on screen). The
-  cover keeps next/image's default, so feed cards below the fold stay lazy.
-- The phone gallery shimmers (`loadingShimmer`); the band stops on each slide
-  once its photo has loaded.
-- Checked in a browser at 375 px: photos 1–3 loaded before any swipe; at
-  1024 px the hidden carousel mounted only the cover; /listings cards
-  unchanged (lazy, one photo each). `tests/unit/photo-swipe-preload.test.js`.
-- The CDN came the same day: see "Cloudflare in front of lukkaplace.com".
-- **Thumbnails and visible arrows on the phone gallery** (same day, owner's
-  reference site). Under the edge-to-edge photo, a strip of 80 px thumbnails
-  (`sizes="80px"`, `fetchPriority="low"`): a tap jumps there through
-  `controlRef.goTo` (useImperativeHandle), and the strip keeps the current
-  one centred as the visitor swipes. It replaces the dots (`showDots`). The
-  carousel takes `arrows="always"` here only: round 40 px arrows padded to
-  44 px by `.u-hit`. Cards keep `arrows="hover"`, hidden on a phone (the
-  TOUCH note in CardImageCarousel). A jump of more than one photo is
-  instant, so the photos skipped over are not loaded. Desktop mosaic
-  unchanged.
+Phone layout of `/listings` in app mode; the website and the desktop layout
+are unchanged. `tests/unit/app-mode.test.js`, "app results list".
 
-## Cloudflare in front of lukkaplace.com (2026-11-17)
+- **The filter bar is the top bar.** Before this, FilterBar scrolled away on
+  `/listings` (a sticky box cannot leave its parent, and its wrapper is only
+  as tall as the bar), leaving the logo bar alone on screen. In the app, list
+  view, below `lg`: the page gives that wrapper `display: contents` and the
+  marker `data-app-results`; `body:has([data-app-results]) [data-app-top-bar]`
+  (globals.css) hides AppTopBar; FilterBar is `sticky top-0` with `-mt-16`
+  (it sits where the top bar was) and leads with a back arrow to `/`. The
+  full-screen map view has no marker, so its top bar and offsets are as before.
+- **It tucks away** (`tucked`): slides off while the list scrolls down, back
+  as soon as it scrolls up; never while someone types in it, never in the
+  first 160px. The app's bar keeps its height (no `condensed` shrink).
+- Row 1: back, the search box, Filtres as an icon with its count. Row 2: the
+  city picker (no "Recherche dans :" prefix) and the two duration chips.
+- **Sort is on the count line** (`components/app/AppSortButton.js`), naming
+  the order in force; it opens `components/SortSheet.js`, the one sort sheet
+  the website's floating pill also uses. The app's floating bar is two solid
+  ink buttons, Carte and Alerte (`SaveSearchButton variant="pill" tone="solid"`).
+- **AppListingCard**: the listing's own photos swipe (`CardImageCarousel`,
+  chip "2/5"), an agency line when `displayableAgencyName` accepts the name,
+  and the card settles once as it scrolls in (motion, so the list drops the
+  CSS `u-stagger-in-view` in app mode). "Nouveau" is a white chip with ink
+  text: blue stays for actions.
 
-Owner decision, for photo speed from Kinshasa (~260 ms round trip to the Paris
-VPS, ~1.6 s per photo). The domain is registered at GoDaddy; its nameservers
-moved from Hostinger's `dns-parking.com` to Cloudflare (`gordon` / `natasha`)
-on 2026-11-17, every record copied. Only `@` and `www` go through Cloudflare
-(orange); `engine` (WhatsApp webhooks), `admin` (Hostinger), mail, `ftp`,
-`staging`, `consultancy` stay DNS-only (grey).
+## App pass 3: listing page, loading, touch, the rest of the screens (2026-11-12)
 
-- **The visitor's address is `lib/clientIp.js` `clientIpFromHeaders`, every
-  reader.** Measured behind Traefik: it replaces any client-sent
-  X-Forwarded-For / X-Real-IP with the address that connected (one entry,
-  unforgeable) and passes CF-Connecting-IP through untouched. So
-  CF-Connecting-IP is believed only when that connecting address is in
-  Cloudflare's published ranges (`CLOUDFLARE_RANGES`); otherwise a direct
-  request could choose its own address and dodge the admin-login throttle
-  or the referral fraud checks. Before Cloudflare this changes nothing.
-  `tests/unit/client-ip.test.js`.
-- **Proxy changes on the VPS (not in git, `/docker/n8n`)**: lukkaplace.com's
-  certificate comes from a second resolver, `myhttpchallenge` (HTTP-01 on
-  :80, storage `/letsencrypt/acme-http.json`), because the original
-  `mytlschallenge` (TLS-ALPN) cannot pass through Cloudflare. Its old
-  lukkaplace.com certificate was removed from `acme.json` so the new
-  resolver would issue one (Traefik skips a domain any stored certificate
-  already covers). `engine` and n8n stay on `mytlschallenge` (grey records).
-  `dynamic/lukkaplace.yml` has a `lukkaplace-images` router for
-  `/_next/image` that sets `Accept: image/webp,…`: Cloudflare's free plan
-  keeps one copy per URL whatever `Vary: Accept` says, so a JPEG fetched by
-  a client without WebP would otherwise be served to every phone. Backups:
-  `~/deploy-backups/20261117-195649-client-ip/`.
-- **Cloudflare cache rule** "Listing photos" (URI Path starts with
-  `/_next/image`, eligible for cache, Edge TTL from Cache-Control) is what
-  keeps photos at the edge; `/_next/static` is cached by extension already.
+App mode only unless stated. Tests: `tests/unit/app-mode.test.js` (the four
+tests added at its end).
 
-## Listing page: story first, one "Équipements", compact phone card (2026-11-18)
+- **Listing page.** `components/app/AppListingHeader.js` replaces AppTopBar
+  there (`[data-app-listing]` hides it, as `[data-app-results]` does on the
+  list): on a phone the photo runs to the top (`max-sm:-mt-16`), the bar is
+  clear with a white back disc, then white with the price, the place and the
+  heart once the photo has scrolled away. Title block: price, what it is, the
+  place, then the rooms as icons (`SPEC_ICONS`); no blue capital label. Below
+  `lg` the app shows `AppAgentRow` (name, brass mark, link to the agent's
+  page) instead of EnquiryCard + PricePanel, since AppListingBar already
+  carries WhatsApp, chat and the visit; the similar-homes alert card follows
+  the location. "Biens similaires" is `AppRelatedRail` (AppRailCard), and the
+  history is RecentlyViewed's `strip`. `PhotoGallery clearBack` moves the
+  "Annonce vérifiée" badge clear of the back disc.
+- **Website fix:** PricePanel's "/ mois" was ink on royal blue (unreadable);
+  it passes `periodClassName` white now.
+- **The photo grows into the listing** (`lib/appPhotoHandoff.js`, React
+  `<ViewTransition>`, no config needed in this Next version): app cards and
+  the gallery's phone block share `listing-photo-<id>`. The page streams
+  behind a loading screen, so the tapped card leaves the URL of the image it
+  was showing and `AppListingSkeletonPhoto` draws it in the gallery's place
+  under the same name. Checked in Chromium: two transitions with that group
+  (card → loading photo → gallery). Does not run on browser back, and needs
+  Chromium 125+ / recent Safari; elsewhere the page simply opens.
+- **Loading screens:** `components/app/AppSkeletons.js`; SiteLoading and the
+  listing's loading.js return them when `isAppRequest()`.
+- **Pull to refresh:** `components/app/AppPullToRefresh.js` (mounted by the
+  site layout in app mode), rules in `lib/appPullRules.js`: `/`, `/listings`,
+  `/favoris`, `/messages`, `/compte/client/*`; passive listeners; a disc, the
+  page never moves; `router.refresh()`. Not tested with a real finger.
+- **Vibration:** 18 ms when a visit request is sent (Android only; an iPhone
+  WebView needs a native haptics plugin, not installed).
+- **One family:** `.u-app-serif`, `lib/appFont.js` and its font download are
+  gone; the welcome, visit-sent and account titles are `.u-title-hero`,
+  avatar initials are bold sans.
+- **Place lines** on app cards are `locationLine` ("quartier, commune", the
+  city only outside Kinshasa), not the website feed's `feedLocationLine`.
+- **Shapes:** saved rows, saved-search rows, the account and agent menus and
+  the booking's listing row are `rounded-card` with the card shadow.
+- **Filter sheet:** duration, rooms and bathrooms stay on one row (`oneRow`,
+  swiped if needed); the main button no longer dims while the count loads.
+- **Welcome:** the first question is three tiles with icons.
+- **Measured (dev image optimiser, WebP):** the hero's 640w file is 18 KB;
+  listing photos are about 25 KB at 640w and 38–45 KB at 828–1080w. First
+  screen of the home ≈ hero + two rail photos. JavaScript size was not
+  measured (needs a production build).
+- `DESIGN.md` has an "In the store app" section.
 
-Owner, after a reference site (sleek photos, the description right under
-them). `tests/unit/listing-page-story.test.js`.
+## App pass 4: Activité tab, commune guide, video visit, fiche pratique tiles (2026-11-13)
 
-- **Story first.** The section menu, then `PropertyDescription` right under
-  the price and title: the description cut to four lines with "Lire la suite"
-  (`components/listings/ReadMoreText.js`: CSS line-clamp, the button only when
-  a ResizeObserver sees more text than the cut; labels `agent.portfolio.readMore`
-  / `readLess` resolved on the server), then the key features. The menu lists
-  Caractéristiques first, in page order. Most live descriptions are one or two
-  lines, so the button is rare.
-- **One "Équipements" card** (`components/listings/ListingEquipment.js`) for
-  the utility codes and the practical details (`PracticalDetails.js` now holds
-  helpers only); `UtilityBadges.js` is gone. A utility code wins over the
-  detail flag it repeats (`groupe` / `has_generator`, `solaire` /
-  `has_solar`). Captioned "Déclaré par l’agent", never "vérifié".
-- **Compact phone agent card** (`EnquiryCard compact`): agent, WhatsApp, and
-  "Ajouter à mes visites" as a link (`AddToVisitCartButton variant="link"`).
-  Message, Visit and Call are MobileListingBar's under the same conditions.
-  The visit dialog stays mounted with a zero-height anchor so the bar's
-  "Visiter" (OPEN_VISIT_EVENT, answered by the copy with an offsetParent)
-  still opens it. The desktop rail keeps the full card.
-- **Second pass, a smoother flow (same day, owner, after the big portals).**
-  One white column, sections separated by a hairline (`RULE` in the page),
-  in this order: opening block (price, "≈ … FC" as a quiet line with the rate
-  date left to the `<Price>` tooltip, the heading, the address detail,
-  `components/listings/ListingFactsRow.js` — type · rooms · bathrooms ·
-  surface… with the cards' short labels, a guarantee-only deposit, then the
-  reference on its own line), the section strip (Caractéristiques, Coûts,
-  Emplacement; "Aperçu" left it, `#apercu` stays on the facts row), the agent
-  as one row on phones (`ListingAgentRow`), description and features,
-  Équipements (flat now), the market median, **the entry-costs breakdown —
-  the one card left, just before the map** (owner: a selling point), the map,
-  and on phones "Contacter l'agence" with the compact EnquiryCard (no header,
-  no frame). The KeyFacts grid, the dark PricePanel, the phone's "Voir le
-  profil" link and its alert card left the main column; the desktop rail
-  keeps EnquiryCard, the profile link, PricePanel and the alert, and the one
-  phone alert is the one after "Biens similaires".
+From the owner's six app mock-ups. Tests: `tests/unit/app-mode.test.js`
+(its last three tests), `practical-facts.test.js`, engine verify §112.
+
+- **Activité** (`app/(site)/activite/page.js`, `lib/appActivityRules.js`):
+  a fourth tab (Rechercher, Enregistrés, Activité, Compte). The visit that
+  needs the customer first leads, on a royal card with four steps (Demandée,
+  Confirmée, Visite, Votre avis); under it, the notifications inbox by Kinshasa
+  day. Nothing new is stored: visits are `getCustomerInquiries` +
+  `groupCustomerVisits`, the feed is `listNotifications`, rows open through
+  `/compte/client/notifications/<id>`. The card's buttons open "Mes visites",
+  where answering and changing the time already live. Signed out it explains
+  and offers sign-in; it never redirects. The bell opens it; the tab carries
+  the unread-alerts badge. `activeAppTab` puts the inbox and the visits pages
+  under it.
+- **Commune guide** (`app/(site)/commune/[slug]/page.js`,
+  `lib/communeGuideRules.js`, `components/app/AppGuideHeader.js`): one of
+  Kinshasa's 24 communes (`communeFromSlug`, else 404). Photo of a live
+  listing there (none when no listing has one), live count, median rents for
+  1–3 bedrooms from `getPriceGuides` (absent below its minimum sample, each
+  linking to `/combien-coute/<slug>`), quartiers with counts
+  (`getListingStats`), a rail of what is online, two articles, and one fixed
+  button: `QueryAlertButton` on `commune=<name>`. Not indexed (the indexed
+  commune page is `/location/<commune>`). No tab bar there. Reached from the
+  home screen's commune chips (`guideSlug`, computed on the server so the
+  home does not ship the quartier data file).
+- **Video visit** (`lib/visitModeRules.js`, AppVisitBooking, the visit
+  action): "Sur place / En vidéo" on the app's booking screen. A video
+  request posts `visit_mode=video`; the action appends
+  "(appel vidéo WhatsApp)" to `requested_time` — the phrase every engine alert
+  already prints, so no new template — and sends `visit_mode` to the engine,
+  which stores it on the viewing request (root docs/claude/viewings.md). The
+  customer's cards (Activité, Mes visites) and the agent's request card say
+  it. The picked hour is also shown on the phone's own clock when that differs
+  from the listing's (`deviceTimeNote`), for customers abroad. The website's
+  visit dialog is unchanged (on site only).
+- **Fiche pratique** in the app: `PracticalFacts app` draws the answers as
+  two-up tiles. It still renders only for a listing whose agent answered —
+  the WhatsApp questions were removed on 2026-11-12, so few listings have it.
+- **Not built** from the same mock-ups, and why: the map's drawn zone and
+  result sheet (Google Maps refuses `localhost`, so it cannot be developed or
+  checked in the preview), and the agents' guided camera (the store build
+  declares no camera permission; it needs a new app build first).
+
+## A zone drawn on the map (2026-11-13)
+
+The owner's app design: draw a shape on the listings map with a finger and see
+only the homes inside it. `lib/mapZone.js` (pure), `components/MapZoneDraw.js`,
+`tests/unit/map-zone.test.js`.
+
+- **In the URL**: `zone=lat,lng;lat,lng;…` (3 to 24 corners, 5 decimals). A
+  malformed value is no zone at all. Drawing also sets the map's box
+  (`sw_lat`…) to the zone's own; clearing removes both.
+- **One definition of "inside"**: `parseListingsSearchParams` returns `zone`
+  and, with a zone, `bounds` = the zone's box (on a phone the URL's box follows
+  every pan, so the list would otherwise show zone ∩ screen). `getMapMarkers`
+  keeps only listings whose OWN coordinates are inside the shape
+  (`pointInZone`); one placed at its commune's centre for want of coordinates
+  is left out, never claimed. The list page gets its ids from that same read,
+  so pins, the count and the list agree.
+- **Drawing**: the pencil (bottom right) puts a `touch-none` layer over the
+  map; the path is thinned (`simplifyScreenPath`, Douglas–Peucker), turned
+  into places with the map's projection, and handed to ListingsMap's
+  `setZone`, which writes the URL (`router.replace`) and frames the zone. A
+  tap or a flat stroke is not a shape. The zone in force is a dashed Google
+  polyline with a faint fill; the blue is `--blue` repeated as a hex, since
+  Google's shapes cannot read CSS variables.
+- **App only** (`zoneDraw={appMode}` from ListingsSplitView).
+- **Cannot be developed locally**: the Maps key refuses `localhost`. The rules
+  and the server filter are tested locally; the drawing itself is checked on
+  the live site: done 2026-11-13 with scripted pointer strokes (a circle gave
+  a 24-corner zone, 262 pins became 8, all inside; "Effacer la zone" restored
+  them). `ZONE_DRAW_PUBLIC` in lib/mapZone.js is true since; false hides the
+  pencil again except where `localStorage.lp_zone === '1'`. Not yet drawn
+  with a real finger.
+- Not built from the same mock-up: the bottom sheet listing the zone's homes
+  (the existing "Voir N biens" / "Liste" controls show them) and the
+  power / water / parking chips on the map.
+
+**Map chips and result sheet (same day).** `MapQuickFilters` gains three
+one-tap chips after Prix / Chambres / Type: Électricité, Eau, Parking
+(`QUICK_AMENITIES`; the filter sheet's own keys, in the same `amenities`
+param, `toggleAmenityParam` in lib/mapQuickFilters.js). In the app the phone
+map's "Voir N biens / Liste" pills give way to `components/app/AppMapSheet.js`
+(`resultSheet={appMode}`, loaded with next/dynamic): one line over the map —
+"N biens dans votre zone" with a zone, "N biens sur la carte" without — that
+opens into the first 12 homes as `AppSavedRow`s. Its ids are the map's own
+(`onVisibleIdsChange`), read through `/api/listings?ids=` only once opened;
+it floats above Google's attribution line and steps aside while a pin's card
+is open. Not built: the sheet's sort and the "above the median rent" line.
+
+**App home: market figures and the card slot (2026-11-13).** Under the listings rail the app home shows the website's own `HomeMarketExplorer` (same `marketCommunes(getPriceGuides())` feed and 60-second copy as HomeMarketBand), then `components/app/AppPromoCarousel.js`: a card slot fed by `lib/appPromoRules.js` `promoItemsFromArticles` (the latest guides and news; a card without a cover draws no picture). The slot takes plain `{ href, title, kicker, imageUrl }` items so its feed can become partner agencies later without a layout change. **The zone's line** is now solid brand blue, 3.5px, and keeps up to 64 corners (`MAX_ZONE_POINTS`) so it follows what was drawn.
+
+**Store legal requirements (2026-11-14).** `/confidentialite` is the stores' Privacy Policy URL and `/contact` their Support URL; the values to paste are in `mobile/store/google-play-listing.md`, "Legal requirements". The policy text is `lib/legal/privacyPolicy.js` (French and English, same section ids in the same order; `#suppression` is the stores' deletion link and must keep its id): every sentence describes what the code does, so a new data flow (a permission, a third party, something stored about a device) changes that file in the same commit. It is plain-language, not lawyer-reviewed. `lib/legal/contact.js` holds the one e-mail address (the terms' own, article 1) and the desk WhatsApp number. `/contact` shows WhatsApp and e-mail and states no opening hours or answer time (none decided). In the app the footer is gone, so `components/app/AppLegalLinks.js` puts Aide et contact / Confidentialité / Conditions as three small links under "Se déconnecter" on both Compte screens (`/compte/menu`, `/compte/agent/menu`). `tests/unit/store-legal.test.js`.
 
 ## Marketing plan, first fixes (2026-11-21)
 
@@ -5697,16 +5564,6 @@ week before; the sign-up nudge made 2 accounts from 197 showings in 30 days.
   78 of 199 indexed landings had ≤ 2. Communes, cities and Kinshasa-wide type
   pages keep "from 1". Landing pages now carry the first listing photo as
   `og:image` (WhatsApp / Facebook previews showed none).
-- **Crawl links (SEO plan 2026-11-26)**: Google had never seen 30 of 57
-  sampled sitemap pages. Landing pages page through every listing at
-  `?page=N` (24 a page, each self-canonical, past the last page a 404) with a
-  numbered pager; an all-types landing is titled after its two biggest kinds
-  (`landingTitleTypes`, "Appartements et studios à louer à Limete, Kinshasa ·
-  162 annonces"); every listing ends with "Explorer <commune>"
-  (`components/listings/ListingExploreLinks.js`: commune × type, commune and
-  price page, only pages the sitemap lists); the price hub is "Prix des loyers
-  à Kinshasa en {year}", grouped by commune, and each price page links its
-  neighbours (`lib/priceGuideLinks.js`). `cachedPriceGuides` (5 min) feeds them.
 - **Sitemap dates are real**: no more `lastModified: now`. Home and /listings
   carry the newest listing's date; static, discovery and landing pages none.
 - **Structured data**: the site is an `Organization` (was `RealEstateAgent`,
@@ -5739,138 +5596,151 @@ week before; the sign-up nudge made 2 accounts from 197 showings in 30 days.
     `ig_inapp`, `webview`…). `grep -E '\[(wa-sheet|lead-click)\]'` in the web
     pm2 log: opens without chooses = people leave the sheet; chooses without
     lead-click lines = taps lost on the way.
-    - **`host` for web views (2026-12-01).** From 2026-11-27 a third of the
-      sheet's opens came from plain Android web views (`ua: webview`) — 28 of
-      their 35 taps from Facebook ads but not Facebook's own in-app browser,
-      ~24 % of opens leading to a choice vs ~67 % in a browser. The app is not
-      the cause: `push_devices` was empty. Both lines now carry `host` for a
-      web view (`webviewHost`): a known app mark, else the `X-Requested-With`
-      package name, else up to two extra product tokens after `wv)`, else
-      `unknown` — never the full user agent or the device. Read with
-      `grep -a '"ua":"webview"' | grep -ao '"host":"[^"]*"' | sort | uniq -c`.
-      `tests/unit/webview-host.test.js`.
-    - **Double `open` lines are kept on purpose** (owner, 2026-12-01): in web
-      views one tap is often logged as two `open` lines in the same second
-      (24 of 172). A 1.5 s dedupe was shipped and taken back the same day;
-      when reading the funnel, count opens of the same listing within ~2 s
-      as one.
   - **The listing page's triggers are real links** (`WhatsAppIntentButton
     standalone`, MobileListingBar and EnquiryCard): `<a href=wa.me…>` until
     hydration, then the sheet. Cards keep the `<button>` (they sit inside a
     card link). A tap before hydration reaches WhatsApp unrecorded.
 
-## Listing queries read columns, not to_jsonb(p) (2026-11-24)
+## Measurement fixes (2026-11-21)
 
-Supabase warned that the project was depleting its Disk IO budget. The cause
-was swap on the Nano compute (≈0.5 GB RAM, ≈435 MB swapped). Our listing
-queries made it worse: `properties.embedding` (vector(1536)) is 90% of every
-row, and each `to_jsonb(p) ->> 'col'` serialised the whole row, vector
-included, once per call per row. Measured on production: one such read over all
-listings took 97 ms against 0.7 ms for the column. The public card query
-(about 15 of them) took 614 ms and became 49 ms with identical rows; the
-"Meublé" filter count went from 168 ms to 14 ms. It was the database's
-biggest consumer (190k calls, ~37 h since January).
+Three gaps found while reading the Facebook-ad traffic.
+`tests/unit/measurement-fixes.test.js`, engine verify-pipeline §128.
 
-- **Read the column**: `p.moderated_at`, `p.furnished IS TRUE`, plain columns in
-  `jsonb_build_object(...)` (`DETAILS_SQL`, `commercial_specs`). Where a caller
-  relied on the old text form, `to_jsonb(p.col) #>> '{}'` gives the same text
-  (`availability_confirmed_at`, `auto_paused_at`, `development_id`,
-  `unit_label`, the admin entry costs).
-- **Why the pattern existed**: "survive running before the migration". Every
-  one of those columns now exists in production (checked 2026-11-24), and the
-  comments that said "swap back once applied" have been acted on. A NEW
-  column still follows the 42703 rule: read it through a SAVEPOINT or a
-  narrow expression, never through `to_jsonb(p)`.
-- `utilities` now arrives as `[]` instead of JSON `null` on rows that stated
-  none (`normaliseUtilities` treats both alike).
-- `to_jsonb(a)` on `agents` and on the small `customer_move_projects` /
-  `partners` tables is untouched: no vector there.
-- Guards: `tests/unit/no-whole-row-jsonb.test.js` (every lib module that
-  queries `properties p`) and engine verify-pipeline §131 (services, scripts).
-  Engine twins changed in step: `agentRanking`, `agentStatusCheck`,
-  `availabilityCheck`, `listingAutoPause`, `agentDigest`, `geocoding`.
+- **The landing query is stored** (`page_views.query`, engine
+  `migrations/20261121_page_views_query.sql` — **run it at deploy**; the code
+  works before it: `recordPageView` falls back on 42703 and skips the query
+  tier for a minute). `path` drops the query, so an ad opening
+  `/listings?ville=toutes&transaction_type=location` looked like a plain
+  `/listings` visit. `SitePageViewTracker` / `ListingViewTracker` send
+  `cleanLandingQuery(window.location.search)` and `lib/trackIngest.js` cleans
+  it again (`lib/landingQuery.js`): a WHITELIST of `/listings` filters and
+  `utm_*`, one value per key, ≤80 characters per value, no phone-shaped value,
+  ≤400 in all (the migration's CHECK). No `q`, phone, name, token, code, click
+  id or map coordinates — a key nobody thought of may carry a person.
+- **Plausible goals** (`lib/plausibleGoals.js`): `WhatsApp tap` (in
+  `trackLeadClick`), `Account created` (a customer account created on
+  /compte/inscription or activated on /compte/activer), `Alert created` (a
+  saved search the API answered `added` — it now returns `{ ok, status }` —
+  or the alert a "Mon projet" created). Server Actions queue a goal in the
+  `lp_goal` cookie (`lib/plausibleGoalServer.js`, 10 min, goal names only,
+  never for a demo account); `components/PlausibleGoals.js` (root layout)
+  fires it on the next page and clears it. Sent through Plausible's own queue
+  shim; nothing throws when Plausible is blocked. **The owner must add the
+  three names as custom-event goals in the Plausible dashboard**, exact
+  spelling, or Plausible shows nothing.
+- **Agent sign-ups send CompleteRegistration** (`registrationAdEvent`,
+  `lib/adTrackingRules.js`): `reg-a-<agent id>`, `content_name` "Compte agent"
+  / `content_category` "agent" (customers keep `reg-c-<id>`, now with "Compte
+  client" / "customer"), browser + server under one id as for customers. It
+  fires when the agent's number is proven for the FIRST time (code on
+  /compte/agent/inscription/verifier, the WhatsApp proof, or a login that
+  collects a pending proof) — what completes an agent sign-up; the form submit
+  only creates an unproven row and sends nothing. Nothing leaves without a
+  pixel id (`metaPixelId` null = no-op) or consent. The browser copy waits in
+  `lp_adq` for the next storefront page (AdTracking is mounted in `(site)`
+  only; the agent lands on /compte/agent/parametres); the server copy goes at
+  once. TikTok gets the event without the content fields.
+- **Not on this branch:** production's `feat/agent-app-push` "Continuer avec
+  WhatsApp" sign-in (`checkWhatsAppSignInAction`) fires `reg-c-` on a new
+  account's first proof; when merged it should also queue `Account created`
+  and pass `registrationParams('customer')`.
+## Price guide and agent profile SEO (2026-11-21)
 
-## Crawlers on the agent directory's filters (2026-11-24)
+From the marketing plan: the price guide (`/combien-coute`, ~5,000 price
+observations, every commune × bedrooms median from 5 listings) is the site's
+unique asset, but only the homepage linked to it, it showed no date, carried
+no structured data and asked for nothing; ChatGPT already sends the
+best-converting visitors, and assistants cite dated, sourced figures.
+Pure rules: `lib/priceGuideSeo.js`, `lib/agentProfileSeo.js`.
+`tests/unit/price-guide-agent-seo.test.js`.
 
-Each commune chip on `/agents` links to one more combination (up to five
-communes × rent/sale × verified), so the filtered URLs never run out. Measured
-that day on production: `/agents` was rendered about twice a second (two
-directory queries each) while people opened it 24 times in 24 hours; 84 % of
-the requests reaching the web app were crawlers walking those combinations
-(GPTBot, Reflectionbot, a crawler from Meta's network, and a scraper rotating
-Chrome user agents from 30 addresses). It was most of Supabase's egress (~3 GB
-a day of query results).
+- **"Mis à jour le <date>" is a date from the data**, never the request's
+  clock. `lib/marketGuide.js` gives every guide row a `seen_at` (a Lukka
+  listing: the later of creation and approval; an observation:
+  `last_seen_at`, refreshed by the nightly collection) and the guide query
+  returns `updated_on` = the newest one behind the commune × bedrooms pair,
+  on the Kinshasa calendar (`UPDATED_ON_SQL`, also in the pre-migration
+  fallback). `getPriceGuides` → `updatedOn`; the index shows the newest across
+  all guides. Both pages say what the date means (`home.prices.updatedNote`).
+  **Not yet run against production** (a read-only probe was not permitted in
+  the building session): run the guide query once `BEGIN READ ONLY` before
+  deploying — `getPriceGuides` returns `[]` on any SQL error, which would
+  empty the guide, the homepage band and their sitemap entries.
+- **Structured data**: a schema.org `Dataset` on each guide (question as name,
+  answer + range + sources as description, the method text as
+  `measurementTechnique`, the commune as `spatialCoverage`, `dateModified`
+  from the data, creator/publisher the site Organization `@id`, the median
+  with p25/p75 and the listing count as `variableMeasured`) and on the index
+  (each guide as `hasPart`). No `distribution`: there is no file to download.
+- **Share image**: `combien-coute/[slug]/opengraph-image.js` (+ twitter twin),
+  the Indice Lukka card style — question, median, count, range, date. French
+  always; an unknown slug is a 404.
+- **Links to the guide**: the landing pages' "Le marché en chiffres" (a
+  commune page lists its guides by bedrooms with the guide's median; other
+  pages link the index — never a slug that does not exist), the listing
+  page's market line (`MarketMedianLine`: the guide for the listing's commune
+  × bedrooms, long-term rentals only; below the 1,000-listing threshold the
+  line is that link alone, with no figure, so the owner's hidden median stays
+  hidden), and "Prix des loyers" in the footer's Annonces column (code-level,
+  `components/Footer.js`). Pages that only link read `cachedPriceGuides()`
+  (`lib/memo.js`, 5 min, a failed read not kept).
+- **The guide's alert sends listings, not prices**: "Nouvelles locations à
+  <commune>" saves the guide's own search (`guideAlertQuery`: rentals, the
+  commune, at least that many bedrooms, long term; `ville` outside Kinshasa)
+  through `QueryAlertButton` with `trigger="price_guide"` — signed in, the
+  usual confirm; a guest, `AuthPromptModal` with sign-up entry `price_guide`
+  (now in `PROMPT_ENTRIES`). The copy says it is not a price report. A monthly
+  price report does not exist; build it before promising one.
+- **Agent profiles** (`/agents/[id]`): the meta description is built from the
+  public name (never a phone number — "Une agence"), the declared communes
+  (three, then "et N autres communes") and `live_listing_count`; the bio is no
+  longer the description. og:image = the agency logo (https), else the
+  newest public listing's photo, else the layout's default card (passed on
+  from `parent`, since a page's `openGraph` replaces the layout's).
+- **Sitemap**: agent profiles with at least one public live listing
+  (`getSitemapAgents`, `lib/agencies.js`): active, not deleted, not a demo
+  number (`notDemoAgentSql`), not `is_test`; `lastModified` = their latest
+  listing activity (created/updated), none when unknown.
 
-- **Search engines and AI assistants are never closed out or turned away
-  (owner, same day): chatbots bring direct customers; "the goal is to bring us
-  as many people as possible."** For a few hours `app/robots.js` disallowed
-  `/agents?` and the filter links were `rel="nofollow"`; both were reverted.
-  When a crawler is expensive, make the page cheaper instead. Filtered pages
-  stay `noindex` (they were before), which keeps them out of results without
-  stopping anyone.
-- `middleware.js` + `lib/directoryCrawlGuard.js` refuse only an ANONYMOUS
-  script wearing Chrome's name on a FILTERED directory URL: the user agent
-  says Chrome, names no bot (`isNamedCrawler`: bot, crawl, Google, Bing,
-  GPT, Claude, Perplexity, Meta, WhatsApp, preview… — Googlebot and Bingbot
-  put "Chrome/" in their user agent and send no Sec-Fetch headers), sent no
-  `Sec-Fetch-Mode`, and does not come from Meta's network (`isMetaAddress`,
-  AS32934 — Meta AI and the Facebook / WhatsApp link previews). It gets a
-  small 403 page (link to the plain directory, `x-lukka-crawl-guard:
-  directory-filters`) before anything renders. Chrome has sent Sec-Fetch-Mode
-  on every navigation since 2019; iOS Chrome ("CriOS") is not matched. The
-  matcher has one literal entry per filter key (Next reads it at build time),
-  so the plain directory and the rest of the storefront never reach the proxy.
-- `tests/unit/directory-crawl-guard.test.js` pins all of it, the exemptions
-  and the open robots.txt included.
+## Trust and search pass (2026-11-27)
 
-## The hero's city, always on screen (2026-12-01)
+The owner's list after comparing with Zillow, Rightmove and Zoopla. Branch
+`feat/app-design-customer`, which was first synced with production's web code
+the same day (c22b2f70). `tests/unit/trust-features.test.js`.
 
-Owner, from a phone screenshot: the hero said "Partout en RDC : Kinshasa,
-Lubumbashi, Bukavu…" while the card defaulted silently to Kinshasa ("Voir 865
-biens" — Kinshasa's count, since no `ville` means Kinshasa), its pills were
-Kinshasa communes, and the Ville select sat folded behind "Plus de critères"
-on a phone. Someone in Lubumbashi read it as "nothing in my city".
-
-A one-box version (no select; cities listed in the place box) was built and
-dropped the same day. **Owner: visitors want to select the city — keep it as
-simple as the desktop card.** Don't remove the select again.
-
-- **Ville is never folded** (`SearchBar.js`): on a phone it sits above the
-  commune box, full width; the fold is Type, Chambres and Budget. Each option
-  carries its live count for the tab ("Lubumbashi (21)", "Toutes les villes
-  (894)"), from `getCityListingCounts('location' | 'vente')` on the homepage
-  (lib/publicCities.js, 60 s, the public gate, a row with no `city_id`
-  counted as Kinshasa's like `cityClause`, scoped by `purpose`). Courte durée
-  shows names only (its count is narrower than any tab's). A failed count
-  shows names only; a city missing from a working count shows (0).
-- **The commune box follows the city** (`city` prop on `LocationAutocomplete`,
-  `/api/locations/autocomplete?city=`): outside Kinshasa the empty box lists
-  every commune of that city, those with listings first, and typed letters
-  match that city's communes first (from one letter). Typing a Kinshasa place
-  still finds it. The placeholder names the city's own communes ("Ex. :
-  Annexe, Kampemba", `heroPlaceholderIn`). `remote` remembers which city it
-  answered for, so the previous city's list never shows under the new one.
-- **Typed text knows the other cities everywhere** (`mergePlaceSuggestions`,
-  lib/placeSuggestions.js, same merge in the browser and the API, also on
-  /listings): "lubum" offers Lubumbashi the city above the Kasa-Vubu quartier
-  of that name; "Kampemba" offers Kampemba — Lubumbashi (it offered nothing).
-  From 4 letters a city leads; shorter, Kinshasa's places stay on top. The
-  commune count map is `getPopularCommunes(200)` (every commune with a
-  listing), so a missing commune has 0.
-- **A pick sets its own city** (`navigateTo`): a city row sets `ville` and
-  drops commune/quartier/near/map area; a place sets `ville` to its commune's
-  city, or removes it for Kinshasa — a `ville` left in a /listings URL can no
-  longer search Gombe inside Lubumbashi.
-- **The button names the place**: "Voir 871 biens à Kinshasa", "… à
-  Lubumbashi", "… à Kampemba" once one commune is typed, "… en RDC" for
-  Toutes les villes (`seeCountIn`, `seeCountNational`).
-- **The pills are the chosen city's** ("Communes populaires · Lubumbashi";
-  every city's for Toutes les villes): the homepage passes
-  `cachedPopularCommunes(60)`, the bar keeps 8. A commune named like its city
-  (Lubumbashi, Kinshasa) gets no pill — the parser reads it as the whole
-  city; a commune key another city shares ("Kalamu (Boma)") fills "Kalamu,
-  Boma". No commune with listings: no pill row.
-- The placeholder copy names no Goma: the owner keeps Goma out of the site's
-  copy (`tests/unit/popular-searches.test.js`). Goma stays in the select.
-- Tests: `tests/unit/hero-city-select.test.js`; `hero-city-search` and
-  `landing-conversion` updated.
+- **"Signaler cette annonce"** (website and app, foot of the listing's main
+  column): `components/listings/ReportListingButton.js` (the form,
+  `ReportListingDialog.js`, loads on tap), `app/(site)/listings/[id]/reportActions.js`,
+  `lib/listingReportRules.js` (reasons = the migration's CHECK list),
+  `lib/listingReports.js`, table `listing_reports`
+  (`migrations/20261127_listing_reports.sql`, RLS on, no anon grants, no FK
+  to properties). Public listings only; the visitor is the `lp_vid` cookie or
+  the address, stored as a SHA-256; one open report per visitor and listing;
+  5 a minute per visitor. Nothing goes to the agent. The team reads them on
+  **`/admin/signalements`** (`listings.view`; "Traité" / "Ignorer" /
+  "Rouvrir" need `listings.moderate`, audited `listing_report.status`). The
+  row links to the listing's console page, where suspending or correcting
+  happens. Before the migration the form answers "failed" and the page says
+  the table is missing.
+- **"Historique du prix"** (`components/listings/PriceHistory.js`,
+  `lib/priceHistory.js`, `lib/priceHistoryRules.js`): from
+  `property_price_history` only. Start = the price at publication (the
+  badge's bound); only prices on the listing's CURRENT currency, purpose and
+  period are compared (#340's mois/day/jour flips are label corrections);
+  a move of more than 50 % is a typo fix (#831, 2 500 → 20 000 $); no change
+  after publication = no section.
+- **Agent ratings on the profile** (`/agents/<id>`): the brass "4,7 · 12 avis
+  vérifiés" chip and an "Avis clients" section with approved comments, from
+  `getAgentPublicRating` (MIN_PUBLIC_REVIEWS = 5). Launched by the owner,
+  reversing the 2026-11-04 hold. Still never on a listing page (a rating is
+  about the agent). On 2026-11-27 no agent had a review yet, so nothing shows.
+- **Récemment consultés** on the app home (`RecentlyViewed variant="app"`, from
+  two listings up, local only).
+- **"Biens près de moi"** on the app home: `/listings?view=map&pres=1`;
+  ListingsMap runs its own locate step once the map is ready and drops `pres`
+  from the URL. The position only pans the map; it is never in a URL.
+- **Drawing a zone on the website too**: `ListingsSplitView` passes `zoneDraw`
+  everywhere (pointer events, so a mouse draws). `ActiveFilterChips` has a
+  "Zone dessinée" chip that removes `zone` with the box it set. The hint no
+  longer says "avec le doigt".
+- Not checked locally: anything on the Google map (it refuses `localhost`).

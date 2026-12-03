@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import AgentPriorityCard from '@/components/AgentPriorityCard';
+import AgentReplyRateCard from '@/components/AgentReplyRateCard';
 import { ArrowLeft, ExternalLink, Pencil } from 'lucide-react';
 import { getAgentForAdmin } from '@/lib/agents';
 import { getLocationHierarchyWithFallback } from '@/lib/locations';
@@ -119,6 +120,10 @@ export default async function AdminAgentDetailPage({ params, searchParams }) {
         {/* The same Or / Argent / Bronze card the agency sees on its dashboard. */}
         <Suspense fallback={null}>
           <AgentPriorityCard agentId={agent.id} audience="admin" />
+        </Suspense>
+        {/* Did the agent answer the "Un client vous contacte" alerts (their own word, 30 days)? */}
+        <Suspense fallback={null}>
+          <AgentReplyRateCard agentId={agent.id} audience="admin" />
         </Suspense>
         <div className="u-card flex flex-col gap-3 rounded-card bg-surface p-6">
           <h2 className="u-title-card text-ink">{t('admin.agentPanel.subscriptionHistory')}</h2>

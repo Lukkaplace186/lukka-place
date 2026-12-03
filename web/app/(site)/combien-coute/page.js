@@ -1,14 +1,18 @@
 import Link from '@/components/LocaleLink';
+import JsonLd from '@/components/seo/JsonLd';
 import { getT, localizedAlternates } from '@/lib/i18n/server';
 import { frNumber } from '@/lib/format';
-import { communeLabel } from '@/lib/cities';
+import { DEFAULT_CITY, cityOfCommune, communeLabel } from '@/lib/cities';
+import { SITE_URL } from '@/lib/constants';
 import { cachedPriceGuides, getLukkaIndex, MIN_PRICE_SAMPLE, priceQuestion } from '@/lib/browseFeatures';
+import { formatGuideDay, guidesUpdatedOn, priceGuideIndexJsonLd } from '@/lib/priceGuideSeo';
 import { cachedSeoFacets } from '@/lib/listingsCached';
 import { landingPathsFromFacets, seoPath } from '@/lib/seoPages';
 import { groupGuidesByCommune, priceExamples } from '@/lib/priceGuideLinks';
 
 export const dynamic = 'force-dynamic';
 
+const base = SITE_URL.replace(/\/+$/, '');
 const currentYear = () => new Date().getUTCFullYear();
 
 export async function generateMetadata() {
@@ -36,6 +40,10 @@ export async function generateMetadata() {
  * asking prices seen elsewhere in 2026 (lib/marketGuide.js) — grouped by
  * commune, each group linking to that commune's listings. A pair with fewer
  * listings has no page.
+ *
+ * 2026-11-21: "Mis à jour le" = the newest data date across every guide
+ * (lib/priceGuideSeo.js guidesUpdatedOn), and a schema.org Dataset listing
+ * each guide page as a part.
  */
 export default async function PriceGuidesIndex() {
   const t = await getT();
@@ -46,10 +54,36 @@ export default async function PriceGuidesIndex() {
   ]);
   const live = new Set(landingPathsFromFacets(facets));
   const groups = groupGuidesByCommune(guides);
+  const title = t('home.prices.indexTitle', { year: currentYear() });
+  const updatedOn = guidesUpdatedOn(guides);
+  const updated = formatGuideDay(updatedOn, t.locale);
+  const lead = t('home.prices.indexLead', { n: MIN_PRICE_SAMPLE });
+  const jsonLd = guides.length
+    ? priceGuideIndexJsonLd({
+        base,
+        path: '/combien-coute',
+        name: title,
+        description: lead,
+        method: t('home.prices.method'),
+        cities: [...new Set(guides.map((guide) => cityOfCommune(guide.commune) || DEFAULT_CITY))],
+        updatedOn,
+        guides: guides.map((guide) => ({
+          slug: guide.slug,
+          name: priceQuestion(t, { beds: guide.beds, commune: communeLabel(guide.commune) }),
+          description: t('home.prices.answer', { median: frNumber(guide.median), n: guide.listings }),
+        })),
+      })
+    : null;
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <h1 className="u-title-hero text-ink">{t('home.prices.indexTitle', { year: currentYear() })}</h1>
-      <p className="u-body mt-2 text-ink-70">{t('home.prices.indexLead', { n: MIN_PRICE_SAMPLE })}</p>
+      <JsonLd data={jsonLd} />
+      <h1 className="u-title-hero text-ink">{title}</h1>
+      {updated ? (
+        <p className="u-micro mt-2 text-ink-45">
+          <time dateTime={updatedOn}>{t('home.prices.updated', { date: updated })}</time>
+        </p>
+      ) : null}
+      <p className="u-body mt-2 text-ink-70">{lead}</p>
       {lukkaIndex?.communes?.length ? (
         <p className="u-body mt-2">
           <Link href="/indice-lukka" className="font-semibold text-blue-deep underline-offset-2 hover:underline">{t('home.prices.indexIndexLink')}</Link>
@@ -90,6 +124,7 @@ export default async function PriceGuidesIndex() {
           );
         })
       )}
+      {updated ? <p className="u-micro mt-6 text-ink-45">{t('home.prices.updatedNote')}</p> : null}
     </div>
   );
 }

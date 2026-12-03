@@ -15,6 +15,7 @@ import { isEnglishPath, toFrenchPath } from '@/lib/localePaths';
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from '@/lib/i18n/config';
 import { URL_LOCALE_HEADER } from '@/lib/i18n/urlLocale';
 import { CRAWL_REFUSAL, isFilteredDirectoryRequest, looksLikeImpersonatedChrome } from '@/lib/directoryCrawlGuard';
+import { BROWSER_CACHE_CONTROL, CACHEABLE_PATH, CDN_CACHE_CONTROL, edgeCacheable } from '@/lib/edgeCache';
 
 /**
  * Gates /admin/* (team password), /compte/agent/* (agent self-service
@@ -39,7 +40,8 @@ export const config = {
     // Every other page and API route too, but ONLY for a browser carrying the
     // "view as" cookie: while an admin views the site as another account, no
     // write may go through anywhere (lib/impersonationToken.js). Ordinary
-    // storefront traffic never reaches this proxy.
+    // storefront traffic reaches this proxy only on the edge-cacheable pages
+    // listed last (2026-11-21).
     {
       source: '/((?!_next/static|_next/image|favicon\\.ico).*)',
       has: [{ type: 'cookie', key: 'lukka_impersonation' }],
@@ -72,6 +74,16 @@ export const config = {
     { source: '/agents', has: [{ type: 'query', key: 'offre' }] },
     { source: '/agents', has: [{ type: 'query', key: 'verifies' }] },
     { source: '/agents', has: [{ type: 'query', key: 'tri' }] },
+    // The public pages Cloudflare may keep for an anonymous visitor
+    // (lib/edgeCache.js, 2026-11-21): the proxy marks their response
+    // cacheable only when nothing in the request personalises the render.
+    '/',
+    '/listings',
+    '/listings/:id',
+    '/location/:path*',
+    '/vente/:path*',
+    '/combien-coute/:path*',
+    '/guides/:path*',
   ],
   runtime: 'nodejs',
 };
@@ -85,11 +97,18 @@ export const config = {
 // is what actually says who is mid-verification.
 const PUBLIC_COMPTE_PATHS = new Set([
   '/compte/connexion',
+  // "Continuer avec WhatsApp"'s code screen (2026-11-12): before any session,
+  // guarded by the signed attempt cookie like the verify page.
+  '/compte/connexion/whatsapp',
   '/compte/inscription',
   '/compte/inscription/verifier',
   // A customer account created on WhatsApp sets its first password here,
   // before any session exists; guarded by the single-use token in its URL.
   '/compte/activer',
+  // The app's account menu (2026-11-11): offers sign-in when signed out, and
+  // reads the session itself for the signed-in part. Nothing private renders
+  // without one.
+  '/compte/menu',
 ]);
 const PUBLIC_AGENT_PATHS = new Set([
   '/compte/agent/connexion',
@@ -288,5 +307,26 @@ export function middleware(request) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  return withEdgeCache(request, NextResponse.next());
+}
+
+/**
+ * Anonymous public HTML: Cloudflare may keep it for a minute (lib/edgeCache.js
+ * has the rules and why). Next keeps a Cache-Control the proxy already set on
+ * a dynamic page; every other response keeps Next's `private, no-store`.
+ */
+function withEdgeCache(request, response) {
+  const { pathname, search } = request.nextUrl;
+  if (!CACHEABLE_PATH.test(pathname)) return response;
+  const cacheable = edgeCacheable({
+    method: request.method || 'GET',
+    pathname,
+    search,
+    headers: request.headers || new Headers(),
+    cookies: request.cookies.getAll ? request.cookies.getAll() : [],
+  });
+  if (!cacheable || response.cookies.getAll().length > 0) return response;
+  response.headers.set('Cache-Control', BROWSER_CACHE_CONTROL);
+  response.headers.set('CDN-Cache-Control', CDN_CACHE_CONTROL);
+  return response;
 }

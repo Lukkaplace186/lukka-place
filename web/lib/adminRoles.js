@@ -115,6 +115,8 @@ export function can(role, permission) {
 export const SECTION_PERMISSIONS = {
   '/admin/dashboard': 'analytics.view',
   '/admin/listings': 'listings.view',
+  // Visitors' reports on listings; marking one handled is listings.moderate.
+  '/admin/signalements': 'listings.view',
   '/admin/projets': 'listings.view',
   '/admin/demande': 'analytics.view',
   '/admin/conversations': 'leads.view',
@@ -133,6 +135,8 @@ export const SECTION_PERMISSIONS = {
   '/admin/agents': 'agents.view',
   '/admin/agencies': 'agents.view',
   '/admin/customers': 'customers.view',
+  // Verification codes in clear, the last hour (2026-11-24): the roles that help customers and agents.
+  '/admin/codes': 'customers.manage',
   '/admin/move-projects': 'customers.view',
   // Pasting Facebook group posts adds agent prospects (lib/facebookProspects.js).
   '/admin/prospects': 'agents.manage',

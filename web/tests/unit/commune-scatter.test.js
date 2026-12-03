@@ -107,22 +107,40 @@ test('the polished price tag is the live map: same pins, same label, finish in C
   assert.match(finish, /\.lkp-layer \.lkp-pin:hover \{ z-index: 2999999 !important; \}/);
 });
 
-test('phone map: search and chips on a liquid-glass panel the map shows through', () => {
+test('phone map: compact controls float on their own, no panel behind them (2026-11-28)', () => {
   const split = read('components/ListingsSplitView.js');
-  assert.match(split, /<div className="u-liquid-glass pointer-events-auto rounded-\[22px\] px-2\.5 pb-2 pt-2\.5">/);
-  assert.ok(split.indexOf('<ResponsiveMapPane') < split.indexOf('<MobileMapChrome'), 'the panel floats over the full-height map');
+  assert.match(split, /<div data-map-chrome>/);
+  assert.doesNotMatch(split, /u-liquid-glass pointer-events-auto rounded-\[22px\]/, 'the glass slab is gone');
+  assert.ok(split.indexOf('<ResponsiveMapPane') < split.indexOf('<MobileMapChrome'), 'the controls float over the full-height map');
   const css = read('app/globals.css');
-  assert.match(css, /\.u-liquid-glass \{[^}]*backdrop-filter: blur\(18px\) saturate\(180%\);/);
-  assert.match(css, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/, 'opaque fallback');
-  assert.match(read('components/MobileMapChrome.js'), /u-liquid-glass-field pointer-events-auto min-w-0 flex-1 rounded-full/);
-  assert.match(read('components/MapQuickFilters.js'), /'u-liquid-glass-field text-ink'/);
-  assert.match(read('components/ListingsMap.js'), /top-\[8rem\] z-20 flex flex-col items-center gap-2 px-3 lg:top-3/, 'the loading pill clears the panel');
+  assert.match(css, /\.lkp-map-control \{[^}]*background: rgb\(255 255 255 \/ 0\.94\);/);
+  assert.doesNotMatch(css.match(/\.lkp-map-control \{[^}]*\}/)[0], /backdrop-filter/, 'no blur per control');
+  const chrome = read('components/MobileMapChrome.js');
+  assert.match(chrome, /rowClassName="flex h-10 min-w-0 flex-1 items-center gap-2"/);
+  assert.equal(chrome.match(/lkp-map-control pointer-events-auto relative flex h-10 w-10/g)?.length, 2, '☰ and filters at 40px');
+  const chips = read('components/MapQuickFilters.js');
+  assert.match(chips, /inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-\[0\.75rem\]/);
+  assert.match(chips, /'lkp-map-control text-ink'/);
+  const map = read('components/ListingsMap.js');
+  assert.match(map, /top-\[6\.5rem\] z-20 flex flex-col items-center gap-2 px-3 lg:top-3/, 'the loading pill clears the controls');
+});
+
+test('the first view and every fit leave room for the phone controls', () => {
+  const map = read('components/ListingsMap.js');
+  assert.match(map, /layer\.querySelector\('\[data-map-chrome\]'\)/);
+  assert.match(map, /layer\.querySelector\('\[data-map-bar\]'\)/);
+  assert.match(map, /const \{ center, zoom \} = clearOfChrome\(map, view\);/);
+  assert.match(map, /fitPadding\(map, 32\)/);
+  assert.match(map, /: clearOfChrome\(map, view\);/, 'a home view other than the city view');
+  assert.match(map, /cityViewFor\(view, div\?\.clientHeight, chromeInsets\(map\)\.top\)/, 'the city view starts under the controls');
+  assert.match(map, /flyTo\(mapRef\.current, clearOfChrome\(mapRef\.current, placeView\)\)/);
+  assert.match(read('components/MobileMapBar.js'), /data-map-bar/);
 });
 
 test('the glass panel steps aside while the map moves and comes back when it settles', () => {
   const map = read('components/ListingsMap.js');
   assert.match(map, /addListener\('dragstart', \(\) => announceMapMoving\(true\)\)/);
-  assert.match(map, /if \(!requestRef\.current\.positioning\) announceMapMoving\(true\);/, 'our own positioning does not hide it');
+  assert.match(map, /if \(requestRef\.current\.positioning\) return;\s+announceMapMoving\(true\);/, 'our own positioning does not hide it');
   assert.match(map, /announceMapMoving\(false\);/, 'idle brings it back');
   assert.doesNotMatch(read('components/ListingsSplitView.js'), /from '\.\/ListingsMap'|from '@\/components\/ListingsMap'/, 'the page does not import the map module');
   const split = read('components/ListingsSplitView.js');

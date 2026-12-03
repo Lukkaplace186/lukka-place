@@ -48,7 +48,7 @@ export default function HomeMarketExplorer({ communes, note }) {
       <div
         role="group"
         aria-label={t('home.market.communes')}
-        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:col-span-2 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8 max-lg:fade-end sm:-mx-6 sm:pl-6 lg:col-span-2 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
       >
         {communes.map((entry, index) => {
           const on = index === communeIndex;
@@ -58,9 +58,7 @@ export default function HomeMarketExplorer({ communes, note }) {
               type="button"
               aria-pressed={on}
               onClick={() => setCommuneIndex(index)}
-              className={`u-press min-h-9 shrink-0 rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors ${
-                on ? 'bg-ink text-white' : 'bg-canvas-alt text-ink hover:bg-blue-tint'
-              }`}
+              className="u-press u-chip"
             >
               {entry.label}
             </button>

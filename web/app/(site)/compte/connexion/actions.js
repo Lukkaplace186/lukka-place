@@ -19,8 +19,11 @@ import { establishCustomerSession, rememberCustomerPhone } from '@/lib/customerS
 import { consumeProofAtLogin } from '@/lib/whatsappVerify';
 import { parseMoveProject } from '@/lib/moveProjectRules';
 import { saveProjectAndAlert } from '@/lib/moveProjects';
+import { queuePlausibleGoal } from '@/lib/plausibleGoalServer';
+import { PLAUSIBLE_GOALS } from '@/lib/plausibleGoals';
 import { autoSendMoveProject } from '@/lib/moveProjectRequest';
 import { getT } from '@/lib/i18n/server';
+import { claimRecentContactTaps } from '@/lib/contactTapClaim';
 
 /**
  * A refusal comes back as state with what was typed (2026-11-08: a failed
@@ -111,14 +114,17 @@ export async function loginAction(_prevState, formData) {
   // by a WhatsApp code (/mot-de-passe-oublie) or by the team (/admin/customers).
   await establishCustomerSession({ id: customer.id, tokenVersion: customer.token_version });
   await rememberCustomerPhone(phone);
+  // This browser's WhatsApp taps of the last day are theirs (lib/contactTapClaim.js). Never throws.
+  await claimRecentContactTaps(customer.id);
 
   // Came from sign-up's "Ce numéro a déjà un compte" after answering the move
   // cards (2026-11-08): those answers become a project now, instead of being
   // lost. saveProjectAndAlert never throws and refuses past 5 projects.
   const { project, hasAnswers } = parseMoveProject(parseJson(formData.get('moveProject')));
   if (hasAnswers) {
-    const { saved, id } = await saveProjectAndAlert(Number(customer.id), project, await getT());
+    const { saved, id, alert } = await saveProjectAndAlert(Number(customer.id), project, await getT());
     console.log(`[move-project] login customer #${customer.id} saved=${saved} project=${id ?? 'none'}`);
+    if (alert === 'added') await queuePlausibleGoal(PLAUSIBLE_GOALS.ALERT_CREATED, { phone, props: { from: 'move_project' } });
     // Sent to agencies as on sign-up (lib/moveProjectRequest.js). Never throws.
     if (saved && id != null) await autoSendMoveProject(Number(customer.id), id);
     if (saved && id != null && next === '/compte/client') redirect(`/compte/client/projet/${id}?nouveau=1`);

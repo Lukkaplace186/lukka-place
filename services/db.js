@@ -133,6 +133,13 @@ const EXTENDED_COLUMNS = [
   ['plot_area_m2', 'REAL'],
   ['installments_available', 'INTEGER'],
   ['installment_terms', 'TEXT'],
+  // The fiche pratique (services/practicalFacts.js): the agent's one-tap
+  // answers on WhatsApp after "OK". NULL = not answered. visit_fee 0 / 1.
+  ['power_supply', 'TEXT'],
+  ['water_supply', 'TEXT'],
+  ['rainy_access', 'TEXT'],
+  ['visit_fee', 'INTEGER'],
+  ['practical_answered_at', 'TEXT'],
   ['summary_fr', 'TEXT'],
   // The public description in estate-agent prose (services/listingDescription.js,
   // 2026-12-02), with the hash of the facts it was written from: a re-sync
@@ -518,6 +525,12 @@ function saveListing(listingData, senderInfo = {}) {
       // expandAndPublishListing. NULL for every ordinary listing.
       parent_building_id: toNullable(parentBuildingId),
       awaiting_sale_price_at: null,
+      // The fiche pratique is asked after "OK" (services/practicalFacts.js).
+      power_supply: null,
+      water_supply: null,
+      rainy_access: null,
+      visit_fee: null,
+      practical_answered_at: null,
       // Set by publishListing, never at intake.
       sync_pending_at: null,
       sync_pending_first: null,
@@ -4567,6 +4580,9 @@ const CONTACT_TAP_ALERT_COLUMNS = [
   ['outcome', 'TEXT'],
   ['outcome_at', 'TEXT'],
   ['outcome_via', 'TEXT'],
+  // 2026-11-21: when the contact was listed in the desk's morning « Clients
+  // sans réponse » (services/unansweredContacts.js) — once per contact.
+  ['desk_digest_at', 'TEXT'],
 ];
 
 function migrateContactTapAlerts() {
@@ -4580,6 +4596,7 @@ function migrateContactTapAlerts() {
   if (added.length) console.log(`[db] contact_tap_alerts schema migrated — added column(s): ${added.join(', ')}`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_contact_tap_alerts_agent_wa ON contact_tap_alerts (agent_wa, created_at)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_contact_tap_alerts_agent ON contact_tap_alerts (agent_id, created_at)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_contact_tap_alerts_created ON contact_tap_alerts (created_at)');
   return added;
 }
 
@@ -4789,6 +4806,78 @@ function listContactTapAlerts({ propertyIds = [], since, limit = 500 } = {}) {
         LIMIT ?`,
     )
     .all(...ids, String(since), cap);
+}
+
+/*
+ * Did the agent answer? (2026-11-21, owner: 109 contacts since 2026-11-09,
+ * 31 answered, 13 "Rien reçu", 65 nothing recorded.) What the data can prove
+ * is the AGENT'S OWN WORD to our alert — « J'ai répondu » / « Visite fixée »
+ * (button or template quick reply), a typed "disponible" / visit reply to our
+ * number, or an outcome on "Faites le point" (which also sets the answer). A
+ * chat between the customer and the agent's own WhatsApp is never visible
+ * here: an answered alert is a claim, not a message we saw, and an alert with
+ * no answer does not prove the customer was ignored. "Rien reçu" (NOTHING)
+ * is the agent saying no message came — counted apart, never as a reply.
+ */
+const CONTACT_TAP_REPLIED_SQL = "(answer IN ('REPLIED', 'VISIT_SET') OR outcome IS NOT NULL)";
+const DEMO_WA_LIKE = '2430000%';
+
+/**
+ * Per agent since `since` (ISO): alerts that left (`sent_via` set), how many
+ * the agent said they answered, how many they said brought nothing. Demo
+ * agents left out. `agentIds` narrows to those agents (≤ 500).
+ * @returns {Array<{agent_id: number, alerted: number, replied: number, nothing: number}>}
+ */
+function contactTapReplyRates({ since, agentIds = null } = {}) {
+  if (!since) return [];
+  const ids = Array.isArray(agentIds)
+    ? [...new Set(agentIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500)
+    : null;
+  if (ids && ids.length === 0) return [];
+  return db
+    .prepare(
+      `SELECT agent_id,
+              COUNT(*) AS alerted,
+              SUM(CASE WHEN ${CONTACT_TAP_REPLIED_SQL} THEN 1 ELSE 0 END) AS replied,
+              SUM(CASE WHEN answer = 'NOTHING' AND NOT ${CONTACT_TAP_REPLIED_SQL} THEN 1 ELSE 0 END) AS nothing_received
+         FROM contact_tap_alerts
+        WHERE sent_via IS NOT NULL AND agent_id IS NOT NULL AND created_at >= ?
+          AND COALESCE(agent_wa, '') NOT LIKE ?
+          ${ids ? `AND agent_id IN (${ids.map(() => '?').join(',')})` : ''}
+        GROUP BY agent_id
+        ORDER BY agent_id`,
+    )
+    .all(String(since), DEMO_WA_LIKE, ...(ids || []))
+    .map((r) => ({ agent_id: Number(r.agent_id), alerted: Number(r.alerted), replied: Number(r.replied), nothing: Number(r.nothing_received) }));
+}
+
+/**
+ * Contacts no agent has answered, for the desk's morning list: created in
+ * [`from`, `to`] (ISO), no answer and no outcome, not yet listed. Demo
+ * agents and demo customers left out. Oldest first.
+ */
+function listUnansweredContactTapAlerts({ from, to, limit = 200 } = {}) {
+  if (!from || !to) return [];
+  return db
+    .prepare(
+      `SELECT id, property_id, agent_id, kind, intent, created_at, sent_via, customer_name, customer_phone
+         FROM contact_tap_alerts
+        WHERE created_at >= ? AND created_at <= ?
+          AND answer IS NULL AND outcome IS NULL AND desk_digest_at IS NULL
+          AND COALESCE(agent_wa, '') NOT LIKE ? AND COALESCE(customer_phone, '') NOT LIKE ?
+        ORDER BY created_at, id
+        LIMIT ?`,
+    )
+    .all(String(from), String(to), DEMO_WA_LIKE, DEMO_WA_LIKE, Math.min(Math.max(Number(limit) || 200, 1), 1000));
+}
+
+/** Stamped once per contact listed to the desk. @returns {number} rows stamped. */
+function markContactTapAlertsDigested(ids, at = new Date().toISOString()) {
+  const list = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (list.length === 0) return 0;
+  return db
+    .prepare(`UPDATE contact_tap_alerts SET desk_digest_at = ? WHERE desk_digest_at IS NULL AND id IN (${list.map(() => '?').join(',')})`)
+    .run(at, ...list).changes;
 }
 
 /** Stamp the SLA alert so the sweep never fires twice for one request. */
@@ -5673,6 +5762,9 @@ module.exports = {
   latestContactTapAlertTo,
   contactTapAwaitingVisitTime,
   listContactTapAlertsForAgent,
+  contactTapReplyRates,
+  listUnansweredContactTapAlerts,
+  markContactTapAlertsDigested,
   createDirectContactLead,
   CONTACT_TAP_ANSWERS,
   listViewingRequestsDueForContactCheck,

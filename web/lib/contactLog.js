@@ -274,16 +274,38 @@ export function contactWindow(raw) {
 }
 
 /**
- * The page's filters: channel, agent, customer known only, and a search on
- * the customer's number or name.
+ * « Sans réponse » (2026-11-21, the same list as the desk's morning message,
+ * engine services/unansweredContacts.js): a contact where an agent answer was
+ * expected and none is recorded —
+ *   - a direct tap whose "Un client vous contacte" alert the agent never
+ *     answered (`waiting`), or that never left (`failed`);
+ *   - an enquiry to our number still NEW, or whose customer said "pas encore";
+ *   - a Messagerie thread the agent has not answered; a visit still pending.
+ * Not: a tap covered by an earlier alert, a tap with no alert, a tap outside
+ * a listing (nothing was asked of the agent), and repeats. "No answer" is no
+ * answer TO US: a direct WhatsApp chat is never visible here.
+ */
+const UNANSWERED_STATUSES = new Set(['waiting', 'failed', 'notContacted', 'customerWaiting', 'visitPending']);
+
+export function isUnanswered(row) {
+  return Boolean(row) && !row.repeat && UNANSWERED_STATUSES.has(row.status);
+}
+
+/** The `reponse` URL value for « Sans réponse ». */
+export const UNANSWERED_PARAM = 'sans';
+
+/**
+ * The page's filters: channel, agent, customer known only, unanswered only,
+ * and a search on the customer's number or name.
  */
 export function filterContactRows(rows, {
-  channel = null, agentId = null, known = false, q = '', wants = null,
+  channel = null, agentId = null, known = false, q = '', wants = null, unanswered = false,
 } = {}) {
   const term = String(q || '').trim().toLowerCase();
   const termDigits = digits(term);
   const agent = num(agentId);
   return rows.filter((row) => {
+    if (unanswered && !isUnanswered(row)) return false;
     if (channel && CONTACT_CHANNELS.includes(channel) && row.channel !== channel) return false;
     if (agent && row.agentId !== agent) return false;
     if (wants && CONTACT_WANTS.includes(wants) && row.wants !== wants) return false;

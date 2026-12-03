@@ -122,7 +122,7 @@ export function createPinLayer(map, handlers) {
         } else {
           // New pins drop in one after another, 28ms apart (capped), rather
           // than all popping at once when a new area loads.
-          entry = this.#createEntry(pin, Math.min(arriving * 28, 420));
+          entry = this.#createEntry(pin, Math.min(arriving * 15, 150));
           arriving += 1;
           this.container?.appendChild(entry.el);
         }
@@ -139,21 +139,9 @@ export function createPinLayer(map, handlers) {
       const value = id == null ? null : String(id);
       if (value === this.activeId) return;
       this.activeId = value;
-      for (const entry of this.entries.values()) {
-        const wasActive = entry.el.dataset.active === 'true';
-        this.#applyState(entry);
-        // A small hop when a pin becomes the active one — a hovered card on
-        // desktop, a swiped card on a phone — so the eye finds it.
-        if (!wasActive && entry.el.dataset.active === 'true') this.#bounce(entry.el);
-      }
-    }
-
-    #bounce(el) {
-      el.classList.remove('is-bounce');
-      // Restart the animation even if a bounce is still running.
-      void el.offsetWidth;
-      el.classList.add('is-bounce');
-      el.addEventListener('animationend', () => el.classList.remove('is-bounce'), { once: true });
+      // The active pin scales up and turns blue (no hop since 2026-12-03:
+      // it animated `top`, layout work on every card swipe).
+      for (const entry of this.entries.values()) this.#applyState(entry);
     }
 
     setVisited(ids) {
@@ -208,7 +196,7 @@ export function createPinLayer(map, handlers) {
       el.appendChild(body);
       // Dropped once the entrance is over (a timer, not animationend: reduced
       // motion runs no animation and would never fire it).
-      setTimeout(() => el.classList.remove('is-new'), delayMs + 450);
+      setTimeout(() => el.classList.remove('is-new'), delayMs + 200);
 
       const entry = { pin, el, body, labelEl, checkEl: null, unitsEl: null };
       this.#setCheck(entry, pin.verified);

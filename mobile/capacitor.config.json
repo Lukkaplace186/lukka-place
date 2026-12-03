@@ -24,6 +24,9 @@
       "launchShowDuration": 6000,
       "backgroundColor": "#144FC5",
       "showSpinner": false
+    },
+    "SystemBars": {
+      "style": "LIGHT"
     }
   },
   "android": {

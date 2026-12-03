@@ -762,6 +762,11 @@ const LocationAutocompleteCore = forwardRef(function LocationAutocompleteCore({
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
           autoComplete="off"
+          // The keyboard says "Rechercher", and never "corrects" a commune or
+          // quartier name into a French word (mobile-native, 2026-12-03).
+          enterKeyHint="search"
+          autoCorrect="off"
+          spellCheck={false}
           value={value}
           placeholder={placeholderText}
           onChange={(e) => {

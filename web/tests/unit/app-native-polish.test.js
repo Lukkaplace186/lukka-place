@@ -151,3 +151,17 @@ test('photo viewer: the photo follows one finger, a flick or a long drag pages o
   assert.doesNotMatch(g, /setState\(|setDrag/, 'no React state per finger move');
   assert.doesNotMatch(g, /from 'motion\/react'/, 'the website viewer loads no animation library');
 });
+
+test('Android: light bars with dark icons even in dark mode, a light theme, the page resizes for the keyboard (2026-12-03)', () => {
+  const cfg = JSON.parse(read('mobile/capacitor.config.json'));
+  assert.equal(cfg.plugins.SystemBars.style, 'LIGHT');
+  assert.match(read('mobile/android/app/src/main/res/values/styles.xml'), /<style name="AppTheme\.NoActionBar" parent="Theme\.AppCompat\.Light\.NoActionBar">/);
+  assert.match(read('mobile/android/app/src/main/AndroidManifest.xml'), /android:windowSoftInputMode="adjustResize"/);
+  // The search box: a "Rechercher" key, no autocorrect on place names.
+  const box = web('components/LocationAutocomplete.js');
+  assert.match(box, /enterKeyHint="search"/);
+  assert.match(box, /autoCorrect="off"/);
+  // Map pins: opacity-only fade, no hop on the active pin.
+  assert.doesNotMatch(web('app/globals.css'), /lkp-pin-bounce|lkp-pin-drop/);
+  assert.doesNotMatch(web('lib/mapPinLayer.js'), /#bounce|offsetWidth/);
+});

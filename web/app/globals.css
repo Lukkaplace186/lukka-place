@@ -1612,27 +1612,16 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Arriving pins fade in, a short stagger (--lkp-delay, at most 150ms).
+     Opacity only (2026-12-03): they used to drop 12px by animating `top`,
+     scaled from 0.7 with an overshoot — layout work for every pin after each
+     pan or zoom, heavy on the cheap phones most visitors use. `backwards`
+     fill: nothing is held after the fade. The active pin no longer hops
+     (it scales up and turns blue, which says the same). */
   @keyframes lkp-pin-in {
-    from { opacity: 0; scale: 0.7; }
-    to { opacity: 1; scale: 1; }
+    from { opacity: 0; }
   }
-  /* Arriving pins drop in, staggered by --lkp-delay. `backwards` fill only:
-     the start frame holds through the delay, the end frame is never held,
-     so neither `scale` (hover) nor `top` (the bounce) is pinned afterwards. */
-  @keyframes lkp-pin-drop {
-    from { top: -12px; opacity: 0; }
-    to { top: 0; opacity: 1; }
-  }
-  .lkp-pin.is-new { animation: lkp-pin-drop 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.25) var(--lkp-delay, 0ms) backwards; }
-  .lkp-pin.is-new .lkp-pin__body { animation: lkp-pin-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) var(--lkp-delay, 0ms) backwards; }
-  /* A pin becoming active hops once. */
-  @keyframes lkp-pin-bounce {
-    0%, 100% { top: 0; }
-    35% { top: -9px; }
-    62% { top: 0; }
-    80% { top: -3px; }
-  }
-  .lkp-pin.is-bounce { animation: lkp-pin-bounce 0.5s ease-out; }
+  .lkp-pin.is-new { animation: lkp-pin-in 150ms var(--ease-out) var(--lkp-delay, 0ms) backwards; }
   @keyframes lkp-me-pulse {
     0% { opacity: 0.9; scale: 0.5; }
     100% { opacity: 0; scale: 1.6; }

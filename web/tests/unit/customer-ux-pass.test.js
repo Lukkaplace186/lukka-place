@@ -38,7 +38,7 @@ test('WhatsApp sign-in: the account comes from the signed attempt cookie and the
   assert.match(actions, /^'use server';/);
   // Start: the account is found (or opened) for the typed number, then the attempt cookie names it.
   assert.match(actions, /await setVerifyAttemptCookie\(\{ role: 'customer', id: Number\(customer\.id\), phone \}\)/);
-  assert.match(actions, /createCustomer\(\{ phone, passwordHash: null, fullName \}\)/);
+  assert.match(actions, /createCustomer\(\{ phone, passwordHash: null, fullName, termsAccepted: true \}\)/);
   assert.match(actions, /rateLimited\(`wa-signin:\$\{key\}`/);
   // Check: never an id from the caller — the cookie, then the engine's match on that number.
   const check = actions.slice(actions.indexOf('export async function checkWhatsAppSignInAction'));

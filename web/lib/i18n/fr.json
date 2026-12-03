@@ -9486,7 +9486,8 @@
         "tooMany": "Trop d’essais : demandez un nouveau code.",
         "noCode": "Demandez d’abord votre code.",
         "restart": "Cette connexion a expiré. Recommencez.",
-        "sendBusy": "Plusieurs codes viennent d’être envoyés : utilisez le dernier reçu, ou réessayez dans quelques minutes."
+        "sendBusy": "Plusieurs codes viennent d’être envoyés : utilisez le dernier reçu, ou réessayez dans quelques minutes.",
+        "terms": "Cochez la case pour accepter les conditions d’utilisation."
       },
       "existingAccount": "Ce numéro a déjà un compte. Envoyez ce code depuis WhatsApp pour vous connecter.",
       "signInTitle": "Connexion à votre compte",
@@ -9503,7 +9504,14 @@
       "welcomeTitleNoName": "Votre compte gratuit est créé",
       "welcomeBody": "Vous êtes connecté sur ce téléphone, sans mot de passe. Les nouveaux biens qui vous correspondent arrivent sur WhatsApp.",
       "welcomeCta": "Voir mon espace",
-      "welcomeClose": "Fermer"
+      "welcomeClose": "Fermer",
+      "terms": {
+        "before": "J’accepte les",
+        "termsLink": "conditions d’utilisation",
+        "between": "et la",
+        "privacyLink": "politique de confidentialité",
+        "after": " de Lukka Place."
+      }
     }
   },
   "updates": {

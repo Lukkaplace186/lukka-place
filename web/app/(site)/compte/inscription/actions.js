@@ -72,6 +72,7 @@ function typedValues(formData) {
     phone: String(formData.get('phone') || '').slice(0, 30),
     phoneCountry: String(formData.get('phoneCountry') || '').slice(0, 2),
     partnerCode: String(formData.get('partner_code') || '').slice(0, 20),
+    terms: formData.get('terms') === '1',
   };
 }
 
@@ -109,6 +110,8 @@ export async function signupAction(_prevState, formData) {
   // Minimal length check, no policy engine: 6 for customers since 2026-11-11
   // (lib/passwordRules.js — eight on a phone keyboard lost people).
   if (!passwordLongEnough(password, 'customer')) return refuse('password', formData);
+  // The terms tick (owner request 2026-12-03), before the account exists.
+  if (formData.get('terms') !== '1') return refuse('terms', formData);
 
   const existing = await getCustomerByPhone(phone);
   if (existing) {
@@ -149,7 +152,7 @@ export async function signupAction(_prevState, formData) {
   // rather than an error page (2026-11-07, before the campaign).
   let customer;
   try {
-    customer = await createCustomer({ phone, passwordHash: await hashPasswordAsync(password), fullName });
+    customer = await createCustomer({ phone, passwordHash: await hashPasswordAsync(password), fullName, termsAccepted: true });
   } catch (err) {
     if (err.code === '23505') return refuse('exists', formData);
     throw err;

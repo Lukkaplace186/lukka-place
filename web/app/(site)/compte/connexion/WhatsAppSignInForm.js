@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 import PhoneField from '@/components/PhoneField';
+import TermsConsent from '@/components/TermsConsent';
 import LocalSavesFields from '@/components/LocalSavesFields';
 import { phoneFieldLabels } from '@/lib/phoneFieldLabels';
 import { splitPhone } from '@/lib/phone';
@@ -15,6 +16,7 @@ const ERROR_KEYS = {
   phone: 'auth.errors.phoneInvalid',
   name: 'auth.whatsappSignIn.errors.name',
   busy: 'auth.whatsappSignIn.errors.busy',
+  terms: 'auth.whatsappSignIn.errors.terms',
 };
 
 function ContinueButton({ label }) {
@@ -110,6 +112,10 @@ export default function WhatsAppSignInForm({ next, entry = 'whatsapp', defaultCo
           />
         </div>
       ) : null}
+      {/* The terms tick (owner request 2026-12-03): this form opens an
+          account for a new number, so every place it appears asks for it.
+          Kept ticked across a refusal so a typo in the number costs nothing. */}
+      <TermsConsent id="wa-terms" key={`terms-${state?.attempt || 'first'}`} defaultChecked={values?.terms === true} />
       {errorKey ? (
         <p className="text-sm text-red-600" role="alert">{t(errorKey)}</p>
       ) : null}

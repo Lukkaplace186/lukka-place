@@ -10,6 +10,7 @@ import { sendOtpViaWhatsApp, otpFallbackText } from './otpDelivery';
 import { MAX_FAVORITES, MAX_SAVED_SEARCHES, MAX_FAVORITE_NOTE_LENGTH } from './accountLimits';
 import { DEFAULT_ALERT_FREQUENCY } from './alertPreferences';
 import { storedPasswordHash, HAS_PASSWORD_SQL } from './whatsappSignInRules';
+import { TERMS_VERSION } from './legal/termsFr';
 
 /**
  * Customer-account DB access — mirrors lib/listings.js's shape (plain async
@@ -44,7 +45,7 @@ export const getCustomerById = cache(async (id) => {
 // `passwordHash` null = an account opened without a password ("Continuer avec
 // WhatsApp"): password_hash is NOT NULL, so it stores the engine's
 // '!whatsapp' marker, which no password ever matches (lib/whatsappSignInRules.js).
-export async function createCustomer({ phone, passwordHash, fullName }) {
+export async function createCustomer({ phone, passwordHash, fullName, termsAccepted = false }) {
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO customers (phone, password_hash, full_name)
@@ -52,7 +53,27 @@ export async function createCustomer({ phone, passwordHash, fullName }) {
      RETURNING id, phone, full_name, token_version, created_at`,
     [phone, storedPasswordHash(passwordHash), fullName || null],
   );
+  if (termsAccepted && rows[0]) await recordTermsAcceptance(rows[0].id);
   return rows[0];
+}
+
+/**
+ * The sign-up form's terms tick (owner request 2026-12-03): when and which
+ * version (lib/legal/termsFr.js). Never NOW() for an account that did not
+ * tick — no backfill. Never throws: before
+ * migrations/20261203_customer_terms_acceptance.sql runs the columns are
+ * missing (42703) and the account is still created.
+ */
+export async function recordTermsAcceptance(customerId) {
+  try {
+    await getPool().query(
+      `UPDATE customers SET terms_accepted_at = NOW(), terms_version = $2
+       WHERE id = $1 AND terms_accepted_at IS NULL`,
+      [customerId, TERMS_VERSION],
+    );
+  } catch (err) {
+    console.error(`[customer-auth] terms acceptance for #${customerId} not recorded: ${err.code || ''} ${err.message}`);
+  }
 }
 
 // ---------------------------------------------------------------------------

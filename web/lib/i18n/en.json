@@ -9486,7 +9486,8 @@
         "tooMany": "Too many tries: ask for a new code.",
         "noCode": "Ask for your code first.",
         "restart": "This sign-in has expired. Start again.",
-        "sendBusy": "Several codes were just sent: use the latest one, or try again in a few minutes."
+        "sendBusy": "Several codes were just sent: use the latest one, or try again in a few minutes.",
+        "terms": "Tick the box to accept the Terms of Use."
       },
       "existingAccount": "This number already has an account. Send this code from WhatsApp to sign in.",
       "signInTitle": "Sign in to Your Account",
@@ -9503,7 +9504,14 @@
       "welcomeTitleNoName": "Your free account is created",
       "welcomeBody": "You are signed in on this phone, no password. New homes that match you arrive on WhatsApp.",
       "welcomeCta": "See my space",
-      "welcomeClose": "Close"
+      "welcomeClose": "Close",
+      "terms": {
+        "before": "I accept Lukka Place’s",
+        "termsLink": "Terms of Use",
+        "between": "and",
+        "privacyLink": "Privacy Policy",
+        "after": "."
+      }
     }
   },
   "updates": {

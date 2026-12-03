@@ -56,6 +56,7 @@ function refuse(error, formData, extra = {}) {
       phoneCountry: String(formData.get('phoneCountry') || '').slice(0, 2),
       name: String(formData.get('name') || '').slice(0, 80),
       partnerCode: String(formData.get('partner_code') || '').slice(0, 20),
+      terms: formData.get('terms') === '1',
     },
     attempt: Date.now(),
     ...extra,
@@ -77,8 +78,11 @@ export async function startWhatsAppSignInAction(_prevState, formData) {
     // A number we do not know: the same screen asks for the name, once.
     const fullName = cleanFullName(formData.get('name'));
     if (!fullName) return refuse(formData.get('name') ? 'name' : null, formData, { needName: true });
+    // The terms tick (2026-12-03): required before a NEW account exists. A
+    // known number signing in is not asked again on the server.
+    if (formData.get('terms') !== '1') return refuse('terms', formData, { needName: true });
     try {
-      customer = await createCustomer({ phone, passwordHash: null, fullName });
+      customer = await createCustomer({ phone, passwordHash: null, fullName, termsAccepted: true });
       created = true;
     } catch (err) {
       // A double tap racing itself: the account now exists, use it.

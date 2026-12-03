@@ -5,6 +5,7 @@ import { useFormStatus } from 'react-dom';
 import { getFavoriteIds, getSavedSearches } from '@/lib/localFavorites';
 import PhoneField from '@/components/PhoneField';
 import PasswordInput from '@/components/PasswordInput';
+import TermsConsent from '@/components/TermsConsent';
 import { phoneFieldLabels } from '@/lib/phoneFieldLabels';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { trackCustomerSignup } from '@/lib/analyticsClient';
@@ -19,6 +20,7 @@ const ERROR_MESSAGE_KEYS = {
   exists: 'auth.errors.accountExists',
   expired_attempt: 'auth.errors.expiredAttempt',
   ref: 'auth.errors.partnerCodeUnknown',
+  terms: 'auth.whatsappSignIn.errors.terms',
 };
 
 /**
@@ -246,6 +248,8 @@ export default function SignupForm({
         />
         <p id="partner_code_hint" className="mt-1 text-xs text-ink-45">{t('auth.partnerCodeHint')}</p>
       </div>
+
+      <TermsConsent id="signup-terms" key={`terms-${state?.attempt || 'first'}`} defaultChecked={values?.terms === true} />
 
       {error && error !== 'exists' && (
         <p className="text-sm text-red-600" role="alert">

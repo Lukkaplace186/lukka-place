@@ -318,6 +318,7 @@ Confident and tactile: they lift on hover and give a little on press.
 - **Option pill** (inside a filter popover): white with hairline at rest; selected is solid Royal Action Blue with white text.
 - **Tag:** sentence-case descriptive chip, white with a Mist inset outline, Body Slate 13px text, fully round (`.u-tag`).
 - **Badge:** uppercase 11px bold stamp at 0.12em tracking, fully round, used over imagery for status. Badge and Tag are deliberately different and not interchangeable.
+- **Choice chip (`.u-chip`, 2026-12-03):** the one chip in the store app and the home's market and commune rows. White with a hairline at rest, 36px tall, fully round, 13px semibold; chosen is solid Night Ink with white text, read from `aria-pressed` / `aria-current`. The same two states as the map's floating chips. A chosen chip is never blue: blue is the screen's one main action. A row of them scrolls sideways with its right edge faded.
 
 ### Cards / Containers
 - **Corner Style:** 14px (`rounded-card`).
@@ -349,9 +350,11 @@ Inside the Lukka Place app (app mode) the same tokens, type scale and components
 - **Photographs lead:** the home opens on the website's hero photograph; listings show as large photos (a sideways rail, then full-width cards whose photos swipe). A royal tint on the top of the hero's sky is the only thing drawn over a photograph.
 - **Titles** are the sans, as everywhere: `.u-title-hero` for a screen's one big title. No serif.
 - **Brass** has one use in the app: "Agent vérifié" (Deep Brass text on white) on a listing whose agent holds the verified tier.
-- **Buttons:** Royal Action Blue for the screen's one main action; the floating Carte and Alerte pair on the results list is solid Night Ink.
+- **Buttons:** Royal Action Blue for the screen's one main action; Carte | Alerte on the results list is one Night Ink pill split by a hairline, which slides away while the list scrolls down and comes back on the way up.
+- **Results header:** one search row and one sideways strip (city, duration, budget), never more rows above the first photo.
+- **Native feel:** no long-press "save image / open link" menu on photos and controls, no bounce past a page's ends, the clock on a white band (iPhone), the launch screen held until the first page has drawn.
 - **Motion** uses the `motion` package, in app mode only (the website never loads it). One entrance per screen; the hero photo and title follow the scroll; cards settle once as they scroll in; a card's photo grows into the listing's photo. Entrances move and never fade from invisible, so the server's HTML is readable before any script runs. Scroll and entrance effects are off under reduced motion.
-- **Touch:** every target is 44px; a save and a sent visit request give a short vibration on Android; list screens refresh on a pull down.
+- **Touch:** every target is 44px; the phone's own haptic tap on a save, a tab change, applied filters, a drawn zone, a refresh and a sent visit request (`appHaptic`, lib/appBridge.js; a plain vibration in an Android browser); list screens refresh on a pull down.
 
 ## Do's and Don'ts
 

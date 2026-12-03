@@ -5,6 +5,7 @@ import { useFormStatus } from 'react-dom';
 import Link from '@/components/LocaleLink';
 import { AnimatePresence, m } from 'motion/react';
 import { CalendarClock, Check, ChevronLeft, CircleAlert, Video } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import AppSegmented from './AppSegmented';
 import { deviceTimeNote } from '@/lib/visitModeRules';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -118,10 +119,9 @@ export default function AppVisitBooking({ listing, sent = null, error = null, se
   }, [loggedIn]);
   const prefillKey = profile ? 'account' : 'anonymous';
 
-  // The request went out: one short buzz with the green check (Android; an
-  // iPhone WebView has no vibration without a native plugin).
+  // The request went out: one short buzz with the green check.
   useEffect(() => {
-    if (sent) navigator.vibrate?.(18);
+    if (sent) appHaptic('success');
   }, [sent]);
 
   function go(next) {

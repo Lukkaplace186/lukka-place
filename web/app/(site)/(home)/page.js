@@ -10,7 +10,7 @@ import HomeAlertBand from '@/components/HomeAlertBand';
 import HomeMarketBand from '@/components/HomeMarketBand';
 import HomeGuidesRail from '@/components/HomeGuidesRail';
 import PopularSearches from '@/components/PopularSearches';
-import { cachedFeaturedListings, cachedListingsTotal, cachedLiveListingsCount, cachedPopularCommunes, cachedPropertyTypeFacets, cachedWeeklyNewCount } from '@/lib/listingsCached';
+import { cachedFeaturedListings, cachedListingsTotal, cachedPopularCommunes, cachedPropertyTypeFacets, cachedWeeklyNewCount } from '@/lib/listingsCached';
 import { getSavedHomeSection } from '@/lib/savedHome';
 import { HERO_DEFAULT_TAB, HERO_TRANSACTION_BY_TAB } from '@/lib/constants';
 import JsonLd from '@/components/seo/JsonLd';
@@ -176,8 +176,7 @@ async function latestSavedSearch() {
 async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
   const t = await getT();
   const locale = await getLocale();
-  const [liveCount, savedSearch, featured, guides, articles] = await Promise.all([
-    cachedLiveListingsCount().catch(() => 0),
+  const [savedSearch, featured, guides, articles] = await Promise.all([
     latestSavedSearch(),
     // The same newest-first 60-second copy "Sélection de la semaine" reads.
     cachedFeaturedListings().catch(() => ({ data: [] })),
@@ -191,7 +190,6 @@ async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
   const market = marketCommunes(guides, { label: communeLabel, keep: (commune) => cityOfCommune(commune) === DEFAULT_CITY });
   return (
     <AppHomeTop
-      liveCount={liveCount}
       propertyTypes={propertyTypes}
       // Each of Kinshasa's 24 communes carries the slug of its guide (/commune/<slug>).
       communes={communes.map((c) => ({ ...c, guideSlug: communeFromSlug(communeSlug(c.commune)) === c.commune ? communeSlug(c.commune) : null }))}

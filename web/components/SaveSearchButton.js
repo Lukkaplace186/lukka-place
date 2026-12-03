@@ -77,7 +77,8 @@ function criteriaOnly(queryString) {
  * asking again after signup would just be a second friction step for
  * nothing new).
  */
-// `tone="solid"` (with the pill variant): the app's solid ink button beside "Carte".
+// `tone="solid"` (with the pill variant): a solid ink button of its own;
+// `tone="segment"`: the right half of the app's one ink Carte | Alerte pill.
 export default function SaveSearchButton({ variant = 'default', tone = 'plain' }) {
   const t = useT();
   const pathname = usePathname();
@@ -186,7 +187,9 @@ export default function SaveSearchButton({ variant = 'default', tone = 'plain' }
           aria-pressed={saved}
           aria-label={saved ? t('listings.alert.created') : t('listings.alert.create')}
           className={
-            tone === 'solid'
+            tone === 'segment'
+              ? 'u-press flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[0.875rem] font-semibold text-white active:bg-white/10'
+              : tone === 'solid'
               ? 'u-press flex min-h-12 items-center gap-2 whitespace-nowrap rounded-full bg-ink px-5 text-[0.875rem] font-semibold text-white shadow-[var(--shadow-md)] ring-1 ring-white/15 active:bg-blue-900'
               : `u-press flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors hover:bg-canvas-alt active:scale-95 ${
                   saved ? 'text-blue-deep' : ''

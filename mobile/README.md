@@ -155,7 +155,7 @@ TestFlight. Already in the project (no Xcode clicks needed): the
 FirebaseMessaging Swift package on the App target, a `GoogleService-Info.plist`
 reference in the App resources (the file itself is written by the build from a
 secret), `App/App.entitlements` with push (`aps-environment`), a shared `App`
-scheme, version 1.0.1. The build number is Codemagic's build counter.
+scheme. The build number is Codemagic's build counter.
 
 One-time setup (owner):
 
@@ -177,6 +177,24 @@ One-time setup (owner):
    `feat/app-design-customer`, workflow `iPhone → TestFlight`. ~15–20 min; the
    build then appears in App Store Connect → TestFlight after Apple's
    processing (often 10–30 min more).
+
+## Native feel, version 1.0.2 (2026-12-03)
+
+What needs a new store build (the rest of that pass is web, live on deploy):
+
+- **iPhone status bar**: `App/MainViewController.swift` (the storyboard's
+  view controller) keeps the web view below the status bar on a white band.
+  With `ios.contentInset: "always"` alone the page started below the clock
+  but scrolled under it. Dark clock text (`UIStatusBarStyleDarkContent`) and a
+  light-only app (`UIUserInterfaceStyle Light`) in Info.plist. The root view
+  no longer bounces past its ends.
+- **Haptics**: `@capacitor/haptics` 8.0.2 (`npx cap sync` registers it on
+  both sides); the site calls it through `appHaptic` (web lib/appBridge.js).
+  An app installed before 1.0.2 simply has none.
+- **Launch screen**: shown until the page has drawn (web
+  components/AppLaunchReady.js, `offline.html` too), 6 s at most.
+
+Version 1.0.2 on both (Android versionCode 3).
 
 ## Store review notes
 

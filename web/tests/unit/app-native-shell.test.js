@@ -44,7 +44,8 @@ test('the iPhone build: Firebase Messaging linked, push entitlement, shared sche
   assert.match(pbx, /FirebaseMessaging in Frameworks \*\/,/);
   assert.match(pbx, /GoogleService-Info\.plist in Resources \*\/,/);
   assert.equal(pbx.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g)?.length, 2);
-  assert.equal(pbx.match(/MARKETING_VERSION = 1\.0\.1;/g)?.length, 2, 'same version as Android');
+  assert.equal(pbx.match(/MARKETING_VERSION = 1\.0\.2;/g)?.length, 2, 'same version as Android');
+  assert.match(read('mobile/android/app/build.gradle'), /versionName "1\.0\.2"/);
   assert.match(read('mobile/ios/App/App/App.entitlements'), /<key>aps-environment<\/key>/);
   assert.match(read('mobile/ios/App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme'), /BlueprintIdentifier = "504EC3031FED79650016851F"/);
   // The Firebase file stays out of git; the build writes it from a secret.

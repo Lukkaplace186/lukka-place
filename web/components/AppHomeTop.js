@@ -52,13 +52,12 @@ const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
  * (alerts, "Trouver pour moi", the price guide), the popular communes as a
  * quiet row, more recent listings, then "Où chercher".
  *
- * Every figure is real: `liveCount` is the public listing count, the saved
- * search is the customer's own, the cards are live listings with their own
+ * Every figure is real: the search button's count is the live search's, the
+ * saved search is the customer's own, the cards are live listings with their own
  * photos, the communes come from the database. Each part renders nothing
  * when its data is missing.
  */
 export default function AppHomeTop({
-  liveCount = 0,
   propertyTypes = [],
   communes = [],
   initialCount = null,
@@ -93,7 +92,7 @@ export default function AppHomeTop({
 
   return (
     <>
-      <AppHomeHero image={heroImage} liveCount={liveCount} />
+      <AppHomeHero image={heroImage} />
 
       <m.div variants={rise} initial="hidden" animate="shown" custom={2} className="relative z-20 -mt-14 px-4">
         <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} compact />
@@ -196,7 +195,7 @@ export default function AppHomeTop({
               <Link
                 key={commune}
                 href={localizeHref(guideSlug ? `/commune/${guideSlug}` : `/listings?commune=${encodeURIComponent(commune)}`, locale)}
-                className="u-hit relative flex h-9 shrink-0 items-center rounded-full bg-canvas-deep px-3.5 text-[0.8125rem] font-medium text-ink-70 active:text-ink"
+                className="u-press u-chip"
               >
                 {commune}
               </Link>

@@ -1,6 +1,7 @@
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { headers } from 'next/headers';
 import { isAppUserAgent } from '@/lib/appModeRules';
+import { isAppRequest } from '@/lib/appMode';
 import Script from 'next/script';
 import './globals.css';
 import { SITE_URL } from '@/lib/constants';
@@ -14,6 +15,7 @@ import OfflineBanner from '@/components/OfflineBanner';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import WebVitals from '@/components/WebVitals';
 import PlausibleGoals from '@/components/PlausibleGoals';
+import AppLaunchReady from '@/components/AppLaunchReady';
 
 /*
  * One family. Plus Jakarta Sans carries every title, label, price and line
@@ -178,9 +180,12 @@ const CHROME_NAMESPACES = ['common', 'nav', 'footer'];
  */
 export default async function RootLayout({ children }) {
   const { locale, messages } = await getI18n(CHROME_NAMESPACES);
+  // Inside the store app (lib/appModeRules.js): `data-app` lets globals.css
+  // drop what gives a website away there (long-press menus, edge bounce).
+  const inApp = await isAppRequest();
 
   return (
-    <html lang={locale} className={`${plusJakartaSans.variable} h-full`}>
+    <html lang={locale} className={`${plusJakartaSans.variable} h-full`} data-app={inApp ? '' : undefined}>
       <body className="min-h-full">
         {/*
          * Must run before React's first commit, and hydration is one. Browser
@@ -239,6 +244,8 @@ plausible.init()`}
           <WebVitals />
           {/* Plausible goals a Server Action queued (lib/plausibleGoals.js). */}
           <PlausibleGoals />
+          {/* The store app's launch screen goes once this page has drawn. */}
+          {inApp ? <AppLaunchReady /> : null}
           {children}
         </I18nProvider>
       </body>

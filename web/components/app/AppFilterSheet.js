@@ -4,6 +4,7 @@ import { m, useDragControls } from 'motion/react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useT } from '@/lib/i18n/client';
 import { useBackToClose } from '@/lib/useBackToClose';
+import { appHaptic } from '@/lib/appBridge';
 
 /**
  * The app design's "Filters" bottom sheet, around FilterModal's own fields
@@ -23,6 +24,7 @@ export default function AppFilterSheet({ open, onClose, onApply: applyFilters, o
   // Android's back button / the iPhone edge swipe close the sheet, not the page.
   const releaseBack = useBackToClose(open, onClose);
   const onApply = () => {
+    appHaptic('light');
     releaseBack();
     applyFilters?.();
   };

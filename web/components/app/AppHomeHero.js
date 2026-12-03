@@ -37,8 +37,10 @@ function Picture({ src, alt, blur }) {
 /**
  * The app home's photograph (2026-11-12, the owner's reference layout): the
  * website's own hero picture, running up under the top bar, with the title
- * and the real number of live listings on its sky. The search card sits on
- * its lower edge (AppHomeTop).
+ * on its sky. The search card sits on its lower edge (AppHomeTop). Its
+ * button's live count ("Voir 1027 biens à Kinshasa") is the screen's one
+ * number: a second, all-DRC total right above it ("1497 biens…") read as
+ * a mistake (removed 2026-12-03).
  *
  * Scroll: the photo moves at a third of the page's speed and grows a little,
  * and the title lifts away as the page takes over. Both follow the finger
@@ -48,7 +50,7 @@ function Picture({ src, alt, blur }) {
  * logo and the white title stay readable where a cloud sits behind them. No
  * scrim on the street scene itself.
  */
-export default function AppHomeHero({ image = null, liveCount = 0 }) {
+export default function AppHomeHero({ image = null }) {
   const t = useT();
   const still = useReducedMotion();
   const { scrollY } = useScroll();
@@ -73,17 +75,6 @@ export default function AppHomeHero({ image = null, liveCount = 0 }) {
         <m.h1 variants={rise} initial="hidden" animate="shown" custom={0} className="u-title-hero text-balance [text-shadow:0_2px_16px_rgb(12_29_80_/_0.35)]">
           {t('appShell.home.title')}
         </m.h1>
-        {liveCount > 0 ? (
-          <m.p
-            variants={rise}
-            initial="hidden"
-            animate="shown"
-            custom={1}
-            className="mt-1.5 text-[0.9375rem] font-medium text-white [text-shadow:0_1px_10px_rgb(12_29_80_/_0.45)]"
-          >
-            {t('appShell.home.count', { count: liveCount })}
-          </m.p>
-        ) : null}
       </m.div>
     </section>
   );

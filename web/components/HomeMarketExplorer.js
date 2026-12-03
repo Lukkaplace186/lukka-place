@@ -58,9 +58,7 @@ export default function HomeMarketExplorer({ communes, note }) {
               type="button"
               aria-pressed={on}
               onClick={() => setCommuneIndex(index)}
-              className={`u-press min-h-9 shrink-0 rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors ${
-                on ? 'bg-ink text-white' : 'bg-canvas-alt text-ink hover:bg-blue-tint'
-              }`}
+              className="u-press u-chip"
             >
               {entry.label}
             </button>

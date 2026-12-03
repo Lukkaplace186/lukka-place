@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import { frenchPathOf } from '@/lib/localePaths';
 import { pullDecision, pullsToRefresh, PULL_THRESHOLD } from '@/lib/appPullRules';
 
@@ -65,7 +66,7 @@ export default function AppPullToRefresh() {
       setPull(0);
       if (!reached) return;
       setRefreshing(true);
-      navigator.vibrate?.(10);
+      appHaptic('light');
       router.refresh();
       // router.refresh() gives no signal when it lands; a short, honest spin.
       window.setTimeout(() => setRefreshing(false), 900);

@@ -71,12 +71,13 @@ test('in the app the home page is the design search home, on real data', () => {
   assert.match(page, /if \(app\) return <AppHomePage /);
   const appHome = page.slice(page.indexOf('async function AppHomePage'), page.indexOf('export default async function HomePage'));
   assert.match(appHome, /<AppHomeTop/);
-  assert.match(appHome, /cachedLiveListingsCount\(\)/, 'the band states the real live count');
+  // One number on the hero card: the search button's live count (2026-12-03).
+  assert.doesNotMatch(appHome, /liveCount=/);
   assert.match(appHome, /latestSavedSearch\(\)/);
   assert.doesNotMatch(appHome, /HomeAlertBand|ValueProposition/);
   const top = read('components/AppHomeTop.js');
   const hero = read('components/app/AppHomeHero.js');
-  assert.match(hero, /liveCount > 0 \?/, 'no count line at 0');
+  assert.doesNotMatch(hero, /appShell\.home\.count/, 'no second, all-DRC count above the search card');
   // The website's own hero picture: the one set on /admin/cms, else the built-in photograph.
   assert.match(appHome, /heroImage=\{heroImage\}/);
   assert.match(hero, /image\?\.imageUrl \? <Picture src=\{image\.imageUrl\} alt=\{image\.alt \|\| ''\} \/> : <Picture src=\{heroSunlit\} alt="" blur \/>/);
@@ -93,7 +94,6 @@ test('in the app the home page is the design search home, on real data', () => {
   assert.match(read('components/app/AppVerifiedMark.js'), /if \(!listing\?\.agent_verification_level\) return null;/);
   for (const lang of ['fr', 'en']) {
     const app = JSON.parse(read(`lib/i18n/${lang}.json`)).appShell;
-    assert.match(app.home.count.other, /\{count\}/, lang);
     for (const key of ['title', 'continue', 'latest', 'seeAll', 'findTitle', 'findText']) assert.equal(typeof app.home[key], 'string', `${lang} ${key}`);
   }
 });
@@ -409,7 +409,7 @@ test('app results list: the search row is the top bar, photos swipe, sort sits o
   assert.match(read('components/ResultsHeader.js'), /\{appMode \? \(\s*<span className="-my-3 shrink-0 lg:hidden">\s*<Suspense fallback=\{null\}>\s*<AppSortButton \/>/);
   const floating = read('components/FloatingControlBar.js');
   assert.match(floating, /<SortSheet open=\{sortOpen\} onOpenChange=\{setSortOpen\} \/>/);
-  assert.match(floating, /<SaveSearchButton variant="pill" tone="solid" \/>/, 'the app: two solid buttons, Carte and Alerte');
+  assert.match(floating, /<SaveSearchButton variant="pill" tone="segment" \/>/, 'the app: one ink pill, Carte | Alerte (2026-12-03)');
   // "Nouveau" no longer wears the action colour.
   assert.match(read('components/app/AppCardBadges.js'), /<Badge variant="outline" className="border-transparent shadow-sm">\s*<Sparkles/);
 });
@@ -474,7 +474,7 @@ test('app loading screens and the rest of the pass: own shapes, one place line, 
     assert.doesNotMatch(src, /feedLocationLine/, file);
   }
   assert.match(read('components/FilterModal.js'), /const oneRow = app \? '[^']*overflow-x-auto[^']*' : 'flex flex-wrap gap-2';/);
-  assert.match(read('components/app/AppVisitBooking.js'), /if \(sent\) navigator\.vibrate\?\.\(18\);/);
+  assert.match(read('components/app/AppVisitBooking.js'), /if \(sent\) appHaptic\('success'\);/);
   assert.match(read('DESIGN.md'), /### In the store app/);
 });
 

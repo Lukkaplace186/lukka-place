@@ -406,6 +406,28 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
   const typeFacet = propertyTypes.find((o) => o.value === propertyType);
   const typeLabel = typeFacet ? facetLabel(typeFacet, t) : undefined;
 
+  // The budget chips (lib/budgetChips.js), drawn in their own row on the
+  // website and at the end of the app's one scrolling strip.
+  function budgetChipButtons() {
+    return BUDGET_CHIPS.map((chip) => {
+      const on = activeBudgetChip(priceMin, priceMax)?.key === chip.key;
+      return (
+        <button
+          key={chip.key}
+          type="button"
+          aria-pressed={on}
+          onClick={() => chooseBudget(chip)}
+          className={appMode ? 'u-press u-chip' : cn(
+            'u-press inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors lg:text-[0.8125rem]',
+            on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-line bg-surface text-ink-70 hover:border-ink-25',
+          )}
+        >
+          {t(`listings.budgetChips.${chip.key}`)}
+        </button>
+      );
+    });
+  }
+
   return (
     // Sticks at top-16, under the fixed Header — it stays on screen and
     // solid, same as the header above it (see Header.js's own doc comment
@@ -713,8 +735,10 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
             "Équipements & conditions"); they still ride in `amenities`.
             Hidden once the bar condenses on scroll, and on a sale search. */}
         {(appMode || !condensed) && (appMode || showLeaseTerm) ? (
-          <div className={appMode ? 'no-scrollbar mt-1.5 flex items-center gap-2 overflow-x-auto lg:mt-2 lg:block' : 'mt-2 grid grid-cols-[minmax(0,1fr)_8rem] gap-2 lg:block'}>
-            {/* The app: the city and the rental duration share one quiet row. */}
+          <div className={appMode ? 'no-scrollbar -mr-4 mt-1.5 flex items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] lg:mr-0 lg:mt-2 lg:block lg:pr-0 lg:[mask-image:none]' : 'mt-2 grid grid-cols-[minmax(0,1fr)_8rem] gap-2 lg:block'}>
+            {/* The app: the city, the rental duration and the budget share one
+                scrolling row (2026-12-03: three rows above the first photo were
+                two too many), its right edge faded so the next chip reads as more. */}
             {appMode ? (
               <CityPicker
                 variant="inline"
@@ -742,8 +766,7 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                       type="button"
                       aria-pressed={on}
                       onClick={() => apply(setLeaseTerm)(on ? '' : option.value)}
-                      className={cn(
-                        appMode && 'max-lg:px-3',
+                      className={appMode ? 'u-press u-chip' : cn(
                         'u-press inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-xs font-semibold transition-colors lg:shrink-0 lg:px-3 lg:py-0 lg:text-[0.8125rem]',
                         on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-line bg-surface text-ink-70 hover:border-ink-25',
                       )}
@@ -755,31 +778,21 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                 })}
               </div>
             ) : null}
+            {appMode && showBudgetChips(transaction, leaseTerm) ? (
+              <div className="flex flex-none gap-2 lg:hidden" role="group" aria-label={t('listings.budgetChips.label')}>
+                {budgetChipButtons()}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
         {/* Budget chips (2026-11-25, lib/budgetChips.js): ad visitors land
             on "up to $750" and most budgets are $350; one tap narrows the
-            feed. Monthly rents only, hidden once the bar condenses. */}
-        {!condensed && showBudgetChips(transaction, leaseTerm) ? (
+            feed. Monthly rents only, hidden once the bar condenses. In the
+            app they ride in the strip above instead (one row, 2026-12-03). */}
+        {!appMode && !condensed && showBudgetChips(transaction, leaseTerm) ? (
           <div className="mt-2 flex gap-2 overflow-x-auto" role="group" aria-label={t('listings.budgetChips.label')}>
-            {BUDGET_CHIPS.map((chip) => {
-              const on = activeBudgetChip(priceMin, priceMax)?.key === chip.key;
-              return (
-                <button
-                  key={chip.key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => chooseBudget(chip)}
-                  className={cn(
-                    'u-press inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors lg:text-[0.8125rem]',
-                    on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-line bg-surface text-ink-70 hover:border-ink-25',
-                  )}
-                >
-                  {t(`listings.budgetChips.${chip.key}`)}
-                </button>
-              );
-            })}
+            {budgetChipButtons()}
           </div>
         ) : null}
 

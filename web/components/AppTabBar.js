@@ -4,6 +4,7 @@ import Link from '@/components/IntentLink';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { m } from 'motion/react';
 import { Activity, Search, Heart, User } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { frenchPathOf, localizeHref } from '@/lib/localePaths';
@@ -77,6 +78,7 @@ export default function AppTabBar() {
                 <Link
                   href={localizeHref(tab.href, locale)}
                   aria-current={isActive ? 'page' : undefined}
+                  onClick={isActive ? undefined : () => appHaptic('selection')}
                   className={`flex h-full flex-col items-center justify-center gap-1 text-[0.75rem] font-semibold transition-colors duration-150 ${
                     isActive ? 'text-blue' : 'text-ink-45'
                   }`}

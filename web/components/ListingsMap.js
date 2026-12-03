@@ -4,6 +4,7 @@ import Link from '@/components/LocaleLink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LocateFixed, Loader2, X } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import MapZoneDraw from './MapZoneDraw';
 import { ZONE_PARAM, keepPinInZone, parseZone, zoneBounds, zoneToParam } from '@/lib/mapZone';
 import { setOptions, importLibrary } from '@googlemaps/js-api-loader';
@@ -382,6 +383,7 @@ export default function ListingsMap({
   const setZone = useCallback((points) => {
     const url = new URL(window.location.href);
     if (points) {
+      appHaptic('light');
       url.searchParams.set(ZONE_PARAM, zoneToParam(points));
       for (const [key, value] of Object.entries(boundsToQuery(zoneBounds(points)))) url.searchParams.set(key, value);
     } else {

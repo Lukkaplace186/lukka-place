@@ -55,17 +55,22 @@ export default function AppHomeHero({ image = null }) {
       <div aria-hidden={image?.alt ? undefined : true} className="app-hero-photo absolute inset-0">
         {image?.imageUrl ? <Picture src={image.imageUrl} alt={image.alt || ''} /> : <Picture src={heroSunlit} alt="" blur />}
       </div>
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-3/5 bg-gradient-to-b from-blue-900/60 to-transparent" />
+      {/* A navy scrim from the top down to below the category line, so the
+          three white lines stay crisp on a bright sky (2026-12-04). */}
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[72%] bg-gradient-to-b from-blue-900/70 via-blue-900/35 to-transparent" />
       {image?.credit ? (
         <span className="absolute bottom-[4.25rem] right-3 z-10 max-w-[60%] truncate text-[0.6875rem] text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0_/_0.8)]">
           {image.credit}
         </span>
       ) : null}
 
-      <div className="app-hero-title relative z-10 px-5 pt-[4.75rem] text-white">
-        <h1 className="u-title-hero text-balance [text-shadow:0_2px_16px_rgb(12_29_80_/_0.35)]">
-          {t('appShell.home.title')}
-        </h1>
+      {/* Three lines on the sky (owner, 2026-12-04, the website hero's words):
+          what the site is, the title, what it carries. Sized to leave the
+          whole search card and its button on the first screen. */}
+      <div className="app-hero-title relative z-10 px-5 pt-[4.25rem] text-white [text-shadow:0_1px_12px_rgb(12_29_80_/_0.45)]">
+        <p className="max-w-[22rem] text-balance text-[0.8125rem] font-medium leading-snug text-[#dfe9ff]">{t('home.hero.kicker')}</p>
+        <h1 className="mt-1.5 text-balance text-[1.75rem] font-bold leading-[1.1] tracking-[-0.01em]">{t('appShell.home.title')}</h1>
+        <p className="mt-1.5 whitespace-nowrap text-[0.875rem] font-semibold">{t('appShell.home.categories')}</p>
       </div>
     </section>
   );

@@ -10148,6 +10148,7 @@
     "bell": "Notifications",
     "home": {
       "title": "Trouvez le bon logement",
+      "categories": "Appartements · Villas · Terrains · Agences",
       "count": {
         "one": "{count} bien à louer et à vendre en RDC",
         "other": "{count} biens à louer et à vendre en RDC"

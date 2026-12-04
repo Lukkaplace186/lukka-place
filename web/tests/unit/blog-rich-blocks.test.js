@@ -182,3 +182,20 @@ test('source references: [6] is a superscript in text, never a link or HTML', ()
   assert.match(body, /<sup /);
   assert.doesNotMatch(body, /dangerouslySetInnerHTML/);
 });
+
+test('video (2026-12-04): our YouTube Shorts play in a guide; only YouTube links, never a raw iframe', () => {
+  const [short] = parseBody(':::video url="https://youtube.com/shorts/h-t2KYfBOBg?feature=share" titre="RDC expliquée"');
+  assert.deepEqual(short.video, { provider: 'youtube', id: 'h-t2KYfBOBg', vertical: true, title: 'RDC expliquée' });
+  const [watch] = parseBody(':::video url="https://www.youtube.com/watch?v=h-t2KYfBOBg"\n:::');
+  assert.equal(watch.video.vertical, false, 'a normal video is 16:9; the closing line is tolerated');
+  assert.equal(parseBody(':::video youtube=h-t2KYfBOBg format=vertical')[0].video.vertical, true);
+  assert.equal(parseBody(':::video url="https://youtu.be/h-t2KYfBOBg"')[0].video.id, 'h-t2KYfBOBg');
+  for (const bad of ['https://vimeo.com/123', 'https://youtube.com.evil.cd/shorts/h-t2KYfBOBg', 'javascript:alert(1)', 'abc']) {
+    assert.match(bodyProblems(`:::video url="${bad}"`)[0], /youtube/i, bad);
+  }
+  assert.match(bodyProblems(':::video youtube=h-t2KYfBOBg format=carre')[0], /format=/);
+  assert.equal(readingMinutes(parseBody(':::video youtube=h-t2KYfBOBg')), 1, 'a video adds no words');
+  const body = read('components/blog/ArticleBody.js');
+  assert.match(body, /youtube-nocookie\.com\/embed\/\$\{encodeURIComponent\(video\.id\)\}/);
+  assert.match(body, /loading="lazy"/);
+});

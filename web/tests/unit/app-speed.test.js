@@ -65,3 +65,52 @@ test('Kinshasa opens without waiting for an extent it would ignore; other cities
   assert.match(map, /if \(cityOpensOnExtent\(ville\)\) loadExtent\(filterQuery\);/);
   assert.match(map, /if \(hit && Date\.now\(\) - hit\.at < EXTENT_CACHE_TTL_MS\) return hit\.promise;/, 'one request shared by the early start and the opening view');
 });
+
+test('the map keeps only the tags near the view in the page', async () => {
+  const { cullBox, inCullBox, CULL_MARGIN } = await import('@/lib/mapPinLayer');
+  assert.equal(CULL_MARGIN, 0.5);
+  const box = cullBox({ south: -4.4, west: 15.2, north: -4.3, east: 15.3 });
+  assert.ok(Math.abs(box.south - -4.45) < 1e-9 && Math.abs(box.north - -4.25) < 1e-9);
+  assert.ok(Math.abs(box.west - 15.15) < 1e-9 && Math.abs(box.east - 15.35) < 1e-9);
+  assert.equal(inCullBox({ lat: -4.35, lng: 15.25 }, box), true, 'in view');
+  assert.equal(inCullBox({ lat: -4.27, lng: 15.32 }, box), true, 'in the margin');
+  assert.equal(inCullBox({ lat: -4.6, lng: 15.25 }, box), false, 'far south');
+  assert.equal(inCullBox({ lat: -4.35, lng: 15.6 }, box), false, 'far east');
+  const layer = read('lib/mapPinLayer.js');
+  // Nothing is appended outside draw(), which attaches only what is near.
+  assert.equal((layer.match(/this\.container(\?)?\.appendChild\(entry\.el\)/g) || []).length, 1);
+  assert.match(layer, /const near = !box \|\| entry\.el\.dataset\.active === 'true' \|\| inCullBox\(entry\.pin, box\);/, 'the open preview\'s pin stays');
+  assert.match(layer, /addListener\('bounds_changed'/, 'tags arrive while panning');
+  assert.match(layer, /this\.boundsListener\?\.remove\(\);/);
+});
+
+test('the app fetches a listing ahead once its card has been seen, within a rolling limit', async () => {
+  const { mayPrefetch, PREFETCH_PER_WINDOW, PREFETCH_WINDOW_MS } = await import('@/lib/prefetchRules');
+  const fetched = new Map();
+  const now = 1_000_000;
+  assert.equal(mayPrefetch('/listings/1-a', fetched, { now }), true);
+  assert.equal(mayPrefetch('/listings/1-a', fetched, { now, lightData: true }), false, 'never under Data Saver');
+  assert.equal(mayPrefetch('', fetched, { now }), false);
+  for (let i = 0; i < PREFETCH_PER_WINDOW; i += 1) fetched.set(`/listings/${i}`, now);
+  assert.equal(mayPrefetch('/listings/2-b', fetched, { now }), false, 'the limit');
+  assert.equal(mayPrefetch('/listings/3', fetched, { now }), false, 'never twice');
+  assert.equal(mayPrefetch('/listings/2-b', fetched, { now: now + PREFETCH_WINDOW_MS + 1 }), true, 'old fetches are forgotten');
+  for (const file of ['components/app/AppListingCard.js', 'components/app/AppRailCard.js']) {
+    assert.match(read(file), /usePrefetchWhenSeen\(photoBox, listingPath\(listing\)\);/, file);
+  }
+  assert.match(read('lib/usePrefetchWhenSeen.js'), /router\.prefetch\(href, \{ kind: 'full' \}\);/);
+});
+
+test('pages are kept 3 minutes; personal screens refresh when returned to', async () => {
+  const config = read('next.config.mjs');
+  assert.match(config, /staleTimes: \{\s*dynamic: 180,\s*static: 180,\s*\}/);
+  const { isReturnVisit } = await import('@/lib/prefetchRules');
+  const visited = new Set();
+  assert.equal(isReturnVisit('/compte/agent/demandes', visited), false, 'a first visit is already fresh');
+  assert.equal(isReturnVisit('/compte/agent/demandes', visited), true);
+  assert.equal(isReturnVisit('', visited), false);
+  assert.match(read('app/compte/agent/layout.js'), /<RefreshOnReturn \/>/, 'the whole agent space');
+  const bar = read('components/AppTabBar.js');
+  assert.match(bar, /<RefreshOnReturn when=\{personalScreen\} \/>/);
+  assert.ok(bar.includes(String.raw`const PERSONAL_SCREEN = /^\/(activite|compte|messages)(\/|$)/;`), 'visits, requests, messages and account only');
+});

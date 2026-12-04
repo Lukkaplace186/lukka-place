@@ -39,7 +39,7 @@ const nextConfig = {
     // (~450 ms from Kinshasa) for the page. Without this flag the prop is
     // silently ignored.
     dynamicOnHover: true,
-    // Keep a page the visitor just saw in the in-memory router cache for 30s
+    // Keep a page the visitor just saw in the in-memory router cache (3 min)
     // (Next 15+ defaults this to 0). Every route here is dynamic (the locale
     // cookie), so without it going Vue → Demandes → Vue on the agent tab bar
     // re-rendered the overview on the server each time, over 3G. Actions still
@@ -47,12 +47,15 @@ const nextConfig = {
     // so an answer the agent just gave is never shown stale. Browser memory
     // only — nothing is cached on disk or in the service worker (which still
     // never caches HTML).
+    // 2026-12-04 (owner: going back and switching tabs should be instant):
+    // 3 minutes, both for pages seen and pages fetched ahead (the app's cards
+    // fetch their listing ahead, lib/usePrefetchWhenSeen.js). Where minutes-old
+    // contents would mislead — the agent space, a customer's visits, requests
+    // and messages — components/RefreshOnReturn.js shows the kept page at once
+    // and then asks for its latest version.
     staleTimes: {
-      dynamic: 30,
-      // A tab fetched ahead by a `prefetch` Link (the agent tab bar,
-      // AgentSidebar) is shown for up to 60s without asking again — the
-      // default is 5 minutes, too long for an inbox. Actions still drop it.
-      static: 60,
+      dynamic: 180,
+      static: 180,
     },
   },
   // Silences a workspace-root inference warning: the sibling package-lock.json

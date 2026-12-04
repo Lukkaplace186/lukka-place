@@ -14,6 +14,7 @@ import EntrySummaryLine from '@/components/listings/EntrySummaryLine';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 import { listingPath } from '@/lib/listingSlug';
+import { usePrefetchWhenSeen } from '@/lib/usePrefetchWhenSeen';
 import { listingPhotoTransitionName, rememberListingPhoto } from '@/lib/appPhotoHandoff';
 import { displayableAgencyName } from '@/lib/agentIdentity';
 import { entrySummary, listingImages, locationLine, specItems, typeLabel } from '@/lib/listingView';
@@ -42,6 +43,8 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
   const t = useT();
   const [photo, setPhoto] = useState(0);
   const photoBox = useRef(null);
+  // On screen a moment, the listing is fetched ahead: the tap opens it at once.
+  usePrefetchWhenSeen(photoBox, listingPath(listing));
   const images = listingImages(listing);
   // "Quartier, commune", the city added only outside Kinshasa (lib/placeLabel.js).
   const where = locationLine(listing);

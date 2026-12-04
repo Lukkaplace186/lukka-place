@@ -48,6 +48,27 @@ export function inPile(rect, others) {
   });
 }
 
+/**
+ * Only the tags within this share of a screen around the view are kept in the
+ * page (2026-12-04, owner: "loading into the map is a bit slow"). The map
+ * holds ~1,450 tags; each redraw used to project and move every one of them,
+ * off screen too, and the page carried all their elements. Half a screen of
+ * margin means a short pan already finds its tags in place.
+ */
+export const CULL_MARGIN = 0.5;
+
+/** The view's box grown by `ratio` of its size on each side. Pure, tested. */
+export function cullBox({ south, west, north, east }, ratio = CULL_MARGIN) {
+  const dLat = (north - south) * ratio;
+  const dLng = (east - west) * ratio;
+  return { south: south - dLat, west: west - dLng, north: north + dLat, east: east + dLng };
+}
+
+/** Whether a point lies in a box (no antimeridian: nothing listed is near ±180°). */
+export function inCullBox({ lat, lng }, box) {
+  return lat >= box.south && lat <= box.north && lng >= box.west && lng <= box.east;
+}
+
 export function createPinLayer(map, handlers) {
   class PinLayer extends google.maps.OverlayView {
     constructor() {
@@ -59,6 +80,8 @@ export function createPinLayer(map, handlers) {
       this.me = null;
       this.meEl = null;
       this.container = null;
+      this.boundsListener = null;
+      this.frame = null;
     }
 
 
@@ -69,13 +92,37 @@ export function createPinLayer(map, handlers) {
       this.container.style.left = '0';
       this.container.style.top = '0';
       this.getPanes().overlayMouseTarget.appendChild(this.container);
-      for (const entry of this.entries.values()) this.container.appendChild(entry.el);
+      // Tags join the page in draw(), only those near the view.
+      for (const entry of this.entries.values()) entry.attached = false;
       if (this.meEl) this.container.appendChild(this.meEl);
+      // A pan moves the pane without a redraw: re-cull once per frame while
+      // the view moves, so tags arrive as their area comes into view.
+      this.boundsListener = this.getMap()?.addListener('bounds_changed', () => {
+        if (this.frame !== null) return;
+        this.frame = requestAnimationFrame(() => {
+          this.frame = null;
+          this.draw();
+        });
+      });
     }
 
     onRemove() {
+      this.boundsListener?.remove();
+      this.boundsListener = null;
+      if (this.frame !== null) cancelAnimationFrame(this.frame);
+      this.frame = null;
       this.container?.remove();
       this.container = null;
+      for (const entry of this.entries.values()) entry.attached = false;
+    }
+
+    /** The box tags are kept in, or null before the map knows its bounds (then every tag). */
+    #viewBox() {
+      const bounds = this.getMap()?.getBounds?.();
+      if (!bounds) return null;
+      const sw = bounds.getSouthWest();
+      const ne = bounds.getNorthEast();
+      return cullBox({ south: sw.lat(), west: sw.lng(), north: ne.lat(), east: ne.lng() });
     }
 
     draw() {
@@ -86,8 +133,24 @@ export function createPinLayer(map, handlers) {
       const zoom = this.getMap()?.getZoom?.();
       const scale = Number.isFinite(zoom) && zoom <= SLIM_TAG_MAX_ZOOM ? 'far' : 'near';
       if (this.container && this.container.dataset.scale !== scale) this.container.dataset.scale = scale;
+      const box = this.#viewBox();
       for (const entry of this.entries.values()) {
-        const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(entry.pin.lat, entry.pin.lng));
+        // Far from the view: out of the page, and no projection to compute.
+        // The active pin always stays (its preview is open).
+        const near = !box || entry.el.dataset.active === 'true' || inCullBox(entry.pin, box);
+        if (!near) {
+          if (entry.attached) {
+            entry.el.remove();
+            entry.attached = false;
+          }
+          continue;
+        }
+        if (!entry.attached && this.container) {
+          this.container.appendChild(entry.el);
+          entry.attached = true;
+        }
+        entry.latLng ||= new google.maps.LatLng(entry.pin.lat, entry.pin.lng);
+        const point = projection.fromLatLngToDivPixel(entry.latLng);
         if (!point) continue;
         entry.x = point.x;
         entry.y = point.y;
@@ -118,13 +181,15 @@ export function createPinLayer(map, handlers) {
           if (entry.pin.label !== pin.label) entry.labelEl.textContent = pin.label;
           if (entry.pin.verified !== pin.verified) this.#setCheck(entry, pin.verified);
           if (entry.pin.units !== pin.units) this.#setUnits(entry, pin.units);
+          if (entry.pin.lat !== pin.lat || entry.pin.lng !== pin.lng) entry.latLng = null;
           entry.pin = pin;
         } else {
           // New pins drop in one after another, 28ms apart (capped), rather
           // than all popping at once when a new area loads.
           entry = this.#createEntry(pin, Math.min(arriving * 15, 150));
           arriving += 1;
-          this.container?.appendChild(entry.el);
+          // Joins the page in draw() below if it is near the view.
+          entry.attached = false;
         }
         this.#applyState(entry);
         next.set(pin.key, entry);
@@ -142,6 +207,8 @@ export function createPinLayer(map, handlers) {
       // The active pin scales up and turns blue (no hop since 2026-12-03:
       // it animated `top`, layout work on every card swipe).
       for (const entry of this.entries.values()) this.#applyState(entry);
+      // An active pin off screen is kept in the page (draw).
+      this.draw();
     }
 
     setVisited(ids) {

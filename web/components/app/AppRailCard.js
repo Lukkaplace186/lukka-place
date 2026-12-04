@@ -10,6 +10,7 @@ import AppCardBadges from './AppCardBadges';
 import AppVerifiedMark from './AppVerifiedMark';
 import { useT } from '@/lib/i18n/client';
 import { listingPath } from '@/lib/listingSlug';
+import { usePrefetchWhenSeen } from '@/lib/usePrefetchWhenSeen';
 import { listingPhotoTransitionName, rememberListingPhoto } from '@/lib/appPhotoHandoff';
 import { listingImages, locationLine, specItems, typeLabel } from '@/lib/listingView';
 
@@ -23,6 +24,8 @@ export default function AppRailCard({ listing, priority = false }) {
   const t = useT();
   const images = listingImages(listing);
   const photoBox = useRef(null);
+  // On screen a moment, the listing is fetched ahead: the tap opens it at once.
+  usePrefetchWhenSeen(photoBox, listingPath(listing));
   // "Quartier, commune", the city added only outside Kinshasa (lib/placeLabel.js).
   const where = locationLine(listing);
   const type = typeLabel(listing, t);

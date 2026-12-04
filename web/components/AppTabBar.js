@@ -14,11 +14,19 @@ import { APP_TABS, activeAppTab, hidesAppTabs } from '@/lib/appModeRules';
 import UnreadBadge from './chat/UnreadBadge';
 import { useIsLoggedIn } from '@/lib/customerClient';
 import { prefersLightData } from '@/lib/useSaveData';
+import RefreshOnReturn from './RefreshOnReturn';
 
 // Tabs are pre-loaded this long after the app opens, once the phone is idle.
 const TAB_PREFETCH_AFTER_MS = 3000;
 
 const ICONS = { search: Search, saved: Heart, activity: Activity, account: User };
+
+// The customer's own screens (visits, requests, messages, account): a return
+// within the router's 3 minutes shows them at once, then their latest state.
+const PERSONAL_SCREEN = /^\/(activite|compte|messages)(\/|$)/;
+function personalScreen(pathname) {
+  return PERSONAL_SCREEN.test(frenchPathOf(pathname || '') || pathname || '');
+}
 
 /**
  * The app's bottom tab bar (app mode only, app/(site)/layout.js): Search,
@@ -73,6 +81,7 @@ export default function AppTabBar() {
 
   return (
     <>
+      <RefreshOnReturn when={personalScreen} />
       <div aria-hidden="true" className="h-[calc(4.25rem+env(safe-area-inset-bottom))]" />
       <nav
         aria-label={t('nav.appTabs')}

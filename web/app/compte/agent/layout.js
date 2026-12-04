@@ -18,6 +18,7 @@ import { getI18n, getT } from '@/lib/i18n/server';
 import { countUnread } from '@/lib/chat';
 import { countUnreadNotifications } from '@/lib/pushNotifications';
 import AppPushBridge from '@/components/AppPushBridge';
+import RefreshOnReturn from '@/components/RefreshOnReturn';
 import { I18nProvider } from '@/lib/i18n/client';
 
 // generateMetadata rather than a static object, so the browser-tab title
@@ -118,6 +119,8 @@ export default async function AgentDashboardLayout({ children }) {
           appMode={app}
         />
         <ToastProvider>
+          {/* The router keeps a page 3 minutes: a return shows it at once, then its latest inbox. */}
+          <RefreshOnReturn />
           {/* Inside the store app: motion for the app components (the chat). */}
           <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">{app ? <AppMotion>{children}</AppMotion> : children}</div>
           {/* Inside the provider: the share dialog it opens shows toasts. */}

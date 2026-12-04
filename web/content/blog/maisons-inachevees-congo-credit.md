@@ -5,6 +5,8 @@ categorie: guide
 slug: maisons-inachevees-congo-credit
 type: parcelle
 transaction: vente
+couverture: images/maisons-inachevees-congo-credit.jpg
+couverture_alt: « Pourquoi tant de maisons au Congo (pas toutes) ne sont jamais finies ? », image d'ouverture de la vidéo RDC expliquée
 ---
 À Kinshasa comme ailleurs au Congo, on passe tous les jours devant des maisons sans toit, des murs en blocs, des fers qui dépassent des piliers. Pas toutes, bien sûr, mais tant de chantiers semblent arrêtés depuis des années. Abandonnés ? Le plus souvent, non. Ils racontent une manière de construire sans banque, en trois mots : crédit, terrain, épargne. Regardez la vidéo, puis lisez le détail, chiffres et sources à l'appui.
 

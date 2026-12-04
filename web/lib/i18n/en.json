@@ -10209,7 +10209,21 @@
       "currency": "Currency",
       "publishTitle": "List a Property",
       "publishText": "For agents and agencies",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "profileHint": "Add your full name",
+      "profileOpen": "View and edit my profile",
+      "waitingTitle": "Waiting for You",
+      "waitingVisitAnswer": "A viewing is waiting for your answer",
+      "waitingVisit": "Viewing {when}",
+      "waitingVisitNoTime": "Your next viewing",
+      "waitingMessages": {
+        "one": "{count} unread message",
+        "other": "{count} unread messages"
+      },
+      "waitingNotifications": {
+        "one": "{count} new notification",
+        "other": "{count} new notifications"
+      }
     },
     "saved": {
       "title": "Saved",
@@ -10385,6 +10399,13 @@
       "help": "Help and contact",
       "privacy": "Privacy",
       "terms": "Terms of use"
+    },
+    "prices": {
+      "tableTitle": "All Communes",
+      "commune": "Commune",
+      "twoBeds": "2 bed",
+      "listings": "Listings",
+      "tableNote": "Median asking rent for 2 bedrooms, unfurnished. Tap a commune to see its prices."
     }
   }
 }

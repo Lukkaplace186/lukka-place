@@ -9,6 +9,10 @@ import { formatGuideDay, guidesUpdatedOn, priceGuideIndexJsonLd } from '@/lib/pr
 import { cachedSeoFacets } from '@/lib/listingsCached';
 import { landingPathsFromFacets, seoPath } from '@/lib/seoPages';
 import { groupGuidesByCommune, priceExamples } from '@/lib/priceGuideLinks';
+import { isAppRequest } from '@/lib/appMode';
+import { marketCommunes } from '@/lib/homeMarket';
+import { priceTable } from '@/lib/appPriceDashboardRules';
+import AppPriceDashboard from '@/components/app/AppPriceDashboard';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,11 +51,13 @@ export async function generateMetadata() {
  */
 export default async function PriceGuidesIndex() {
   const t = await getT();
-  const [guides, facets, lukkaIndex] = await Promise.all([
+  const [guides, facets, lukkaIndex, app] = await Promise.all([
     cachedPriceGuides(),
     cachedSeoFacets().catch(() => []),
     getLukkaIndex(),
+    isAppRequest(),
   ]);
+  if (app) return <AppPriceGuides t={t} guides={guides} />;
   const live = new Set(landingPathsFromFacets(facets));
   const groups = groupGuidesByCommune(guides);
   const title = t('home.prices.indexTitle', { year: currentYear() });
@@ -125,6 +131,34 @@ export default async function PriceGuidesIndex() {
         })
       )}
       {updated ? <p className="u-micro mt-6 text-ink-45">{t('home.prices.updatedNote')}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * The app's version (2026-12-04, owner): a dashboard instead of the long
+ * list of questions, which the website keeps for search engines. Same
+ * guides, every commune that has one, busiest first.
+ */
+function AppPriceGuides({ t, guides }) {
+  const communes = marketCommunes(guides, { max: 80, label: communeLabel });
+  const updatedOn = guidesUpdatedOn(guides);
+  const updated = formatGuideDay(updatedOn, t.locale);
+  return (
+    <div className="mx-auto w-full max-w-lg px-4 pb-8 pt-6">
+      <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-ink">{t('home.prices.indexTitle', { year: currentYear() })}</h1>
+      {updated ? (
+        <p className="u-micro mt-1 text-ink-45">
+          <time dateTime={updatedOn}>{t('home.prices.updated', { date: updated })}</time>
+        </p>
+      ) : null}
+      <div className="mt-5">
+        {communes.length ? (
+          <AppPriceDashboard communes={communes} table={priceTable(communes)} note={t('home.market.note')} />
+        ) : (
+          <p className="u-body text-ink-70">{t('home.prices.none')}</p>
+        )}
+      </div>
     </div>
   );
 }

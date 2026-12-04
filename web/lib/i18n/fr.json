@@ -10209,7 +10209,21 @@
       "currency": "Devise",
       "publishTitle": "Publier un bien",
       "publishText": "Pour les agents et les agences",
-      "signOut": "Se déconnecter"
+      "signOut": "Se déconnecter",
+      "profileHint": "Ajoutez votre nom complet",
+      "profileOpen": "Voir et modifier mon profil",
+      "waitingTitle": "Ce qui vous attend",
+      "waitingVisitAnswer": "Une visite attend votre réponse",
+      "waitingVisit": "Visite {when}",
+      "waitingVisitNoTime": "Votre prochaine visite",
+      "waitingMessages": {
+        "one": "{count} message non lu",
+        "other": "{count} messages non lus"
+      },
+      "waitingNotifications": {
+        "one": "{count} nouvelle notification",
+        "other": "{count} nouvelles notifications"
+      }
     },
     "saved": {
       "title": "Enregistrés",
@@ -10385,6 +10399,13 @@
       "help": "Aide et contact",
       "privacy": "Confidentialité",
       "terms": "Conditions d’utilisation"
+    },
+    "prices": {
+      "tableTitle": "Toutes les communes",
+      "commune": "Commune",
+      "twoBeds": "2 ch.",
+      "listings": "Annonces",
+      "tableNote": "Loyer médian demandé pour 2 chambres, hors meublés. Touchez une commune pour voir ses prix."
     }
   }
 }

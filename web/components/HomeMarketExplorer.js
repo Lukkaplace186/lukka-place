@@ -31,9 +31,14 @@ function defaultBeds(rows) {
   return rows.reduce((best, row) => (row.listings > best.listings ? row : best), rows[0]).beds;
 }
 
-export default function HomeMarketExplorer({ communes, note }) {
+// `index` / `onIndexChange` let a parent drive the picked commune (the app's
+// price dashboard: tapping a row of its table, 2026-12-04); without them the
+// block keeps its own choice, as on the website.
+export default function HomeMarketExplorer({ communes, note, index = null, onIndexChange = null }) {
   const t = useT();
-  const [communeIndex, setCommuneIndex] = useState(0);
+  const [ownIndex, setOwnIndex] = useState(0);
+  const communeIndex = index ?? ownIndex;
+  const setCommuneIndex = onIndexChange || setOwnIndex;
   const current = communes[communeIndex] || communes[0];
   const [bedsByCommune, setBedsByCommune] = useState({});
   const beds = bedsByCommune[current.commune] ?? defaultBeds(current.rows);

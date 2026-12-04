@@ -118,9 +118,11 @@ test('the account menu is public, and shows private rows only with a session', (
   assert.match(read('middleware.js'), /'\/compte\/menu',/);
   const page = read('app/(site)/compte/menu/page.js');
   assert.match(page, /getPortalCustomer\(\)/);
-  assert.match(page, /\{portal \? \(\s*<Group title=\{t\('appShell\.account\.yourSpace'\)\}>/);
+  // Regrouped 2026-12-04 (app-account-and-prices.test.js): the name card opens
+  // the profile, messages stay, visits/requests moved to Activité.
+  assert.match(page, /\{portal \? \(\s*<Group>\s*<Row href="\/compte\/client\/messages"/);
   assert.match(page, /<form action=\{logoutAction\}>/);
-  assert.match(page, /meta=\{counts\?\.viewings \?\? null\}/, 'an unknown count is left out, not 0');
+  assert.match(page, /Number\(badge\) > 0 \?/, 'a count shows only above 0');
 });
 
 test('motion is in the app only, and respects reduced motion', () => {

@@ -95,13 +95,15 @@ export function createPinLayer(map, handlers) {
       // Tags join the page in draw(), only those near the view.
       for (const entry of this.entries.values()) entry.attached = false;
       if (this.meEl) this.container.appendChild(this.meEl);
-      // A pan moves the pane without a redraw: re-cull once per frame while
-      // the view moves, so tags arrive as their area comes into view.
+      // A pan moves the pane without a redraw: once per frame while the view
+      // moves, tags near the view join the page and far ones leave it. Tags
+      // already in the page are not moved (the pane carries them), so a pan
+      // over the whole city costs number comparisons, not 1,450 projections.
       this.boundsListener = this.getMap()?.addListener('bounds_changed', () => {
         if (this.frame !== null) return;
         this.frame = requestAnimationFrame(() => {
           this.frame = null;
-          this.draw();
+          this.#place(false);
         });
       });
     }
@@ -125,7 +127,17 @@ export function createPinLayer(map, handlers) {
       return cullBox({ south: sw.lat(), west: sw.lng(), north: ne.lat(), east: ne.lng() });
     }
 
+    // Google calls this when the projection changes (zoom, a new world
+    // origin): every tag near the view is placed again.
     draw() {
+      this.#place(true);
+    }
+
+    /**
+     * Attaches the tags near the view and detaches the rest. `all`: place
+     * every attached tag (a redraw); otherwise only those just attached.
+     */
+    #place(all) {
       const projection = this.getProjection();
       if (!projection) return;
       // Slimmer tags while the map is zoomed out (2026-11-28, owner: the
@@ -145,10 +157,13 @@ export function createPinLayer(map, handlers) {
           }
           continue;
         }
+        let joined = false;
         if (!entry.attached && this.container) {
           this.container.appendChild(entry.el);
           entry.attached = true;
+          joined = true;
         }
+        if (!all && !joined) continue;
         entry.latLng ||= new google.maps.LatLng(entry.pin.lat, entry.pin.lng);
         const point = projection.fromLatLngToDivPixel(entry.latLng);
         if (!point) continue;
@@ -207,8 +222,8 @@ export function createPinLayer(map, handlers) {
       // The active pin scales up and turns blue (no hop since 2026-12-03:
       // it animated `top`, layout work on every card swipe).
       for (const entry of this.entries.values()) this.#applyState(entry);
-      // An active pin off screen is kept in the page (draw).
-      this.draw();
+      // An active pin off screen joins the page; nothing else is moved.
+      this.#place(false);
     }
 
     setVisited(ids) {

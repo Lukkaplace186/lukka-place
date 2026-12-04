@@ -49,3 +49,19 @@ test('the map data may be kept a minute at the edge, never in browsers, never an
   assert.match(route, /if \(error\) return NextResponse\.json\(\{ error \}, \{ status: 400 \}\);/);
   assert.doesNotMatch(route, /cookies\(\)|headers\(\)/, 'nothing personal is read');
 });
+
+test('Kinshasa opens without waiting for an extent it would ignore; other cities ask for it early', async () => {
+  const { cityOpensOnExtent, cityResultsView } = await import('@/lib/mapViewport');
+  assert.equal(cityOpensOnExtent('Kinshasa'), false);
+  assert.equal(cityOpensOnExtent('kinshasa'), false);
+  assert.equal(cityOpensOnExtent(''), false);
+  assert.equal(cityOpensOnExtent(null), false);
+  assert.equal(cityOpensOnExtent('Lubumbashi'), true);
+  // The predicate agrees with the view it guards: Kinshasa never uses an extent.
+  const box = { south: -4.5, north: -4.2, west: 15.1, east: 15.5 };
+  assert.equal(cityResultsView('Kinshasa', box, { width: 390, height: 700 }), null);
+  const map = read('components/ListingsMap.js');
+  assert.match(map, /const extent = cityOpensOnExtent\(ville\) \? await fetchExtent\(filterQuery, \{ pad: false \}\) : null;/);
+  assert.match(map, /if \(cityOpensOnExtent\(ville\)\) loadExtent\(filterQuery\);/);
+  assert.match(map, /if \(hit && Date\.now\(\) - hit\.at < EXTENT_CACHE_TTL_MS\) return hit\.promise;/, 'one request shared by the early start and the opening view');
+});

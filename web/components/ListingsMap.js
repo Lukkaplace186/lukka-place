@@ -25,6 +25,7 @@ import {
   KINSHASA_CITY_VIEW,
   KINSHASA_DEFAULT_VIEW,
   boundsContain,
+  cityOpensOnExtent,
   cityResultsView,
   cityViewFor,
   defaultViewForCity,
@@ -208,19 +209,33 @@ async function viewForTarget(geocoder, target) {
 }
 
 /** Last resort when a named place resolves to nothing at all: the box around what matches it. */
+// One request per filter query for a minute: the map's early start (earlyRef)
+// and its opening view share it (2026-12-04).
+const extentCache = new Map();
+const EXTENT_CACHE_TTL_MS = 60_000;
+
+function loadExtent(filterQuery) {
+  const hit = extentCache.get(filterQuery);
+  if (hit && Date.now() - hit.at < EXTENT_CACHE_TTL_MS) return hit.promise;
+  const qs = new URLSearchParams(filterQuery);
+  qs.set('extent', '1');
+  const promise = fetch(`/api/listings/map?${qs}`)
+    .then((response) => (response.ok ? response.json() : null))
+    .then((body) => body?.extent || null)
+    .catch((err) => {
+      console.error('[ListingsMap] extent fetch failed', err);
+      extentCache.delete(filterQuery);
+      return null;
+    });
+  extentCache.set(filterQuery, { at: Date.now(), promise });
+  while (extentCache.size > MARKER_CACHE_MAX) extentCache.delete(extentCache.keys().next().value);
+  return promise;
+}
+
 async function fetchExtent(filterQuery, { pad = true } = {}) {
-  try {
-    const qs = new URLSearchParams(filterQuery);
-    qs.set('extent', '1');
-    const response = await fetch(`/api/listings/map?${qs}`);
-    if (!response.ok) return null;
-    const body = await response.json();
-    if (!body.extent) return null;
-    return pad ? padBounds(body.extent, 0.08) : body.extent;
-  } catch (err) {
-    console.error('[ListingsMap] extent fetch failed', err);
-    return null;
-  }
+  const extent = await loadExtent(filterQuery);
+  if (!extent) return null;
+  return pad ? padBounds(extent, 0.08) : extent;
 }
 
 /** Centre + zoom, to tell a visitor's pan or zoom from the view we set ourselves. */
@@ -425,6 +440,8 @@ export default function ListingsMap({
       earlyRef.current = null;
       return;
     }
+    // A city framed on its listings needs their box too: asked for now.
+    if (cityOpensOnExtent(ville)) loadExtent(filterQuery);
     const bounds = envelopeForCity(ville);
     for (const [key, value] of Object.entries(boundsToQuery(bounds))) qs.set(key, value);
     const cacheKey = qs.toString();
@@ -905,7 +922,9 @@ export default function ListingsMap({
       (async () => {
         const map = mapRef.current;
         const ville = new URLSearchParams(filterQuery).get('ville');
-        const extent = ville ? await fetchExtent(filterQuery, { pad: false }) : null;
+        // Only a city framed on its listings needs their box; Kinshasa opens
+        // on its fixed view, so it no longer waits for an answer it ignores.
+        const extent = cityOpensOnExtent(ville) ? await fetchExtent(filterQuery, { pad: false }) : null;
         if (cancelledHome) return;
         const div = map.getDiv();
         // Kinshasa with no place searched: the whole city (KINSHASA_CITY_VIEW,

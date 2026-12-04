@@ -147,6 +147,16 @@ export function viewForBounds(bounds, size, { padding = 48, minZoom = 11, maxZoo
  * phone out to Brazzaville (see KINSHASA_DEFAULT_VIEW). null = use the
  * city's default view.
  */
+/**
+ * Whether the opening view of this city depends on its listings' extent
+ * (cityResultsView). Kinshasa never does, so the map does not wait for an
+ * extent request there (2026-12-04: it cost a round trip on every opening).
+ */
+export function cityOpensOnExtent(ville) {
+  const city = findCity(ville);
+  return Boolean(city && city.name !== DEFAULT_CITY && cityEnvelope(city.name));
+}
+
 export function cityResultsView(ville, extent, size) {
   const city = findCity(ville);
   if (!city || city.name === DEFAULT_CITY || !extent) return null;

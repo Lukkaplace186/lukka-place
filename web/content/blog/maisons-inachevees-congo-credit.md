@@ -1,5 +1,5 @@
 ---
-titre: Maisons inachevées au Congo : pourquoi on construit sans crédit
+titre: Maisons inachevées au Congo : pourquoi tant de chantiers ne sont jamais finis ?
 resume: Crédit, terrain, épargne : pourquoi tant de maisons restent en chantier en RDC, et pourquoi une maison inachevée n'est pas forcément un échec. Avec la vidéo « RDC expliquée ».
 categorie: guide
 slug: maisons-inachevees-congo-credit

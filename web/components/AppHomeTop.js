@@ -8,6 +8,7 @@ import AppHomeHero from './app/AppHomeHero';
 import AppListingCard from './app/AppListingCard';
 import AppRailCard from './app/AppRailCard';
 import AppPromoCarousel from './app/AppPromoCarousel';
+import AppMapWarmup from './app/AppMapWarmup';
 import RecentlyViewed from './RecentlyViewed';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { frNumber } from '@/lib/format';
@@ -99,6 +100,8 @@ export default function AppHomeTop({
   return (
     <>
       <AppHomeHero image={heroImage} />
+      {/* Opening the map no longer waits for its code and Google's script. */}
+      <AppMapWarmup />
 
       <div className="relative z-20 -mt-14 px-4">
         <SearchBar

@@ -28,6 +28,7 @@ import {
   cityResultsView,
   cityViewFor,
   defaultViewForCity,
+  envelopeForCity,
   inCoveredArea,
   boundsToQuery,
   boundsWithin,
@@ -42,6 +43,7 @@ import {
   viewForBounds,
 } from '@/lib/mapViewport';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { ALL_CITIES, DEFAULT_CITY } from '@/lib/cities';
 import { useT } from '@/lib/i18n/client';
 import { rememberListings } from '@/lib/mapListingCache';
 
@@ -407,6 +409,38 @@ export default function ListingsMap({
   }, [router]);
   const hadUrlAreaRef = useRef(hasUrlArea);
 
+  // The whole city's pins, asked for as soon as the filters are known
+  // (2026-12-04, owner: "loading into the map is a bit slow"). The map used to
+  // ask only once Google Maps had loaded and the view had settled: page, map
+  // code, Maps script, settle, THEN the prices, each a ~330 ms round trip from
+  // Kinshasa. This request leaves while the Maps script is still loading;
+  // fetchMarkers uses it for any view inside the city's box, so the first
+  // pins and every later pan within the city need no request of their own.
+  // "Toutes les villes" keeps the per-view requests (no single box).
+  const earlyRef = useRef(null);
+  useEffect(() => {
+    const qs = new URLSearchParams(filterQuery);
+    const ville = qs.get('ville') || DEFAULT_CITY;
+    if (ville === ALL_CITIES) {
+      earlyRef.current = null;
+      return;
+    }
+    const bounds = envelopeForCity(ville);
+    for (const [key, value] of Object.entries(boundsToQuery(bounds))) qs.set(key, value);
+    const cacheKey = qs.toString();
+    const cached = cachedMarkers(cacheKey);
+    const promise = cached
+      ? Promise.resolve(cached)
+      : fetch(`/api/listings/map?${cacheKey}`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((body) => {
+          if (body) rememberMarkers(cacheKey, body);
+          return body;
+        })
+        .catch(() => null);
+    earlyRef.current = { filterQuery, bounds, promise };
+  }, [filterQuery]);
+
   useEffect(() => {
     propsRef.current = { pageListings, onMarkerHover, onListingSelect, onBuildingSelect, onAreaChange, onVisibleIdsChange };
   });
@@ -560,19 +594,33 @@ export default function ListingsMap({
     setView((v) => ({ ...v, fetching: true, failed: false }));
 
     try {
-      const qs = new URLSearchParams(filterQuery);
-      for (const [key, value] of Object.entries(boundsToQuery(bounds))) qs.set(key, value);
-      const cacheKey = qs.toString();
-      let body = cachedMarkers(cacheKey);
+      // The whole city's pins, already on their way (earlyRef above), cover
+      // this view: wait for them instead of asking again.
+      let body = null;
+      let fetchedBounds = bounds;
+      const early = earlyRef.current;
+      if (early && early.filterQuery === filterQuery && boundsWithin(viewport, early.bounds)) {
+        const earlyBody = await early.promise;
+        if (earlyBody && !earlyBody.truncated) {
+          body = earlyBody;
+          fetchedBounds = early.bounds;
+        }
+      }
       if (!body) {
-        const response = await fetch(`/api/listings/map?${qs}`, { signal: controller.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        body = await response.json();
-        rememberMarkers(cacheKey, body);
+        const qs = new URLSearchParams(filterQuery);
+        for (const [key, value] of Object.entries(boundsToQuery(bounds))) qs.set(key, value);
+        const cacheKey = qs.toString();
+        body = cachedMarkers(cacheKey);
+        if (!body) {
+          const response = await fetch(`/api/listings/map?${qs}`, { signal: controller.signal });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          body = await response.json();
+          rememberMarkers(cacheKey, body);
+        }
       }
       if (controller.signal.aborted || req.filterQuery !== filterQuery) return;
 
-      req.fetched = { filterQuery, bounds, truncated: Boolean(body.truncated) };
+      req.fetched = { filterQuery, bounds: fetchedBounds, truncated: Boolean(body.truncated) };
       renderMarkers(body.markers || []);
       if (!(body.markers || []).length) relaxRef.current.run?.(filterQuery);
 

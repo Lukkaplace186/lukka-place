@@ -1,7 +1,8 @@
 'use client';
 
 import Link from '@/components/IntentLink';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Activity, Search, Heart, User } from 'lucide-react';
 import { appHaptic } from '@/lib/appBridge';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
@@ -12,6 +13,10 @@ import { useAlertsUnread } from '@/lib/useAlertsUnread';
 import { APP_TABS, activeAppTab, hidesAppTabs } from '@/lib/appModeRules';
 import UnreadBadge from './chat/UnreadBadge';
 import { useIsLoggedIn } from '@/lib/customerClient';
+import { prefersLightData } from '@/lib/useSaveData';
+
+// Tabs are pre-loaded this long after the app opens, once the phone is idle.
+const TAB_PREFETCH_AFTER_MS = 3000;
 
 const ICONS = { search: Search, saved: Heart, activity: Activity, account: User };
 
@@ -42,6 +47,26 @@ export default function AppTabBar() {
   const unreadAlerts = useAlertsUnread({ side: 'customer', loadNow: true, enabled: loggedIn });
   // The results' full-screen map (?view=map) has its own bottom control ("Liste").
   const mapView = useSearchParams()?.get('view') === 'map';
+  // Each tab's screen is pre-loaded once the app has been idle a moment
+  // (2026-12-04, owner: the app should feel snappy): a tap then shows the
+  // screen's frame at once instead of after a round trip to Paris (~330 ms
+  // from Kinshasa), its own data following. Not under Data Saver or on 2G.
+  const router = useRouter();
+  useEffect(() => {
+    if (prefersLightData()) return undefined;
+    let idleId = null;
+    const prefetchTabs = () => {
+      for (const tab of APP_TABS) router.prefetch(localizeHref(tab.href, locale));
+    };
+    const timer = setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(prefetchTabs, { timeout: 4000 });
+      else prefetchTabs();
+    }, TAB_PREFETCH_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
+    };
+  }, [router, locale]);
   if (hidesAppTabs(pathname) || mapView) return null;
   const active = activeAppTab(pathname);
   const activeIndex = APP_TABS.findIndex((tab) => tab.key === active);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, MapPin, SlidersHorizontal } from 'lucide-react';
 import LocationAutocomplete from './LocationAutocomplete';
 import QueryAlertButton from './QueryAlertButton';
@@ -138,6 +138,22 @@ const FIELD_BOX =
 
 const FIELD_LABEL = 'mb-2 block text-[0.9375rem] font-bold text-ink lg:mb-1.5 lg:text-sm 2xl:mb-2 2xl:text-[0.9375rem]';
 
+// Below sm the website's card is drawn like the app's (2026-12-04, owner:
+// 'the search bar on the website is too long'): labels for screen readers
+// only, a pin in the city box, the criteria icon beside the place field,
+// tighter tabs and gaps. sm and up are unchanged. The place field's visible
+// hint is then the app's 'Commune ou quartier', read after hydration (the
+// server and a desktop render the examples).
+const PHONE_QUERY = '(max-width: 639px)';
+function subscribePhone(onChange) {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {};
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+const readPhone = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE_QUERY).matches);
+const readPhoneOnServer = () => false;
+
 const FIELD_SELECT =
   'min-w-0 flex-1 cursor-pointer truncate appearance-none bg-transparent py-3 text-[0.9375rem] lg:py-2 2xl:py-3 ' +
   'text-ink focus:outline-none';
@@ -157,6 +173,7 @@ const FIELD_SELECT =
  */
 export default function SearchBar({ propertyTypes = [], communes = [], initialCount = null, cityCounts = null, compact = false, onVilleChange = null }) {
   const t = useT();
+  const phone = useSyncExternalStore(subscribePhone, readPhone, readPhoneOnServer);
   const [homeTab, setHomeTab] = useState(HERO_DEFAULT_TAB);
   const [propertyType, setPropertyType] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
@@ -480,14 +497,14 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   else ctaLabel = t('home.search.submit');
 
   return (
-    <div className={`overflow-hidden bg-surface u-shadow-panel sm:p-5 ${compact ? 'rounded-card p-3.5' : 'rounded-3xl border border-line p-4'}`}>
+    <div className={`overflow-hidden bg-surface u-shadow-panel sm:p-5 ${compact ? 'rounded-card p-3.5' : 'rounded-3xl border border-line p-4 max-sm:rounded-card max-sm:p-3.5'}`}>
       {/* --- 1. Intent toggle ------------------------------------------- */}
       <div
         role="tablist"
         aria-label={t('home.search.transactionType')}
         // Widths follow the labels (flex-auto), not three equal columns:
         // "Courte durée" does not fit a third of a 375px card.
-        className={`${compact ? 'mb-3 rounded-xl' : 'mb-4 rounded-2xl'} flex w-full gap-1 bg-canvas-alt p-1 sm:mb-5 sm:inline-flex sm:w-auto`}
+        className={`${compact ? 'mb-3 rounded-xl' : 'mb-4 rounded-2xl max-sm:mb-3 max-sm:rounded-xl'} flex w-full gap-1 bg-canvas-alt p-1 sm:mb-5 sm:inline-flex sm:w-auto`}
       >
         {HOME_TABS.map(({ value, labelKey }) => {
           const on = homeTab === value;
@@ -516,7 +533,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
                 setCount(null);
                 setSuggested(0);
               }}
-              className={`u-press flex-auto whitespace-nowrap px-3 text-[0.9375rem] font-semibold transition-colors sm:px-6 ${compact ? 'min-h-11 rounded-lg' : 'min-h-12 rounded-xl'} ${
+              className={`u-press flex-auto whitespace-nowrap px-3 text-[0.9375rem] font-semibold transition-colors sm:px-6 ${compact ? 'min-h-11 rounded-lg' : 'min-h-12 rounded-xl max-sm:min-h-11 max-sm:rounded-lg'} ${
                 on
                   ? 'bg-surface text-ink shadow-[var(--shadow-card)]'
                   : 'text-ink-45 hover:text-ink'
@@ -530,7 +547,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
       {/* --- 2. Labelled fields ------------------------------------------ */}
       <div
-        className={`grid grid-cols-2 gap-x-3 ${compact ? 'gap-y-2.5' : 'gap-y-4'} ${
+        className={`grid grid-cols-2 gap-x-3 ${compact ? 'gap-y-2.5' : 'gap-y-4 max-sm:gap-y-2.5'} ${
           isShortStay
             ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
             : bedsShown
@@ -542,11 +559,11 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             result (see THE CITY IS ALWAYS ON SCREEN above). The app's card
             draws a pin where the website writes "Ville". */}
         <div className={`col-span-2 min-w-0 ${spanTop}`}>
-          <label htmlFor="hero-city" className={compact ? 'max-sm:sr-only ' + FIELD_LABEL : FIELD_LABEL}>
+          <label htmlFor="hero-city" className={'max-sm:sr-only ' + FIELD_LABEL}>
             {t('home.search.city')}
           </label>
           <div className={FIELD_BOX}>
-            {compact ? <MapPin strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-45 sm:hidden" /> : null}
+            <MapPin strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-45 sm:hidden" />
             <select
               id="hero-city"
               value={ville}
@@ -564,7 +581,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
         </div>
 
         <div className={`col-span-2 min-w-0 ${spanTop}`}>
-          <label htmlFor="hero-location" className={compact ? 'max-sm:sr-only ' + FIELD_LABEL : FIELD_LABEL}>
+          <label htmlFor="hero-location" className={'max-sm:sr-only ' + FIELD_LABEL}>
             {t('home.search.locationLabel')}
           </label>
           <div className="flex min-w-0 items-start gap-2">
@@ -579,7 +596,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             ariaLabel={t('home.search.locationLabel')}
             // The app's short "Commune ou quartier" while the city is Kinshasa
             // or every city; another city's own places once one is chosen.
-            placeholder={compact && (ville === DEFAULT_CITY || ville === ALL_CITIES) ? t('appShell.home.searchPlaceholder') : placeholder}
+            placeholder={(compact || phone) && (ville === DEFAULT_CITY || ville === ALL_CITIES) ? t('appShell.home.searchPlaceholder') : placeholder}
             extraParams={extraParams}
             // Suggests the chosen city's communes first (empty box: all of them).
             city={ville}
@@ -592,7 +609,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
             inputClassName="min-w-0 flex-1 bg-transparent py-3 text-[0.9375rem] text-ink placeholder:text-ink-35 focus:outline-none"
           />
           </div>
-          {compact ? criteriaButton : null}
+          {criteriaButton}
           </div>
         </div>
 
@@ -708,23 +725,6 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
         )}
       </div>
 
-      {/* Phones only (see `moreOpen`). */}
-      {compact ? null : <button
-        type="button"
-        aria-expanded={moreOpen}
-        aria-controls={`hero-type${bedsShown ? ' hero-beds-min hero-beds-max' : ''} hero-budget-min hero-budget-max`}
-        onClick={() => setMoreOpen((open) => !open)}
-        className="u-press mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-[0.9375rem] font-semibold text-blue-deep sm:hidden"
-      >
-        <SlidersHorizontal strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4" />
-        {moreOpen ? t('home.search.fewerCriteria') : t('home.search.moreCriteria')}
-        {!moreOpen && foldedActive > 0 ? (
-          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-deep px-1.5 text-[0.75rem] font-bold text-white">
-            {foldedActive}
-          </span>
-        ) : null}
-      </button>}
-
       {understood.length > 0 ? (
         <p className="u-reveal mt-3 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-ink-45" aria-live="polite">
           {t('home.search.understood')}
@@ -762,7 +762,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
       {/* --- 4. Quick pills ------------------------------------------------ */}
       {pills.length > 0 && !compact ? (
-        <div className="mt-4 sm:mt-5">
+        <div className="mt-3 sm:mt-5">
           <span id="hero-quick-communes" className="u-eyebrow mb-2 block">
             {ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}
           </span>
@@ -782,7 +782,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
                   type="button"
                   aria-pressed={on}
                   onClick={() => applyCommune(text)}
-                  className={`u-press flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.9375rem] transition-colors lg:px-3.5 lg:text-sm lg:pointer-fine:min-h-9 2xl:px-4 2xl:text-[0.9375rem] 2xl:pointer-fine:min-h-11 ${
+                  className={`u-press flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.9375rem] transition-colors max-sm:min-h-9 max-sm:px-3.5 max-sm:text-[0.875rem] lg:px-3.5 lg:text-sm lg:pointer-fine:min-h-9 2xl:px-4 2xl:text-[0.9375rem] 2xl:pointer-fine:min-h-11 ${
                     on
                       ? 'border-blue bg-blue-tint font-semibold text-blue-deep'
                       : 'border-ink-25 bg-surface font-medium text-ink hover:border-ink-45'

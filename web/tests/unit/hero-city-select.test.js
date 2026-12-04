@@ -145,13 +145,19 @@ test('the app card shows the city too, not in its criteria fold', () => {
   const bar = read('components/SearchBar.js');
   // Same unfolded box for every card; on the app's, a pin stands for "Ville".
   assert.doesNotMatch(bar, /compact \? folded/);
-  assert.match(bar, /<label htmlFor="hero-city" className=\{compact \? 'max-sm:sr-only ' \+ FIELD_LABEL : FIELD_LABEL\}>/);
-  assert.match(bar, /\{compact \? <MapPin [^>]*sm:hidden" \/> : null\}/);
+  // 2026-12-04: the website's card is drawn the same way below sm (labels for
+  // screen readers, the pin, the criteria icon beside the place field).
+  assert.match(bar, /<label htmlFor="hero-city" className=\{'max-sm:sr-only ' \+ FIELD_LABEL\}>/);
+  assert.match(bar, /<label htmlFor="hero-location" className=\{'max-sm:sr-only ' \+ FIELD_LABEL\}>/);
+  assert.match(bar, /\n\s*<MapPin [^>]*sm:hidden" \/>\n/);
+  assert.match(bar, /\n\s*\{criteriaButton\}\n/);
+  assert.doesNotMatch(bar, /compact \? null : <button/, 'no second, text criteria button');
   // The fold's count and its controls no longer include the city.
   assert.match(bar, /const foldedActive = \[Boolean\(propertyType\),/);
   assert.doesNotMatch(bar, /aria-controls=\{`hero-city /);
   // The placeholder names the chosen city's places once it is not Kinshasa.
-  assert.match(bar, /placeholder=\{compact && \(ville === DEFAULT_CITY \|\| ville === ALL_CITIES\) \? t\('appShell\.home\.searchPlaceholder'\) : placeholder\}/);
+  assert.match(bar, /placeholder=\{\(compact \|\| phone\) && \(ville === DEFAULT_CITY \|\| ville === ALL_CITIES\) \? t\('appShell\.home\.searchPlaceholder'\) : placeholder\}/);
+  assert.match(bar, /useSyncExternalStore\(subscribePhone, readPhone, readPhoneOnServer\)/, 'false on the server: no hydration mismatch');
   // The card reports its city to the app home.
   assert.match(bar, /onVilleChange\?\.\(ville\);/);
 });

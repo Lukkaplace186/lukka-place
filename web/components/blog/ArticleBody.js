@@ -300,7 +300,33 @@ function TextBlock({ block }) {
   return null;
 }
 
+/**
+ * `:::video` — one of our YouTube videos (2026-12-04: each « RDC expliquée »
+ * Short on top of its guide). youtube-nocookie.com (no tracking cookie until
+ * play), loaded lazily; a Short stays 9:16 and phone-width, centred.
+ */
+function Video({ video }) {
+  const src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?rel=0&modestbranding=1&playsinline=1`;
+  return (
+    <figure className={video.vertical ? 'mx-auto w-full max-w-[340px]' : 'w-full'}>
+      <div className={`overflow-hidden rounded-2xl bg-ink shadow-card ${video.vertical ? 'aspect-[9/16]' : 'aspect-video'}`}>
+        <iframe
+          src={src}
+          title={video.title || 'YouTube'}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+          className="h-full w-full border-0"
+        />
+      </div>
+      {video.title ? <figcaption className="u-micro mt-2 text-center text-ink-70">{video.title}</figcaption> : null}
+    </figure>
+  );
+}
+
 function RichBlock({ block, t, locale, ListingsBlock }) {
+  if (block.video) return <Video video={block.video} />;
   if (block.table) return <Table table={block.table} t={t} />;
   if (block.stats) return <Stats stats={block.stats} t={t} />;
   if (block.chart) return <BlogChart chart={block.chart} caption={t('guides.blocks.source', { source: block.chart.source })} />;

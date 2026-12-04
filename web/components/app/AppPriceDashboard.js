@@ -1,14 +1,11 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ChevronRight, Search } from 'lucide-react';
-import Link from '@/components/LocaleLink';
-import HomeMarketExplorer from '@/components/HomeMarketExplorer';
-import QueryAlertButton from '@/components/QueryAlertButton';
+import { ChevronRight } from 'lucide-react';
+import MarketDashboard from '@/components/MarketDashboard';
 import { useT } from '@/lib/i18n/client';
 import { frNumber } from '@/lib/format';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
-import { communeListingsHref, communeAlertQuery } from '@/lib/appPriceDashboardRules';
 
 /**
  * The app's "Prix des loyers" (2026-12-04, owner: the website's long list of
@@ -41,18 +38,7 @@ export default function AppPriceDashboard({ communes, table, note }) {
   return (
     <div className="space-y-5">
       <div ref={top} className="scroll-mt-20">
-        <HomeMarketExplorer communes={communes} note={note} index={index} onIndexChange={setIndex} />
-      </div>
-
-      <div className="grid gap-2.5">
-        <Link
-          href={communeListingsHref(current.commune)}
-          className="u-press u-btn-primary flex h-12 items-center justify-center gap-2 rounded-xl bg-blue px-4 text-[0.9375rem] font-semibold text-white"
-        >
-          <Search strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" aria-hidden="true" />
-          {t('home.prices.listingsInCommune', { commune: current.label })}
-        </Link>
-        <QueryAlertButton query={communeAlertQuery(current.commune)} entry="price_dashboard" variant="secondary" fullWidth />
+        <MarketDashboard communes={communes} note={note} index={index} onIndexChange={setIndex} entry="price_dashboard" />
       </div>
 
       {table.length > 1 ? (

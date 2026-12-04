@@ -84,7 +84,14 @@ test('the app gets the dashboard, the website keeps its list for search engines'
   assert.match(layout, /if \(!\(await isAppRequest\(\)\)\) return children;/, 'the website ships no extra copy');
   assert.match(layout, /\['home\.market', 'home\.prices'\]/);
   const dashboard = read('components/app/AppPriceDashboard.js');
-  assert.match(dashboard, /<HomeMarketExplorer communes=\{communes\} note=\{note\} index=\{index\} onIndexChange=\{setIndex\} \/>/);
+  assert.match(dashboard, /<MarketDashboard communes=\{communes\} note=\{note\} index=\{index\} onIndexChange=\{setIndex\} entry="price_dashboard" \/>/);
+  // One card in three places: the price screen, the app home, the website's landing page.
+  const card = read('components/MarketDashboard.js');
+  assert.match(card, /<HomeMarketExplorer communes=\{communes\} note=\{note\} index=\{index \?\? ownIndex\} onIndexChange=\{onIndexChange \|\| setOwnIndex\} \/>/);
+  assert.match(card, /href=\{communeListingsHref\(current\.commune\)\}/);
+  assert.match(card, /<QueryAlertButton query=\{communeAlertQuery\(current\.commune\)\}/);
+  assert.match(read('components/AppHomeTop.js'), /<MarketDashboard /);
+  assert.match(read('components/HomeMarketBand.js'), /<MarketDashboard communes=\{communes\} note=\{t\('home\.market\.note'\)\} entry="home_market" \/>/);
   assert.match(dashboard, /\{row\.median2 != null \? `\$\{frNumber\(row\.median2\)\} \$` : '—'\}/, 'never an estimate');
   assert.match(read('components/HomeMarketExplorer.js'), /const communeIndex = index \?\? ownIndex;/, 'the website block keeps its own choice');
   for (const dict of [fr, en]) for (const key of ['tableTitle', 'commune', 'twoBeds', 'listings', 'tableNote']) assert.ok(dict.appShell.prices[key], key);

@@ -9,6 +9,7 @@ import AppListingCard from './app/AppListingCard';
 import AppRailCard from './app/AppRailCard';
 import AppPromoCarousel from './app/AppPromoCarousel';
 import AppMapWarmup from './app/AppMapWarmup';
+import MarketDashboard from './MarketDashboard';
 import RecentlyViewed from './RecentlyViewed';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { frNumber } from '@/lib/format';
@@ -28,9 +29,6 @@ const RAIL_SIZE = 5;
 const CHIP_COUNT = 8;
 // After the guides: three more homes, then a button to all of them.
 const MORE_SIZE = 3;
-// The short rent list: this many communes, 2 bedrooms.
-const MEDIAN_COMMUNES = 5;
-const MEDIAN_BEDS = 2;
 const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
 
 /**
@@ -41,8 +39,8 @@ const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
  * newest listings as a rail of large photos, then (regrouped 2026-12-04,
  * owner: "flow all over the place", "zoomed in") in this order: one chip
  * row under the search (near me, resume, the popular communes with counts),
- * the newest homes, the guides and news, the median 2-bedroom rent of five
- * communes, three shortcut tiles, three more homes and a button to all of
+ * the newest homes, the guides and news, the rent dashboard
+ * (MarketDashboard), three shortcut tiles, three more homes and a button to all of
  * them. Prices 20 px, list photos 16:10.
  *
  * Every figure is real: the search button's count is the live search's, the
@@ -84,13 +82,6 @@ export default function AppHomeTop({
       ? { href: recent[0].href, label: recent[0].label }
       : null;
   const more = listings.slice(RAIL_SIZE, RAIL_SIZE + MORE_SIZE);
-  // Busiest first (marketCommunes sorts them); only a commune with a real
-  // 2-bedroom guide, never an estimate.
-  const medians = market
-    .map((c) => ({ commune: c.commune, label: c.label, row: c.rows.find((r) => r.beds === MEDIAN_BEDS && Number(r.median) > 0 && r.slug) }))
-    .filter((c) => c.row)
-    .slice(0, MEDIAN_COMMUNES)
-    .map((c) => ({ commune: c.commune, label: c.label, median: Number(c.row.median), slug: c.row.slug }));
   const shortcuts = [
     { href: '/favoris?onglet=recherches', Icon: Bell, label: t('appShell.home.shortcuts.searches') },
     { href: '/trouver-pour-moi', Icon: Sparkles, label: t('appShell.home.shortcuts.find') },
@@ -193,32 +184,20 @@ export default function AppHomeTop({
         </div>
       ) : null}
 
-      {/* The rental market, short (2026-12-04, the regrouped home): the median
-          asking rent for 2 bedrooms in the busiest communes the price guide
-          speaks for, each row opening that guide. The full chart is one tap
-          away ("Tous les prix"). Nothing when no commune has a 2-bedroom
-          guide. */}
-      {medians.length ? (
+      {/* The rent dashboard (2026-12-04, owner: "much stronger than the
+          static table"): the market block with the commune's rentals and an
+          alert, the same card as the price screen and the website's landing
+          page (components/MarketDashboard.js). Kinshasa's communes the price
+          guide speaks for; nothing when there are none. */}
+      {market.length ? (
         <section className="px-4 pt-7">
           <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className={SECTION_TITLE}>{t('appShell.home.mediansTitle')}</h2>
+            <h2 className={SECTION_TITLE}>{t('home.market.title')}</h2>
             <Link href={localizeHref('/combien-coute', locale)} className="u-hit relative flex-none text-[0.875rem] font-semibold text-blue-deep">
               {t('appShell.home.marketAll')}
             </Link>
           </div>
-          <ul className="divide-y divide-line rounded-card bg-surface px-4 shadow-[var(--shadow-card)]">
-            {medians.map(({ commune, label, median, slug }) => (
-              <li key={commune}>
-                <Link href={localizeHref(`/combien-coute/${slug}`, locale)} className="u-press flex min-h-11 items-center justify-between gap-3 py-2.5 text-[0.9375rem]">
-                  <span className="truncate text-ink">{label}</span>
-                  <span className="u-tabular flex-none font-semibold text-ink">
-                    {t('appShell.home.medianPerMonth', { amount: frNumber(median) })}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-[0.75rem] leading-snug text-ink-45">{t('home.market.note')}</p>
+          <MarketDashboard communes={market} note={t('home.market.note')} entry="app_home_market" />
         </section>
       ) : null}
 

@@ -58,7 +58,7 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
     <article className="overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]">
       {/* Tapped, this photo grows into the listing's (lib/appPhotoHandoff.js). */}
       <ViewTransition name={listingPhotoTransitionName(listing.id)} share="morph" default="none">
-      <div ref={photoBox} className="relative aspect-[4/3] bg-canvas-alt">
+      <div ref={photoBox} className="relative aspect-[16/10] bg-canvas-alt">
         <Link
           href={listingPath(listing)}
           aria-label={listing.title || where || ''}
@@ -103,7 +103,7 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
       </div>
       </ViewTransition>
       <Link href={listingPath(listing)} className="block px-4 pb-4 pt-3" onClick={() => rememberListingPhoto(listing.id, photoBox.current)}>
-        <div className="u-price u-tabular text-ink">
+        <div className="u-tabular text-[1.25rem] font-semibold leading-7 tracking-[-0.01em] text-ink">
           <Price
             amount={listing.price}
             purpose={listing.purpose}

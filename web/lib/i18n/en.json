@@ -10174,7 +10174,10 @@
       "promoTitle": "Guides and News",
       "promoGuide": "Guide",
       "promoNews": "News",
-      "nearMe": "Homes near me"
+      "nearMe": "Homes near me",
+      "mediansTitle": "Median Rent, 2 Bedrooms",
+      "medianPerMonth": "${amount} / month",
+      "allListings": "See all properties"
     },
     "card": {
       "photos": {

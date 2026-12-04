@@ -173,8 +173,12 @@ test('app home: the rental market in figures and the card slot fed by guides and
   assert.doesNotMatch(slot, /blog|article\./i);
   assert.match(slot, /if \(!items\.length\) return null;/);
   const home = read('components/AppHomeTop.js');
-  assert.match(home, /<HomeMarketExplorer communes=\{market\} note=\{t\('home\.market\.note'\)\} \/>/, 'the website’s own block and figures');
-  assert.match(home, /\{market\.length \? \(/, 'nothing when the price guide has no commune to speak for');
+  // 2026-12-04: the market is a short list of 2-bedroom medians from the same
+  // guides (each row opens its guide), after the guides and news.
+  assert.match(home, /r\.beds === MEDIAN_BEDS && Number\(r\.median\) > 0 && r\.slug/, 'only a real 2-bedroom guide');
+  assert.match(home, /\{medians\.length \? \(/, 'nothing when the price guide has no commune to speak for');
+  assert.match(home, /localizeHref\(`\/combien-coute\/\$\{slug\}`, locale\)/);
+  assert.ok(home.indexOf('<AppPromoCarousel') < home.indexOf('mediansTitle'), 'guides before the prices');
   const page = read('app/(site)/(home)/page.js');
   assert.match(page, /marketCommunes\(guides, \{ label: communeLabel, keep: \(commune\) => cityOfCommune\(commune\) === DEFAULT_CITY \}\)/);
   for (const dict of [fr, en]) for (const key of ['marketAll', 'promoTitle', 'promoGuide', 'promoNews']) assert.ok(dict.appShell.home[key], key);

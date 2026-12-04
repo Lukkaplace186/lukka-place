@@ -89,15 +89,18 @@ test('one chip: white with a hairline, ink once chosen, read from aria state', (
 
 test('app home: one row under the search card, commune chips carry their counts, no second chart, faded chip rows', () => {
   const top = web('components/AppHomeTop.js');
-  // Resume and "Autour de moi" share one row; the resume word is for screen readers only.
-  assert.match(top, /<div className="mx-4 mt-3 flex gap-2">/);
+  // Near me, resume and the commune chips share ONE row right under the search
+  // card (2026-12-04); the resume word is for screen readers only.
+  assert.ok(top.indexOf('<SearchBar') < top.indexOf("t('appShell.home.nearMe')"));
+  assert.ok(top.indexOf("t('appShell.home.nearMe')") < top.indexOf('chips.map('));
+  assert.ok(top.indexOf('chips.map(') < top.indexOf('<AppRailCard'));
   assert.match(top, /<span className="sr-only">\{t\('appShell\.home\.resume'\)\} <\/span>/);
   assert.match(top, /href=\{localizeHref\('\/listings\?view=map&pres=1', locale\)\}/);
   // Each commune chip shows its live count; the "Où chercher" bars that repeated it are gone.
   // The chips are the chosen city's (2026-12-03, hero-city-select.test.js).
   assert.match(top, /\{chips\.map\(\(\{ commune, count, guideSlug \}\) => \(/);
   assert.doesNotMatch(top, /ChartBars|appShell\.home\.whereTitle/);
-  assert.match(top, /className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8"/);
+  assert.match(top, /className="no-scrollbar fade-end mt-3 flex gap-2 overflow-x-auto pl-4 pr-8"/);
   assert.match(web('components/HomeMarketExplorer.js'), /max-lg:fade-end/);
   assert.match(web('app/globals.css'), /@utility fade-end \{/);
 });

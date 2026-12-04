@@ -10174,7 +10174,10 @@
       "promoTitle": "Guides et actualités",
       "promoGuide": "Guide",
       "promoNews": "Actualité",
-      "nearMe": "Biens près de moi"
+      "nearMe": "Biens près de moi",
+      "mediansTitle": "Loyer médian, 2 chambres",
+      "medianPerMonth": "{amount} $ / mois",
+      "allListings": "Voir tous les biens"
     },
     "card": {
       "photos": {

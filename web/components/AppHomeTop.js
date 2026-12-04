@@ -9,7 +9,6 @@ import AppListingCard from './app/AppListingCard';
 import AppRailCard from './app/AppRailCard';
 import AppPromoCarousel from './app/AppPromoCarousel';
 import RecentlyViewed from './RecentlyViewed';
-import HomeMarketExplorer from './HomeMarketExplorer';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { frNumber } from '@/lib/format';
 import { ALL_CITIES, DEFAULT_CITY, communeLabel } from '@/lib/cities';
@@ -24,8 +23,13 @@ import { getEmptyRecentSearches, readRecentSearches, subscribeRecentSearches } f
 // already reaching for the search box (measured with the fix-layout-shift
 // skill's recordings on Slow 4G). The hero keeps its scroll parallax.
 const RAIL_SIZE = 5;
-// Commune chips under the shortcuts: the chosen city's busiest.
+// Commune chips under the search card: the chosen city's busiest.
 const CHIP_COUNT = 8;
+// After the guides: three more homes, then a button to all of them.
+const MORE_SIZE = 3;
+// The short rent list: this many communes, 2 bedrooms.
+const MEDIAN_COMMUNES = 5;
+const MEDIAN_BEDS = 2;
 const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
 
 /**
@@ -33,9 +37,12 @@ const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
  * 2026-11-12 from the owner's reference layouts so homes carry it: the
  * website's hero photograph with the title and the real number of live
  * listings (AppHomeHero), the compact search card on its lower edge, the
- * newest listings as a rail of large photos, three small shortcut tiles
- * (alerts, "Trouver pour moi", the price guide), the popular communes as a
- * quiet row with each one's count, then more recent listings.
+ * newest listings as a rail of large photos, then (regrouped 2026-12-04,
+ * owner: "flow all over the place", "zoomed in") in this order: one chip
+ * row under the search (near me, resume, the popular communes with counts),
+ * the newest homes, the guides and news, the median 2-bedroom rent of five
+ * communes, three shortcut tiles, three more homes and a button to all of
+ * them. Prices 20 px, list photos 16:10.
  *
  * Every figure is real: the search button's count is the live search's, the
  * saved search is the customer's own, the cards are live listings with their own
@@ -75,7 +82,14 @@ export default function AppHomeTop({
     : recent[0]?.href?.startsWith('/listings?')
       ? { href: recent[0].href, label: recent[0].label }
       : null;
-  const more = listings.slice(RAIL_SIZE);
+  const more = listings.slice(RAIL_SIZE, RAIL_SIZE + MORE_SIZE);
+  // Busiest first (marketCommunes sorts them); only a commune with a real
+  // 2-bedroom guide, never an estimate.
+  const medians = market
+    .map((c) => ({ commune: c.commune, label: c.label, row: c.rows.find((r) => r.beds === MEDIAN_BEDS && Number(r.median) > 0 && r.slug) }))
+    .filter((c) => c.row)
+    .slice(0, MEDIAN_COMMUNES)
+    .map((c) => ({ commune: c.commune, label: c.label, median: Number(c.row.median), slug: c.row.slug }));
   const shortcuts = [
     { href: '/favoris?onglet=recherches', Icon: Bell, label: t('appShell.home.shortcuts.searches') },
     { href: '/trouver-pour-moi', Icon: Sparkles, label: t('appShell.home.shortcuts.find') },
@@ -97,35 +111,50 @@ export default function AppHomeTop({
         />
       </div>
 
-      {/* One row under the search card (2026-12-03: two full rows pushed the
-          first listing below the screen): back to the latest saved search or
-          the last search made here, and "Autour de moi", which opens the map
-          and locates the phone there (ListingsMap, ?pres=1); the position
-          never leaves the phone. With no search to resume, "Autour de moi"
-          alone. */}
-      <div className="mx-4 mt-3 flex gap-2">
+      {/* ONE row of chips right under the search card (2026-12-04, the
+          regrouped home): "Biens près de moi", which opens the map and
+          locates the phone there (ListingsMap, ?pres=1; the position never
+          leaves the phone), back to the latest saved search or the last
+          search made here, then the popular communes with their live count
+          (cachedPopularCommunes) of the city chosen on the card. One of
+          Kinshasa's 24 opens its guide (/commune/<slug>); a commune of another
+          city opens its results in that city. The row fades at its right edge
+          so a cut-off chip reads as "more". */}
+      <nav
+        aria-label={ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}
+        className="no-scrollbar fade-end mt-3 flex gap-2 overflow-x-auto pl-4 pr-8"
+      >
+        <Link
+          href={localizeHref('/listings?view=map&pres=1', locale)}
+          className="u-press u-chip border-blue-tint bg-blue-tint font-semibold text-blue-deep"
+        >
+          <LocateFixed strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none" />
+          <span className="whitespace-nowrap">{t('appShell.home.nearMe')}</span>
+        </Link>
         {resume ? (
-          <Link
-            href={localizeHref(resume.href, locale)}
-            className="u-press flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[0.8125rem] text-ink-70 shadow-[var(--shadow-card)] active:bg-canvas-alt"
-          >
+          <Link href={localizeHref(resume.href, locale)} className="u-press u-chip max-w-[14rem]">
             <History strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-45" />
             {/* The clock says "resume"; the word stays for screen readers so the
                 search's own name gets the room. */}
-            <span className="min-w-0 truncate font-semibold text-ink">
+            <span className="min-w-0 truncate">
               <span className="sr-only">{t('appShell.home.resume')} </span>
               {resume.label}
             </span>
           </Link>
         ) : null}
-        <Link
-          href={localizeHref('/listings?view=map&pres=1', locale)}
-          className="u-press flex h-10 flex-none items-center gap-1.5 rounded-full bg-surface px-3.5 text-[0.8125rem] font-semibold text-blue-deep shadow-[var(--shadow-card)] active:bg-canvas-alt"
-        >
-          <LocateFixed strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none" />
-          <span className="whitespace-nowrap">{t('appShell.home.nearMe')}</span>
-        </Link>
-      </div>
+        {chips.map(({ commune, count, guideSlug }) => (
+          <Link
+            key={commune}
+            href={localizeHref(guideSlug ? `/commune/${guideSlug}` : communeResultsHref(commune), locale)}
+            className="u-press u-chip"
+          >
+            {communeLabel(commune)}
+            {Number.isFinite(Number(count)) && Number(count) > 0 ? (
+              <span className="u-tabular font-normal text-ink-45">{frNumber(Number(count))}</span>
+            ) : null}
+          </Link>
+        ))}
+      </nav>
 
       {/* "Récemment consultés" (2026-11-27): the homes opened on this phone,
           the website home's slim strip, from two up (components/RecentlyViewed.js,
@@ -152,29 +181,45 @@ export default function AppHomeTop({
         </section>
       ) : null}
 
-      {/* The rental market in figures (owner, 2026-11-13): the website's own
-          block — commune pills, the median, the middle half of the listings,
-          the 1-to-4-bedroom bars, and the way to the full guide. */}
-      {market.length ? (
-        <section className="px-4 pt-8">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className={SECTION_TITLE}>{t('home.market.title')}</h2>
-            <Link href={localizeHref('/combien-coute', locale)} className="u-hit relative flex-none text-[0.875rem] font-semibold text-blue-deep">
-              {t('appShell.home.marketAll')}
-            </Link>
-          </div>
-          <HomeMarketExplorer communes={market} note={t('home.market.note')} />
-        </section>
-      ) : null}
-
-      {/* The card slot: Lukka Place's guides and news today, partner agencies later. */}
+      {/* The card slot, right after the first homes (owner, 2026-12-04: the
+          blog sat under the price chart, two screens down): Lukka Place's
+          guides and news today, partner agencies later. */}
       {promo.length ? (
-        <div className="pt-8">
+        <div className="pt-7">
           <AppPromoCarousel title={t('appShell.home.promoTitle')} moreHref="/guides" moreLabel={t('appShell.home.seeAll')} items={promo} />
         </div>
       ) : null}
 
-      <div className="space-y-8 px-4 pb-6 pt-8">
+      {/* The rental market, short (2026-12-04, the regrouped home): the median
+          asking rent for 2 bedrooms in the busiest communes the price guide
+          speaks for, each row opening that guide. The full chart is one tap
+          away ("Tous les prix"). Nothing when no commune has a 2-bedroom
+          guide. */}
+      {medians.length ? (
+        <section className="px-4 pt-7">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className={SECTION_TITLE}>{t('appShell.home.mediansTitle')}</h2>
+            <Link href={localizeHref('/combien-coute', locale)} className="u-hit relative flex-none text-[0.875rem] font-semibold text-blue-deep">
+              {t('appShell.home.marketAll')}
+            </Link>
+          </div>
+          <ul className="divide-y divide-line rounded-card bg-surface px-4 shadow-[var(--shadow-card)]">
+            {medians.map(({ commune, label, median, slug }) => (
+              <li key={commune}>
+                <Link href={localizeHref(`/combien-coute/${slug}`, locale)} className="u-press flex min-h-11 items-center justify-between gap-3 py-2.5 text-[0.9375rem]">
+                  <span className="truncate text-ink">{label}</span>
+                  <span className="u-tabular flex-none font-semibold text-ink">
+                    {t('appShell.home.medianPerMonth', { amount: frNumber(median) })}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[0.75rem] leading-snug text-ink-45">{t('home.market.note')}</p>
+        </section>
+      ) : null}
+
+      <div className="space-y-7 px-4 pb-6 pt-7">
         {/* Shortcuts, always there: three small tiles. */}
         <nav aria-label={t('appShell.home.shortcuts.label')} className="grid grid-cols-3 gap-2.5">
           {shortcuts.map(({ href, Icon, label }) => (
@@ -189,42 +234,22 @@ export default function AppHomeTop({
           ))}
         </nav>
 
-        {/* The popular communes: real names with listings behind them
-            (cachedPopularCommunes), each with its live count ("Limete 316"),
-            which replaced the "Où chercher" bar chart that repeated the same
-            numbers further down (2026-12-03), of the city chosen on the card.
-            One of Kinshasa's 24 opens its guide (/commune/<slug>); a commune
-            of another city opens its results in that city. The row fades at
-            its right edge so a cut-off chip reads as "more", never as a
-            chopped word. */}
-        {chips.length > 0 ? (
-          <nav
-            aria-label={ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}
-            className="no-scrollbar fade-end -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8"
-          >
-            {chips.map(({ commune, count, guideSlug }) => (
-              <Link
-                key={commune}
-                href={localizeHref(guideSlug ? `/commune/${guideSlug}` : communeResultsHref(commune), locale)}
-                className="u-press u-chip"
-              >
-                {communeLabel(commune)}
-                {Number.isFinite(Number(count)) && Number(count) > 0 ? (
-                  <span className="u-tabular font-normal text-ink-45">{frNumber(Number(count))}</span>
-                ) : null}
-              </Link>
-            ))}
-          </nav>
-        ) : null}
-
+        {/* Three more homes, then the way to all of them (2026-12-04: the
+            list used to run on to the bottom of the page). */}
         {more.length ? (
           <section>
             <h2 className={`mb-3 ${SECTION_TITLE}`}>{t('appShell.home.more')}</h2>
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {more.map((listing) => (
                 <AppListingCard key={listing.id} listing={listing} />
               ))}
             </div>
+            <Link
+              href={localizeHref('/listings', locale)}
+              className="u-press mt-4 flex h-12 items-center justify-center rounded-card border border-blue-tint bg-blue-tint text-[0.9375rem] font-bold text-blue-deep"
+            >
+              {t('appShell.home.allListings')}
+            </Link>
           </section>
         ) : null}
 

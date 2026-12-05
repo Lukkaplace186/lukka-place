@@ -49,11 +49,13 @@ export default function HomeMarketExplorer({ communes, note, index = null, onInd
   return (
     // One column on a phone (communes, figure, chart, note). On a desktop the
     // communes run across the top and the chart sits right of the figure.
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 rounded-2xl bg-surface p-4 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-x-12 lg:p-7">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 rounded-2xl bg-surface p-5 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-x-12 lg:p-7">
       <div
         role="group"
         aria-label={t('home.market.communes')}
-        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto pl-4 pr-8 max-lg:fade-end sm:-mx-6 sm:pl-6 lg:col-span-2 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+        // Inside the card's padding, fading out at its end (2026-12-05, owner:
+        // a chip cut mid-letter against the card's rounded edge read as broken).
+        className="no-scrollbar flex gap-2 overflow-x-auto pr-8 max-lg:fade-end lg:col-span-2 lg:flex-wrap lg:overflow-visible lg:pr-0"
       >
         {communes.map((entry, index) => {
           const on = index === communeIndex;

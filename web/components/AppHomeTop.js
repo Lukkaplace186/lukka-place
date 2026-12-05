@@ -197,7 +197,7 @@ export default function AppHomeTop({
               {t('appShell.home.marketAll')}
             </Link>
           </div>
-          <MarketDashboard communes={market} note={t('home.market.note')} entry="app_home_market" />
+          <MarketDashboard communes={market} note={t('home.market.note')} entry="app_home_market" alert={false} />
         </section>
       ) : null}
 

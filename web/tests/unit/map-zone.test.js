@@ -176,7 +176,7 @@ test('app home: the rental market in figures and the card slot fed by guides and
   // 2026-12-04 (later the same day, owner): the market is the rent dashboard
   // shared with the price screen and the website (MarketDashboard), after the
   // guides and news.
-  assert.match(home, /<MarketDashboard communes=\{market\} note=\{t\('home\.market\.note'\)\} entry="app_home_market" \/>/);
+  assert.match(home, /<MarketDashboard communes=\{market\} note=\{t\('home\.market\.note'\)\} entry="app_home_market" alert=\{false\} \/>/, 'one button on the app home (2026-12-05)');
   assert.match(home, /\{market\.length \? \(/, 'nothing when the price guide has no commune to speak for');
   assert.ok(home.indexOf('<AppPromoCarousel') < home.indexOf('<MarketDashboard'), 'guides before the prices');
   const page = read('app/(site)/(home)/page.js');

@@ -91,7 +91,8 @@ export default function AppTabBar() {
             one indicator that slides to the tab tapped (.app-tab-roof, a CSS
             transition — it was a motion shared-layout animation, 2026-12-03). */}
         {activeIndex >= 0 ? (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-0 max-w-lg">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-0 max-w-lg px-4">
+            <div className="relative h-0">
             <span
               className="app-tab-roof absolute left-0 top-1 flex justify-center text-blue"
               style={{ width: `${100 / APP_TABS.length}%`, translate: `${activeIndex * 100}% 0` }}
@@ -100,9 +101,13 @@ export default function AppTabBar() {
                 <path d="M2 9.5 15 1.5 28 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="square" />
               </svg>
             </span>
+            </div>
           </div>
         ) : null}
-        <ul className="mx-auto grid h-[4.25rem] max-w-lg grid-cols-4">
+        {/* px-4 (2026-12-05, owner): "Rechercher" and "Compte" sat in the
+            phone's rounded bottom corners. The roofline above uses the same
+            inset, so it still lands over the tab. */}
+        <ul className="mx-auto grid h-[4.25rem] max-w-lg grid-cols-4 px-4">
           {APP_TABS.map((tab) => {
             const Icon = ICONS[tab.key];
             const isActive = active === tab.key;

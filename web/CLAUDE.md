@@ -4474,6 +4474,30 @@ Decluttered from an approved mockup; the hero and search panel are unchanged.
 - **Notre approche**: three unboxed points with icons, shorter copy (same
   claims), header link to /a-propos; the "Voir les annonces" button is gone.
 
+## Budget landing pages — /location/…/moins-de-300-dollars (2026-12-05)
+
+Owner, after Search Console showed people typing a budget ("maison à louer à
+kinshasa 250", "… 100 par mois", "under $800"). `lib/rentBudget.js` (bands
+200 / 300 / 500 / 1 000 $, slugs, `monthlyRentSql`), `lib/seoPages.js`
+(`parseSeoSegments` / `seoPath` take `budget`, `budgetCount`, `budgetLinks`),
+`lib/localePaths.js` (`/en/rent/…/under-300-dollars`).
+`tests/unit/rent-budget-pages.test.js`.
+
+- **Rent only, monthly amount**: a yearly rent counts as a twelfth; day and
+  week rates and "prix sur demande" never count (`monthlyRentMax` in
+  `buildFilters`, unlike `priceMax`, which compares the stored figure). The
+  budget is the LAST segment after any existing shape; `/vente/…` and any
+  other amount 404.
+- **Counts come from `getSeoFacets`** (`budgets: {200: n, …}` per row), so
+  the line, the sitemap and indexing agree. A band exists for Google with ≥ 3
+  listings (`MIN_BUDGET_LANDING_LISTINGS`), and only when it narrows the page
+  and holds more than the cheaper band — a copy of another page is left out.
+  118 French pages (+ English twins) on 2026-12-05.
+- **The only visible change is one grey line** at the very bottom of every
+  rent landing page, above the footer: "Par budget : moins de 200 $ · 300 $ ·
+  500 $ · 1 000 $" (owner chose it over sitemap-only so Google follows the
+  links). Nothing else on the site links them.
+
 ## /admin/seo — SEO & Google (2026-11-05)
 
 `app/admin/seo/page.js` (`market.view`, Analyses group), pure rules in

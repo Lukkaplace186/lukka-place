@@ -9525,6 +9525,12 @@
     "city": "Kinshasa",
     "communeKinshasa": "Kinshasa (commune)",
     "metaTitle": "{heading} | Lukka Place",
+    "budgetUnder": "{heading} à moins de {amount} $ par mois",
+    "budgetCrumb": "Moins de {amount} $",
+    "byBudget": "Par budget :",
+    "byBudgetLabel": "Annonces par budget mensuel",
+    "budgetFirst": "moins de {amount} $",
+    "budgetAmount": "{amount} $",
     "metaDescription": {
       "one": "{count} annonce en ligne — {heading}. Photos, prix affichés, carte et contact direct de l'agent sur WhatsApp.",
       "other": "{count} annonces en ligne — {heading}. Photos, prix affichés, carte et contact direct de l'agent sur WhatsApp."

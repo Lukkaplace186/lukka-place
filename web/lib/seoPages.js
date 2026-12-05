@@ -1,5 +1,6 @@
 import { KINSHASA_COMMUNE_CENTROIDS } from './geocoding';
 import { CITIES, DEFAULT_CITY, cityOfCommune, findCity } from './cities';
+import { MIN_BUDGET_LANDING_LISTINGS, RENT_BUDGETS, budgetFromSlug, budgetSlug } from './rentBudget';
 
 /**
  * The search-engine landing pages: /location, /vente and below them one page
@@ -131,9 +132,18 @@ export function parseSeoSegments(transaction, segments = []) {
   const tx = SEO_TRANSACTIONS[transaction];
   if (!tx) return null;
   const parts = (segments || []).map((s) => decodeURIComponent(String(s)).toLowerCase());
+  // A budget is the LAST segment of a rent page, after any shape below
+  // (lib/rentBudget.js): /location/moins-de-300-dollars,
+  // /location/maisons/limete/moins-de-300-dollars. Never under /vente.
+  const budget = parts.length ? budgetFromSlug(parts[parts.length - 1]) : null;
+  if (budget) {
+    if (transaction !== 'location') return null;
+    const rest = parseSeoSegments(transaction, parts.slice(0, -1));
+    return rest ? { ...rest, budget } : null;
+  }
   if (parts.length > 2) return null;
 
-  const base = { transaction, transactionType: tx.transactionType, purpose: tx.purpose, typeSlug: null, propertyType: null, commune: null, city: null };
+  const base = { transaction, transactionType: tx.transactionType, purpose: tx.purpose, typeSlug: null, propertyType: null, commune: null, city: null, budget: null };
   if (parts.length === 0) return base;
 
   if (parts.length === 1) {
@@ -160,8 +170,14 @@ export function parseSeoSegments(transaction, segments = []) {
  * null when there is no such landing page. A commune wins over a city (only
  * Kinshasa's communes have pages); Kinshasa as a city is the root itself.
  */
-export function seoPath({ transaction, propertyType = null, commune = null, city = null }) {
+export function seoPath({ transaction, propertyType = null, commune = null, city = null, budget = null }) {
   if (!SEO_TRANSACTIONS[transaction]) return null;
+  if (budget) {
+    if (transaction !== 'location' || !RENT_BUDGETS.includes(budget)) return null;
+    const rest = seoPath({ transaction, propertyType, commune, city });
+    if (!rest) return null;
+    return `${rest}/${budgetSlug(budget)}`;
+  }
   const parts = [`/${transaction}`];
   if (propertyType) {
     const slug = typeSlugFor(propertyType);
@@ -247,7 +263,70 @@ export function landingPathsFromFacets(facets) {
     if (count >= MIN_NARROW_LANDING_LISTINGS) paths.add(path);
   }
   paths.delete(null);
+  // Each rent page's budget pages that have MIN_BUDGET_LANDING_LISTINGS
+  // (lib/rentBudget.js) — the same pages its "Par budget" line links.
+  for (const path of [...paths]) {
+    const segments = path.split('/').filter(Boolean);
+    if (segments[0] !== 'location') continue;
+    const page = parseSeoSegments('location', segments.slice(1));
+    for (const link of budgetLinks(page, facets)) paths.add(link.path);
+  }
   return [...paths];
+}
+
+/**
+ * How many listings a rent landing page (parseSeoSegments' shape, any budget
+ * ignored) has at or under `amount` dollars a month, from getSeoFacets rows'
+ * `budgets` — summed the way the page counts: its city, its commune, its type,
+ * and for an all-types page without the overlay rows (parcelle, commercial),
+ * which re-count listings already in a category.
+ */
+export function budgetCount(facets, page, amount) {
+  return sumRentFacets(facets, page, (f) => Number(f.budgets?.[amount]) || 0);
+}
+
+/** Sum `value(row)` over the rent facet rows a page counts (see budgetCount). */
+function sumRentFacets(facets, page, value) {
+  if (!page || SEO_TRANSACTIONS[page.transaction]?.purpose !== 'rent') return 0;
+  const pageCity = page.city || DEFAULT_CITY;
+  let n = 0;
+  for (const f of facets || []) {
+    if (f.purpose !== 'rent' || facetCity(f) !== pageCity) continue;
+    if (page.commune && f.commune !== page.commune) continue;
+    if (page.propertyType ? f.propertyType !== page.propertyType : OVERLAY_PROPERTY_TYPES.has(f.propertyType)) continue;
+    n += value(f);
+  }
+  return n;
+}
+
+/**
+ * The budget pages under a rent landing page that have enough listings to
+ * exist for Google (MIN_BUDGET_LANDING_LISTINGS): the "Par budget" line at the
+ * bottom of the page, and the sitemap. Cheapest band first.
+ *
+ * A band is left out when it would be a copy of another page: when it holds
+ * every listing of the page itself (it narrows nothing), or the same listings
+ * as a cheaper band ("moins de 1 000 $" in a place where everything is under
+ * 500). Duplicate pages pull a site down in Google; the cheaper band is the
+ * more specific answer.
+ *
+ * @returns {Array<{amount: number, count: number, path: string}>}
+ */
+export function budgetLinks(page, facets) {
+  if (!page || page.transaction !== 'location') return [];
+  const where = { transaction: page.transaction, propertyType: page.propertyType, commune: page.commune, city: page.city };
+  const total = sumRentFacets(facets, page, (f) => Number(f.count) || 0);
+  const out = [];
+  let previous = 0;
+  for (const amount of RENT_BUDGETS) {
+    const count = budgetCount(facets, page, amount);
+    const path = seoPath({ ...where, budget: amount });
+    if (path && count >= MIN_BUDGET_LANDING_LISTINGS && count > previous && count < total) {
+      out.push({ amount, count, path });
+      previous = count;
+    }
+  }
+  return out;
 }
 
 /**
@@ -264,6 +343,7 @@ export const MIN_NARROW_LANDING_LISTINGS = 3;
 export function landingIndexable(page, total) {
   const n = Number(total) || 0;
   if (n <= 0) return false;
+  if (page?.budget) return n >= MIN_BUDGET_LANDING_LISTINGS;
   const narrow = Boolean(page?.propertyType) && Boolean(page?.commune || (page?.city && page.city !== DEFAULT_CITY));
   return narrow ? n >= MIN_NARROW_LANDING_LISTINGS : true;
 }
@@ -381,12 +461,14 @@ export function landingPageHref(path, n) {
 }
 
 /** The /listings URL with the same filters — "affiner / voir sur la carte". */
-export function listingsHrefFor({ transactionType, propertyType, commune, ville = null }) {
+export function listingsHrefFor({ transactionType, propertyType, commune, ville = null, priceMax = null }) {
   const qs = new URLSearchParams();
   if (transactionType) qs.set('transaction_type', transactionType);
   if (ville) qs.set('ville', ville);
   if (commune) qs.set('commune', commune);
   if (propertyType) qs.set('property_type', propertyType);
+  // A budget page's "voir sur la carte": the search's own price ceiling.
+  if (priceMax) qs.set('price_max', String(priceMax));
   const s = qs.toString();
   return s ? `/listings?${s}` : '/listings';
 }

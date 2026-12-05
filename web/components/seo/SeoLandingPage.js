@@ -1,4 +1,4 @@
-import { cache } from 'react';
+import { Fragment, cache } from 'react';
 import Link from '@/components/LocaleLink';
 import { notFound } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -30,6 +30,7 @@ import {
   landingPageNumber,
   landingTitleTypes,
   LANDING_PAGE_SIZE,
+  budgetLinks,
   listingsHrefFor,
   parseSeoSegments,
   seoPath,
@@ -62,14 +63,25 @@ export function landingHeadingFor(page, t, facets = []) {
   return labels(page, t, facets).heading;
 }
 
+/** 300 → "300" / "1 000" (fr) or "1,000" (en): the amount in a budget label. */
+function budgetAmount(amount, t) {
+  return Number(amount).toLocaleString(t.locale === 'en' ? 'en-US' : 'fr-FR');
+}
+
+/** "… à Limete" + a budget → "… à Limete à moins de 300 $ par mois" (lib/rentBudget.js). */
+function withBudget(text, page, t) {
+  return page.budget ? t('seo.budgetUnder', { heading: text, amount: budgetAmount(page.budget, t) }) : text;
+}
+
 function labels(page, t, facets = []) {
   const type = typeLabel(page, t, facets);
   const transaction = t(SEO_TRANSACTIONS[page.transaction].labelKey);
   const place = page.commune ? (page.commune === 'Kinshasa' ? t('seo.communeKinshasa') : page.commune) : page.city || t('seo.city');
-  const heading = t('seo.heading', { type, transaction, place });
+  const baseHeading = t('seo.heading', { type, transaction, place });
+  const heading = withBudget(baseHeading, page, t);
   const lowerType = type.charAt(0).toLowerCase() + type.slice(1);
-  const headingLower = t('seo.headingLower', { type: lowerType, transaction, place });
-  return { type, transaction, place, heading, headingLower };
+  const headingLower = withBudget(t('seo.headingLower', { type: lowerType, transaction, place }), page, t);
+  return { type, transaction, place, heading, headingLower, baseHeading };
 }
 
 /**
@@ -80,7 +92,8 @@ const loadPage = cache(async (transaction, slugKey, pageNumber = 1) => {
   const page = parseSeoSegments(transaction, slugKey ? slugKey.split('/') : []);
   if (!page || !pageNumber) return null;
   // ville only on another city's page: without it a feed runs in Kinshasa.
-  const filters = { transactionType: page.transactionType, propertyType: page.propertyType, commune: page.commune, ville: page.city };
+  // monthlyRentMax: a budget page (lib/rentBudget.js) — monthly rent at or under it.
+  const filters = { transactionType: page.transactionType, propertyType: page.propertyType, commune: page.commune, ville: page.city, monthlyRentMax: page.budget };
   const [stats, results, facets, priceGuides] = await Promise.all([
     getListingStats(filters),
     getListings({ ...filters, limit: LANDING_PAGE_SIZE, offset: (pageNumber - 1) * LANDING_PAGE_SIZE, sort: 'complete' }),
@@ -123,7 +136,7 @@ export async function seoLandingMetadata(transaction, params, searchParams) {
   const { page, pageNumber } = data;
   const { total } = data.stats;
   const t = await getT();
-  const { heading } = labels(page, t, data.facets);
+  const { heading, baseHeading } = labels(page, t, data.facets);
   const path = seoPath(page);
   const description = total > 0
     ? t('seo.metaDescription', { count: total, heading })
@@ -131,7 +144,7 @@ export async function seoLandingMetadata(transaction, params, searchParams) {
   // "Maisons et appartements à louer à Limete, Kinshasa · 162 annonces": the
   // words people type first, then the city the searcher names, then a count
   // no competitor's title carries. A commune of Kinshasa adds the city.
-  const where = page.commune && page.commune !== 'Kinshasa' ? t('seo.titleInKinshasa', { heading }) : heading;
+  const where = page.commune && page.commune !== 'Kinshasa' ? withBudget(t('seo.titleInKinshasa', { heading: baseHeading }), page, t) : heading;
   const baseTitle = total > 0 ? t('seo.metaTitleListed', { heading: where, count: total }) : t('seo.metaTitle', { heading });
   const title = pageNumber > 1 ? t('seo.metaTitlePage', { title: baseTitle, page: pageNumber }) : baseTitle;
   // A link shared on WhatsApp or Facebook shows a photo: the first listing on
@@ -289,6 +302,9 @@ export default async function SeoLandingPage({ transaction, params, searchParams
     return p ? localizeHref(p, locale) : p;
   };
   const path = seoHref(page);
+  // A budget page sits under the same page without the budget (breadcrumb, "Par budget" line).
+  const basePage = { ...page, budget: null };
+  const basePath = seoHref(basePage);
   const purpose = page.purpose;
   const price = (v) => formatPrice(v, purpose, null);
 
@@ -399,14 +415,22 @@ export default async function SeoLandingPage({ transaction, params, searchParams
   if (page.city) {
     // Home > Louer > Lubumbashi > Appartements: the city is the wider page.
     crumbs.push({ label: place, href: seoHref({ transaction, city: page.city }) });
-    if (page.propertyType) crumbs.push({ label: type, href: path });
+    if (page.propertyType) crumbs.push({ label: type, href: basePath });
   } else {
     if (page.propertyType) crumbs.push({ label: type, href: seoHref({ transaction, propertyType: page.propertyType }) });
-    if (page.commune) crumbs.push({ label: place, href: path });
+    if (page.commune) crumbs.push({ label: place, href: basePath });
   }
+  // … > Limete > Moins de 300 $: the budget is the last, narrowest step.
+  if (page.budget) crumbs.push({ label: t('seo.budgetCrumb', { amount: budgetAmount(page.budget, t) }) });
   crumbs[crumbs.length - 1] = { label: crumbs[crumbs.length - 1].label };
 
-  const refineHref = listingsHrefFor(filters);
+  // "Par budget : moins de 200 $ · 300 $ · 500 $ · 1 000 $" — a discreet line
+  // at the very bottom of every rent page (owner, 2026-12-05: found from
+  // Google, not in the visitor's way). Only bands with enough listings
+  // (lib/seoPages.js budgetLinks), so it never links a near-empty page.
+  const budgetRow = budgetLinks(basePage, facets).map((b) => ({ ...b, href: localizeHref(b.path, locale) }));
+
+  const refineHref = listingsHrefFor({ ...filters, priceMax: page.budget });
   // The one guide left (2026-11-11) is about renting.
   const guideOrder = purpose === 'sale' ? [] : ['garantie-3-1-1-kinshasa'];
   const guides = guideOrder.map((s) => GUIDES.find((g) => g.slug === s)).filter(Boolean);
@@ -556,6 +580,25 @@ export default async function SeoLandingPage({ transaction, params, searchParams
             ) : null}
           </aside>
         </div>
+
+        {budgetRow.length > 0 ? (
+          <nav aria-label={t('seo.byBudgetLabel')} className="mt-12 border-t border-line pt-4 text-[0.8125rem] leading-relaxed text-ink-45">
+            {t('seo.byBudget')}{' '}
+            {budgetRow.map((b, i) => {
+              const label = t(i === 0 ? 'seo.budgetFirst' : 'seo.budgetAmount', { amount: budgetAmount(b.amount, t) });
+              return (
+                <Fragment key={b.amount}>
+                  {i > 0 ? ' · ' : ''}
+                  {b.amount === page.budget ? (
+                    <span aria-current="page" className="font-semibold text-ink-70">{label}</span>
+                  ) : (
+                    <Link href={b.href} className="hover:text-ink hover:underline">{label}</Link>
+                  )}
+                </Fragment>
+              );
+            })}
+          </nav>
+        ) : null}
       </div>
     </div>
   );

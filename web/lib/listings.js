@@ -18,6 +18,7 @@ import { AGENCY_CAP_MAX_ROWS, NEW_AGENCY_DAYS, capPerAgency } from './agencyCap'
 import { SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW, pickDiverseSimilar } from './similarSearch';
 import { CONFIRM_AFTER_DAYS, badgeConfirmationDate, formatConfirmationDate } from './listingAvailability';
 import { quietCommonFreshness } from './listingView';
+import { RENT_BUDGETS, monthlyRentSql } from './rentBudget';
 
 /**
  * Every read against `properties` filters on this — no exceptions. There is
@@ -545,7 +546,7 @@ function categoryAliasClause(key, params) {
   return `(${clause})`;
 }
 
-function buildFilters({ transactionType, propertyType, parcelleSubtype, commune, communes, quartier, radius, near, reference, priceMin, priceMax, bedsMin, bedsMax, bathMin, depositMax, depositRange, leaseTerm, plotMin, plotMax, amenities, search, excludeId, agentId, ids, ville }) {
+function buildFilters({ transactionType, propertyType, parcelleSubtype, commune, communes, quartier, radius, near, reference, priceMin, priceMax, bedsMin, bedsMax, bathMin, depositMax, depositRange, leaseTerm, plotMin, plotMax, amenities, search, excludeId, agentId, ids, ville, monthlyRentMax }) {
   const where = [APPROVED_FILTER];
   const params = [];
 
@@ -583,7 +584,16 @@ function buildFilters({ transactionType, propertyType, parcelleSubtype, commune,
   const maxPrice = Number.parseFloat(priceMax);
   if (Number.isFinite(maxPrice)) {
     params.push(maxPrice);
-    where.push(`p.price <= $${params.length}`);
+    where.push(`p.price <= ${params.length}`);
+  }
+
+  // A budget landing page (lib/rentBudget.js): the MONTHLY rent at or under
+  // the amount — a yearly rent as a twelfth, never a day/week rate or
+  // "prix sur demande". Unlike priceMax, which compares the stored figure.
+  const monthlyMax = Number.parseFloat(monthlyRentMax);
+  if (Number.isFinite(monthlyMax) && monthlyMax > 0) {
+    params.push(monthlyMax);
+    where.push(`${monthlyRentSql('p')} <= $${params.length}::numeric`);
   }
 
   // "2 à 3 chambres" (the phone map's range, 2026-11-17; the homepage's Min /
@@ -2312,6 +2322,19 @@ export async function getListingStats(options = {}) {
  * the same value getListings filters on. Parcelle is a separate axis
  * (`parcelle_subtype`), counted in its own rows with propertyType 'parcelle'.
  */
+/**
+ * Per facet row, how many listings rent at or under each RENT_BUDGETS amount
+ * a month (lib/rentBudget.js) — what the budget landing pages, their "Par
+ * budget" links and the sitemap count. NULL monthly amounts (sale, short stay,
+ * no price) count in no band.
+ */
+const BUDGET_COLUMNS = RENT_BUDGETS.map((amount) => `,
+         COUNT(*) FILTER (WHERE ${monthlyRentSql('p')} <= ${Number(amount)}) AS b${Number(amount)}`).join('');
+
+function budgetsOf(row) {
+  return Object.fromEntries(RENT_BUDGETS.map((amount) => [amount, Number(row[`b${amount}`] || 0)]));
+}
+
 export async function getSeoFacets() {
   const pool = getPool();
   const communeExpr = `(
@@ -2322,26 +2345,26 @@ export async function getSeoFacets() {
   )`;
   const [{ rows }, { rows: parcelleRows }, { rows: commercialRows }] = await Promise.all([
     pool.query(
-      `SELECT ${communeExpr} AS commune, p.purpose, LOWER(catc.name) AS property_type, COUNT(*) AS n
+      `SELECT ${communeExpr} AS commune, p.purpose, LOWER(catc.name) AS property_type, COUNT(*) AS n${BUDGET_COLUMNS}
        ${FROM_JOINS} WHERE ${APPROVED_FILTER}
        GROUP BY 1, 2, 3`,
     ),
     pool.query(
-      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n
+      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n${BUDGET_COLUMNS}
        ${FROM_JOINS} WHERE ${APPROVED_FILTER} AND p.parcelle_subtype IS NOT NULL
        GROUP BY 1, 2`,
     ),
     // "Locaux commerciaux" (/location/locaux-commerciaux): every commercial
     // category together, a second axis like parcelle.
     pool.query(
-      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n
+      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n${BUDGET_COLUMNS}
        ${FROM_JOINS} WHERE ${APPROVED_FILTER} AND LOWER(cat.type) = 'commercial'
        GROUP BY 1, 2`,
     ),
   ]);
   return [
-    ...rows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: r.property_type, count: Number(r.n) })),
-    ...parcelleRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: 'parcelle', count: Number(r.n) })),
-    ...commercialRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: COMMERCIAL_FILTER_VALUE, count: Number(r.n) })),
+    ...rows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: r.property_type, count: Number(r.n), budgets: budgetsOf(r) })),
+    ...parcelleRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: 'parcelle', count: Number(r.n), budgets: budgetsOf(r) })),
+    ...commercialRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: COMMERCIAL_FILTER_VALUE, count: Number(r.n), budgets: budgetsOf(r) })),
   ];
 }

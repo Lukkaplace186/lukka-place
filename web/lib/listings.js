@@ -584,7 +584,7 @@ function buildFilters({ transactionType, propertyType, parcelleSubtype, commune,
   const maxPrice = Number.parseFloat(priceMax);
   if (Number.isFinite(maxPrice)) {
     params.push(maxPrice);
-    where.push(`p.price <= ${params.length}`);
+    where.push(`p.price <= $${params.length}`);
   }
 
   // A budget landing page (lib/rentBudget.js): the MONTHLY rent at or under

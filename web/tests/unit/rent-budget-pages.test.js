@@ -175,3 +175,14 @@ test('the landing page renders the discreet budget line from budgetLinks', () =>
   assert.match(src, /t\('seo\.byBudget'\)/);
   assert.match(src, /monthlyRentMax: page\.budget/);
 });
+
+test('price_max stays a real placeholder (the budget commit once dropped its "$" and broke every price search)', async () => {
+  enqueue([{ total: '0' }]);
+  enqueue([]);
+  await listings.getListings({ transactionType: 'location', priceMax: 300 });
+  const n = calls[0].values.indexOf(300) + 1;
+  assert.ok(n > 0);
+  assert.ok(calls[0].sql.includes(`p.price <= $${n}`), calls[0].sql);
+  // Every pushed value is referenced by its own placeholder.
+  calls[0].values.forEach((_, i) => assert.ok(calls[0].sql.includes(`$${i + 1}`), `$${i + 1} unused`));
+});

@@ -170,7 +170,7 @@ test('the listing page median line stays hidden until 1,000 live listings, site-
   const source = readFileSync(new URL('../../components/listings/MarketMedianLine.js', import.meta.url), 'utf8');
   assert.match(source, /MARKET_MEDIAN_MIN_LIVE_LISTINGS = 1000/);
   // The gate runs before the comparables query, so a hidden line costs nothing.
-  assert.ok(source.indexOf('MARKET_MEDIAN_MIN_LIVE_LISTINGS) return null') < source.indexOf('getMarketPosition(listing)'));
+  assert.ok(source.indexOf('MARKET_MEDIAN_MIN_LIVE_LISTINGS) return null') < source.indexOf('getMarketPositionOnce(listing)'));
   const { countLiveListings } = await import('@/lib/listings');
   enqueue([{ n: 42 }]);
   assert.equal(await countLiveListings(), 42);

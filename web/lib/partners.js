@@ -320,6 +320,32 @@ export async function ensureAgentPartnerCode(agentId) {
   }
 }
 
+/**
+ * The code an agent's NEW links may carry: ensureAgentPartnerCode's code, or
+ * null when that code has been switched off on /admin/partenaires
+ * (`partners.status = 'inactive'`, one by one or in bulk). A switched-off code
+ * credits nobody and /i/<code> is a 404, so links, captions, QR codes and the
+ * referral announcement leave it out instead of printing a dead code. The
+ * code itself, its history and its credits stay (the "Mes parrainages" card
+ * and the credit summary keep reading ensureAgentPartnerCode); switching it
+ * back on puts it back in every new link.
+ *
+ * @returns {Promise<string|null>}
+ */
+export async function ensureAgentShareCode(agentId) {
+  const code = await ensureAgentPartnerCode(agentId);
+  if (!code) return null;
+  try {
+    const { rows } = await getPool().query(PARTNER_STATUS_BY_CODE_SQL, [code]);
+    return rows[0]?.status === 'active' ? code : null;
+  } catch (err) {
+    if (!MISSING.has(err?.code)) console.error(`[partners] agent #${agentId} share code check failed: ${err.message}`);
+    return null;
+  }
+}
+
+export const PARTNER_STATUS_BY_CODE_SQL = 'SELECT status FROM partners WHERE code = $1';
+
 /** What one code has brought; `$1` is the code (the agent's own, or their agency's). */
 export const AGENT_REFERRAL_STATS_SQL = `
   SELECT p.kind, p.name,

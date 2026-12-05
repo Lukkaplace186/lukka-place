@@ -26,6 +26,49 @@
  * @param {google.maps.Map} map
  * @param {{onClick: (pin) => void, onHover: (pin|null) => void}} handlers
  */
+/** At this zoom and below the tags are drawn slimmer (app/globals.css, .lkp-layer[data-scale='far']). */
+export const SLIM_TAG_MAX_ZOOM = 14;
+/** Below this zoom a tap on a pile of tags zooms into it instead of opening one. */
+export const PILE_ZOOM_LIMIT = 17;
+/** A tag is in a pile when another tag covers at least this share of it. */
+export const PILE_OVERLAP = 0.25;
+/** Zoom steps a tap on a pile adds. */
+export const PILE_ZOOM_STEP = 2;
+
+/**
+ * Whether `rect` is buried in a pile: another of `others` covers at least
+ * PILE_OVERLAP of its area. Pure (plain {left, top, right, bottom}), tested.
+ */
+export function inPile(rect, others) {
+  const area = Math.max(1, (rect.right - rect.left) * (rect.bottom - rect.top));
+  return others.some((o) => {
+    const w = Math.min(rect.right, o.right) - Math.max(rect.left, o.left);
+    const h = Math.min(rect.bottom, o.bottom) - Math.max(rect.top, o.top);
+    return w > 0 && h > 0 && (w * h) / area >= PILE_OVERLAP;
+  });
+}
+
+/**
+ * Only the tags within this share of a screen around the view are kept in the
+ * page (2026-12-04, owner: "loading into the map is a bit slow"). The map
+ * holds ~1,450 tags; each redraw used to project and move every one of them,
+ * off screen too, and the page carried all their elements. Half a screen of
+ * margin means a short pan already finds its tags in place.
+ */
+export const CULL_MARGIN = 0.5;
+
+/** The view's box grown by `ratio` of its size on each side. Pure, tested. */
+export function cullBox({ south, west, north, east }, ratio = CULL_MARGIN) {
+  const dLat = (north - south) * ratio;
+  const dLng = (east - west) * ratio;
+  return { south: south - dLat, west: west - dLng, north: north + dLat, east: east + dLng };
+}
+
+/** Whether a point lies in a box (no antimeridian: nothing listed is near ±180°). */
+export function inCullBox({ lat, lng }, box) {
+  return lat >= box.south && lat <= box.north && lng >= box.west && lng <= box.east;
+}
+
 export function createPinLayer(map, handlers) {
   class PinLayer extends google.maps.OverlayView {
     constructor() {
@@ -37,7 +80,10 @@ export function createPinLayer(map, handlers) {
       this.me = null;
       this.meEl = null;
       this.container = null;
+      this.boundsListener = null;
+      this.frame = null;
     }
+
 
     onAdd() {
       this.container = document.createElement('div');
@@ -46,20 +92,80 @@ export function createPinLayer(map, handlers) {
       this.container.style.left = '0';
       this.container.style.top = '0';
       this.getPanes().overlayMouseTarget.appendChild(this.container);
-      for (const entry of this.entries.values()) this.container.appendChild(entry.el);
+      // Tags join the page in draw(), only those near the view.
+      for (const entry of this.entries.values()) entry.attached = false;
       if (this.meEl) this.container.appendChild(this.meEl);
+      // A pan moves the pane without a redraw: once per frame while the view
+      // moves, tags near the view join the page and far ones leave it. Tags
+      // already in the page are not moved (the pane carries them), so a pan
+      // over the whole city costs number comparisons, not 1,450 projections.
+      this.boundsListener = this.getMap()?.addListener('bounds_changed', () => {
+        if (this.frame !== null) return;
+        this.frame = requestAnimationFrame(() => {
+          this.frame = null;
+          this.#place(false);
+        });
+      });
     }
 
     onRemove() {
+      this.boundsListener?.remove();
+      this.boundsListener = null;
+      if (this.frame !== null) cancelAnimationFrame(this.frame);
+      this.frame = null;
       this.container?.remove();
       this.container = null;
+      for (const entry of this.entries.values()) entry.attached = false;
     }
 
+    /** The box tags are kept in, or null before the map knows its bounds (then every tag). */
+    #viewBox() {
+      const bounds = this.getMap()?.getBounds?.();
+      if (!bounds) return null;
+      const sw = bounds.getSouthWest();
+      const ne = bounds.getNorthEast();
+      return cullBox({ south: sw.lat(), west: sw.lng(), north: ne.lat(), east: ne.lng() });
+    }
+
+    // Google calls this when the projection changes (zoom, a new world
+    // origin): every tag near the view is placed again.
     draw() {
+      this.#place(true);
+    }
+
+    /**
+     * Attaches the tags near the view and detaches the rest. `all`: place
+     * every attached tag (a redraw); otherwise only those just attached.
+     */
+    #place(all) {
       const projection = this.getProjection();
       if (!projection) return;
+      // Slimmer tags while the map is zoomed out (2026-11-28, owner: the
+      // city view was ~420 overlapping tags); full size from zoom 15.
+      const zoom = this.getMap()?.getZoom?.();
+      const scale = Number.isFinite(zoom) && zoom <= SLIM_TAG_MAX_ZOOM ? 'far' : 'near';
+      if (this.container && this.container.dataset.scale !== scale) this.container.dataset.scale = scale;
+      const box = this.#viewBox();
       for (const entry of this.entries.values()) {
-        const point = projection.fromLatLngToDivPixel(new google.maps.LatLng(entry.pin.lat, entry.pin.lng));
+        // Far from the view: out of the page, and no projection to compute.
+        // The active pin always stays (its preview is open).
+        const near = !box || entry.el.dataset.active === 'true' || inCullBox(entry.pin, box);
+        if (!near) {
+          if (entry.attached) {
+            entry.el.remove();
+            entry.attached = false;
+          }
+          continue;
+        }
+        let joined = false;
+        if (!entry.attached && this.container) {
+          this.container.appendChild(entry.el);
+          entry.attached = true;
+          joined = true;
+        }
+        if (!all && !joined) continue;
+        entry.latLng ||= new google.maps.LatLng(entry.pin.lat, entry.pin.lng);
+        const point = projection.fromLatLngToDivPixel(entry.latLng);
         if (!point) continue;
         entry.x = point.x;
         entry.y = point.y;
@@ -90,13 +196,15 @@ export function createPinLayer(map, handlers) {
           if (entry.pin.label !== pin.label) entry.labelEl.textContent = pin.label;
           if (entry.pin.verified !== pin.verified) this.#setCheck(entry, pin.verified);
           if (entry.pin.units !== pin.units) this.#setUnits(entry, pin.units);
+          if (entry.pin.lat !== pin.lat || entry.pin.lng !== pin.lng) entry.latLng = null;
           entry.pin = pin;
         } else {
           // New pins drop in one after another, 28ms apart (capped), rather
           // than all popping at once when a new area loads.
-          entry = this.#createEntry(pin, Math.min(arriving * 28, 420));
+          entry = this.#createEntry(pin, Math.min(arriving * 15, 150));
           arriving += 1;
-          this.container?.appendChild(entry.el);
+          // Joins the page in draw() below if it is near the view.
+          entry.attached = false;
         }
         this.#applyState(entry);
         next.set(pin.key, entry);
@@ -111,21 +219,11 @@ export function createPinLayer(map, handlers) {
       const value = id == null ? null : String(id);
       if (value === this.activeId) return;
       this.activeId = value;
-      for (const entry of this.entries.values()) {
-        const wasActive = entry.el.dataset.active === 'true';
-        this.#applyState(entry);
-        // A small hop when a pin becomes the active one — a hovered card on
-        // desktop, a swiped card on a phone — so the eye finds it.
-        if (!wasActive && entry.el.dataset.active === 'true') this.#bounce(entry.el);
-      }
-    }
-
-    #bounce(el) {
-      el.classList.remove('is-bounce');
-      // Restart the animation even if a bounce is still running.
-      void el.offsetWidth;
-      el.classList.add('is-bounce');
-      el.addEventListener('animationend', () => el.classList.remove('is-bounce'), { once: true });
+      // The active pin scales up and turns blue (no hop since 2026-12-03:
+      // it animated `top`, layout work on every card swipe).
+      for (const entry of this.entries.values()) this.#applyState(entry);
+      // An active pin off screen joins the page; nothing else is moved.
+      this.#place(false);
     }
 
     setVisited(ids) {
@@ -180,7 +278,7 @@ export function createPinLayer(map, handlers) {
       el.appendChild(body);
       // Dropped once the entrance is over (a timer, not animationend: reduced
       // motion runs no animation and would never fire it).
-      setTimeout(() => el.classList.remove('is-new'), delayMs + 450);
+      setTimeout(() => el.classList.remove('is-new'), delayMs + 200);
 
       const entry = { pin, el, body, labelEl, checkEl: null, unitsEl: null };
       this.#setCheck(entry, pin.verified);
@@ -189,7 +287,12 @@ export function createPinLayer(map, handlers) {
       // Clicks stop at the pin (the map's own click closes the preview), but
       // drags do not: on a phone a pan that starts on a pill still pans.
       google.maps.OverlayView.preventMapHitsFrom(el);
-      el.addEventListener('click', () => handlers.onClick(entry.pin));
+      // A tap on a tag buried in a pile zooms into the pile (2026-11-28): the
+      // tag on top was opened before, and the ones under it were out of reach.
+      el.addEventListener('click', () => {
+        if (handlers.onPile && this.#buried(entry)) handlers.onPile(entry.pin);
+        else handlers.onClick(entry.pin);
+      });
       el.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
@@ -251,6 +354,17 @@ export function createPinLayer(map, handlers) {
         entry.unitsEl = badge;
       }
       entry.unitsEl.lastChild.textContent = String(count);
+    }
+
+    #buried(entry) {
+      const zoom = this.getMap()?.getZoom?.();
+      if (!Number.isFinite(zoom) || zoom >= PILE_ZOOM_LIMIT) return false;
+      const rect = entry.body.getBoundingClientRect();
+      const others = [];
+      for (const other of this.entries.values()) {
+        if (other !== entry) others.push(other.body.getBoundingClientRect());
+      }
+      return inPile(rect, others);
     }
 
     #applyState(entry) {

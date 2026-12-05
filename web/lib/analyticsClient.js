@@ -3,6 +3,7 @@
 import { attributionFromLocation, chooseSessionAttribution, sourceOf } from './attribution';
 import { adEvent } from './adEvents';
 import { WHATSAPP_TAP_EVENT } from './contactSignupPrompt';
+import { PLAUSIBLE_GOALS, firePlausibleGoal } from './plausibleGoals';
 import { similarAlertQuery } from './similarSearch';
 
 /**
@@ -253,6 +254,8 @@ export function listingEventPayload(listing) {
  */
 export function trackLeadClick(listing, routingType, placement, intent = null, contact = null) {
   if (listing?.id != null) adEvent('Contact', { contentIds: [listing.id] });
+  // Plausible goal (lib/plausibleGoals.js); a no-op when Plausible is blocked.
+  firePlausibleGoal(PLAUSIBLE_GOALS.WHATSAPP_TAP, placement ? { placement } : null);
   beacon('/api/telemetry/lead-click', {
     event: 'whatsapp_cta_clicked',
     ...listingEventPayload(listing),
@@ -265,12 +268,12 @@ export function trackLeadClick(listing, routingType, placement, intent = null, c
     contact: contact && contact.phone ? { name: contact.name || null, phone: contact.phone } : undefined,
   });
   // A guest is offered an account when they come back from WhatsApp
-  // (components/ContactSignupPrompt.js, lib/contactSignupPrompt.js). Since
-  // 2026-11-24 the event also carries the alert for homes like this one
-  // (lib/similarSearch.js) and the visit sheet's optional name and number,
-  // so the offer can be specific and one tap. Nothing of it is stored here.
+  // (components/ContactSignupPrompt.js, lib/contactSignupPrompt.js).
   try {
     window.dispatchEvent(new CustomEvent(WHATSAPP_TAP_EVENT, {
+      // Since 2026-11-24 also the alert for homes like this one
+      // (lib/similarSearch.js) and the visit sheet's optional name and
+      // number, so the offer can be specific and one tap. Not stored.
       detail: {
         listingId: listing?.id ?? null,
         similarQuery: similarAlertQuery(listing),

@@ -1,4 +1,7 @@
 import { Plus_Jakarta_Sans } from 'next/font/google';
+import { headers } from 'next/headers';
+import { isAppUserAgent } from '@/lib/appModeRules';
+import { isAppRequest } from '@/lib/appMode';
 import Script from 'next/script';
 import './globals.css';
 import { SITE_URL } from '@/lib/constants';
@@ -11,6 +14,8 @@ import { TRANSLATION_DOM_GUARD_SCRIPT } from '@/lib/translationDomGuard';
 import OfflineBanner from '@/components/OfflineBanner';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import WebVitals from '@/components/WebVitals';
+import PlausibleGoals from '@/components/PlausibleGoals';
+import AppLaunchReady from '@/components/AppLaunchReady';
 
 /*
  * One family. Plus Jakarta Sans carries every title, label, price and line
@@ -123,7 +128,7 @@ export async function generateMetadata() {
 // JSX below would just duplicate/fight this API rather than replace it).
 // This is what colors the browser chrome/status bar on mobile Safari and
 // Chrome/Android when the site is open or added to the home screen.
-export const viewport = {
+const VIEWPORT = {
   width: 'device-width',
   initialScale: 1,
   // Lets the page use the full screen on notched phones; the bottom bars
@@ -132,6 +137,24 @@ export const viewport = {
   viewportFit: 'cover',
   themeColor: '#1D5BD8',
 };
+
+/**
+ * Inside the store app (its user agent carries "LukkaPlaceApp",
+ * lib/appModeRules.js), no `viewport-fit=cover` (2026-12-01): with it,
+ * Capacitor 8 lets the page draw under Android's status bar and leaves the
+ * room to the page, and the app's fixed top bars (AppTopBar…, top-0 h-16)
+ * sat under the clock and battery. Without it Capacitor keeps the page
+ * between the status bar and the navigation bar itself (SystemBars.java);
+ * iOS does the same with `ios.contentInset: "always"` (mobile/
+ * capacitor.config.json). App pages are never kept at Cloudflare
+ * (lib/edgeCache.js), so the HTML can differ by user agent.
+ */
+export async function generateViewport() {
+  const userAgent = (await headers()).get('user-agent');
+  if (!isAppUserAgent(userAgent)) return VIEWPORT;
+  const { viewportFit: _cover, ...inApp } = VIEWPORT;
+  return inApp;
+}
 
 /*
  * The namespaces every surface shares — the header, the footer, the sidebars
@@ -157,9 +180,12 @@ const CHROME_NAMESPACES = ['common', 'nav', 'footer'];
  */
 export default async function RootLayout({ children }) {
   const { locale, messages } = await getI18n(CHROME_NAMESPACES);
+  // Inside the store app (lib/appModeRules.js): `data-app` lets globals.css
+  // drop what gives a website away there (long-press menus, edge bounce).
+  const inApp = await isAppRequest();
 
   return (
-    <html lang={locale} className={`${plusJakartaSans.variable} h-full`}>
+    <html lang={locale} className={`${plusJakartaSans.variable} h-full`} data-app={inApp ? '' : undefined}>
       <body className="min-h-full">
         {/*
          * Must run before React's first commit, and hydration is one. Browser
@@ -216,6 +242,10 @@ plausible.init()`}
           <OfflineBanner />
           <ServiceWorkerRegister />
           <WebVitals />
+          {/* Plausible goals a Server Action queued (lib/plausibleGoals.js). */}
+          <PlausibleGoals />
+          {/* The store app's launch screen goes once this page has drawn. */}
+          {inApp ? <AppLaunchReady /> : null}
           {children}
         </I18nProvider>
       </body>

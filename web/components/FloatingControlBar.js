@@ -7,6 +7,8 @@ import SortSheet from './SortSheet';
 import { useT } from '@/lib/i18n/client';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import SaveSearchButton from './SaveSearchButton';
+import { useHideOnScrollDown } from '@/lib/useHideOnScrollDown';
+import { cn } from '@/lib/utils';
 
 /**
  * The one set of list controls on a phone: a floating Carte | Trier | Alerte
@@ -30,15 +32,18 @@ import SaveSearchButton from './SaveSearchButton';
  * rather than a second sort implementation (components/SortSheet.js).
  *
  * In the store app (`aboveTabBar`, 2026-11-12, the owner's reference results
- * screen) the bar is two solid ink buttons, Carte and Alerte: sorting moved
- * beside the result count (components/app/AppSortButton.js). Ink, not blue:
- * blue stays the one colour for a screen's main action.
+ * screen) the bar is Carte and Alerte, sorting having moved beside the result
+ * count (components/app/AppSortButton.js). Ink, not blue: blue stays the one
+ * colour for a screen's main action. Since 2026-12-03 the two are ONE ink
+ * pill split by a hairline, and it slides away while the list scrolls down
+ * (it sat over the next listing's photo) and comes back on the way up.
  */
 export default function FloatingControlBar({ hasResults = true, aboveTabBar = false }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [sortOpen, setSortOpen] = useState(false);
   const t = useT();
+  const hidden = useHideOnScrollDown({ enabled: aboveTabBar });
 
   function openMapView() {
     const params = new URLSearchParams(searchParams.toString());
@@ -50,9 +55,11 @@ export default function FloatingControlBar({ hasResults = true, aboveTabBar = fa
     <>
       {/* In the store app the tab bar holds the bottom edge: the pill sits just above it. */}
       <div
-        className={`fixed left-1/2 z-40 -translate-x-1/2 lg:hidden ${
-          aboveTabBar ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]' : 'bottom-6'
-        }`}
+        className={cn(
+          'fixed left-1/2 z-40 -translate-x-1/2 lg:hidden',
+          aboveTabBar ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[240ms] ease-[var(--ease-out)]' : 'bottom-6',
+          hidden && 'pointer-events-none opacity-0 motion-safe:translate-y-6',
+        )}
       >
         {/* "Prestige white" — bg-surface (the real --surface, #fff) at 95%
             with backdrop-blur, not a flat opaque white: real elevation
@@ -62,18 +69,21 @@ export default function FloatingControlBar({ hasResults = true, aboveTabBar = fa
             ink and hover/press go darker-on-light (bg-canvas-alt) since the
             surface itself is light now. */}
         {aboveTabBar ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-full bg-ink p-1 text-white shadow-[var(--shadow-md)] ring-1 ring-white/15">
             {hasResults ? (
-              <button
-                type="button"
-                onClick={openMapView}
-                className="u-press flex min-h-12 items-center gap-2 whitespace-nowrap rounded-full bg-ink px-5 text-[0.875rem] font-semibold text-white shadow-[var(--shadow-md)] ring-1 ring-white/15 active:bg-blue-900"
-              >
-                <Map strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
-                {t('listings.view.map')}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={openMapView}
+                  className="u-press flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[0.875rem] font-semibold active:bg-white/10"
+                >
+                  <Map strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+                  {t('listings.view.map')}
+                </button>
+                <span aria-hidden="true" className="h-5 w-px bg-white/25" />
+              </>
             ) : null}
-            <SaveSearchButton variant="pill" tone="solid" />
+            <SaveSearchButton variant="pill" tone="segment" />
           </div>
         ) : (
         <div className="flex items-center gap-0.5 rounded-full border border-line/80 bg-surface/95 p-1 text-ink shadow-xl lg:backdrop-blur-md">

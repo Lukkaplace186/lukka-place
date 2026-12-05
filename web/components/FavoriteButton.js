@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Heart } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import { isFavorite, subscribeFavorites, toggleFavorite } from '@/lib/favorites';
 import { flyHeartToAccount } from '@/lib/flyToAccount';
 import { useIsLoggedIn } from '@/lib/customerClient';
@@ -91,21 +92,6 @@ function AnimatedHeart({ pulseKey, burst = false, ...heartProps }) {
 }
 
 /**
- * A 12 ms tick on a save, on phones that support it (Android Chrome — most of
- * our visitors; iOS Safari has no Vibration API and simply does nothing).
- * Skipped under reduced motion, and never allowed to throw into the toggle.
- */
-function hapticTick() {
-  try {
-    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    navigator.vibrate(12);
-  } catch {
-    // A vibration is decoration; nothing to report.
-  }
-}
-
-/**
  * `price`/`commune` are optional and exist only for the conversion event
  * fired below — a save with no idea what was saved is a row nobody can
  * segment. Every call site already holds the real listing row, so neither
@@ -181,7 +167,7 @@ export default function FavoriteButton({
       const nowFavorited = toggleFavorite(listingId);
       setPulseKey((k) => k + 1);
       if (nowFavorited) {
-        hapticTick();
+        appHaptic('light');
         flyHeartToAccount(e.currentTarget);
       }
       trackEvent(nowFavorited ? 'listing_saved' : 'listing_unsaved', {

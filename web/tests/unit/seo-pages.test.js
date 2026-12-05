@@ -34,7 +34,8 @@ test('every commune has a unique slug that round-trips', () => {
 test('route segments parse into exactly the four accepted shapes', () => {
   assert.deepEqual(
     { ...parseSeoSegments('location', []) },
-    { transaction: 'location', transactionType: 'location', purpose: 'rent', typeSlug: null, propertyType: null, commune: null, city: null },
+    // budget: a rent page's optional last segment (tests/unit/rent-budget-pages.test.js).
+    { transaction: 'location', transactionType: 'location', purpose: 'rent', typeSlug: null, propertyType: null, commune: null, city: null, budget: null },
   );
   assert.equal(parseSeoSegments('location', ['gombe']).commune, 'Gombe');
   assert.equal(parseSeoSegments('vente', ['terrains']).propertyType, 'terrain');

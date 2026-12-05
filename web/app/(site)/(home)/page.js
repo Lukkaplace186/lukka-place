@@ -10,7 +10,8 @@ import HomeAlertBand from '@/components/HomeAlertBand';
 import HomeMarketBand from '@/components/HomeMarketBand';
 import HomeGuidesRail from '@/components/HomeGuidesRail';
 import PopularSearches from '@/components/PopularSearches';
-import { cachedFeaturedListings, cachedListingsTotal, cachedLiveListingsCount, cachedPopularCommunes, cachedPropertyTypeFacets, cachedWeeklyNewCount } from '@/lib/listingsCached';
+import { cachedFeaturedListings, cachedListingsTotal, cachedPopularCommunes, cachedPropertyTypeFacets, cachedWeeklyNewCount } from '@/lib/listingsCached';
+import { getCityListingCounts } from '@/lib/publicCities';
 import { getSavedHomeSection } from '@/lib/savedHome';
 import { HERO_DEFAULT_TAB, HERO_TRANSACTION_BY_TAB } from '@/lib/constants';
 import JsonLd from '@/components/seo/JsonLd';
@@ -18,7 +19,7 @@ import { organizationSchema, socialProfiles, websiteSchema } from '@/lib/seoSche
 import { getSeoSettings, getSocialLinks } from '@/lib/siteSettings';
 import { getT, localizedAlternates } from '@/lib/i18n/server';
 import { mergeSocialLinks, seoMetadata } from '@/lib/siteSettingsRules';
-import AppHomeTop from '@/components/AppHomeTop';
+import { AppHomeTop } from '@/components/app/AppHomeTopLazy';
 import { getPriceGuides } from '@/lib/browseFeatures';
 import { marketCommunes } from '@/lib/homeMarket';
 import { listPublicArticles } from '@/lib/blog';
@@ -173,11 +174,10 @@ async function latestSavedSearch() {
  * listings. The website's marketing sections and the SEO markup are left
  * out; the tab bar replaces the footer.
  */
-async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
+async function AppHomePage({ propertyTypes, communes, total, cityCounts, heroImage }) {
   const t = await getT();
   const locale = await getLocale();
-  const [liveCount, savedSearch, featured, guides, articles] = await Promise.all([
-    cachedLiveListingsCount().catch(() => 0),
+  const [savedSearch, featured, guides, articles] = await Promise.all([
     latestSavedSearch(),
     // The same newest-first 60-second copy "Sélection de la semaine" reads.
     cachedFeaturedListings().catch(() => ({ data: [] })),
@@ -191,11 +191,11 @@ async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
   const market = marketCommunes(guides, { label: communeLabel, keep: (commune) => cityOfCommune(commune) === DEFAULT_CITY });
   return (
     <AppHomeTop
-      liveCount={liveCount}
       propertyTypes={propertyTypes}
       // Each of Kinshasa's 24 communes carries the slug of its guide (/commune/<slug>).
       communes={communes.map((c) => ({ ...c, guideSlug: communeFromSlug(communeSlug(c.commune)) === c.commune ? communeSlug(c.commune) : null }))}
       initialCount={total}
+      cityCounts={cityCounts}
       savedSearch={savedSearch ? { query: savedSearch.query, label: savedSearch.label } : null}
       listings={featured.data || []}
       heroImage={heroImage}
@@ -206,18 +206,27 @@ async function AppHomePage({ propertyTypes, communes, total, heroImage }) {
 }
 
 export default async function HomePage() {
-  const [propertyTypes, communes, { total }, saved, heroImage, weeklyNew, app] = await Promise.all([
+  const [propertyTypes, communes, { total }, saved, heroImage, weeklyNew, app, rentCities, saleCities] = await Promise.all([
     // 60-second copies (lib/listingsCached.js): counts and facets, not results.
     cachedPropertyTypeFacets(),
-    cachedPopularCommunes(8),
+    // Enough communes for every city's pills: the hero shows the chosen
+    // city's eight (2026-12-01).
+    cachedPopularCommunes(60),
     cachedListingsTotal(HERO_TRANSACTION_BY_TAB[HERO_DEFAULT_TAB]),
     getSavedHomeSection(),
     getHeroSettings(),
     // "N nouveaux biens cette semaine" on the hero; a failed count shows nothing.
     cachedWeeklyNewCount().catch(() => 0),
     isAppRequest(),
+    // Each city's count in the hero's Ville select, per tab ("Lubumbashi
+    // (21)"); null on failure, and the select shows names only.
+    getCityListingCounts('location'),
+    getCityListingCounts('vente'),
   ]);
-  if (app) return <AppHomePage propertyTypes={propertyTypes} communes={communes} total={total} heroImage={heroImage} />;
+  const cityCounts = { location: rentCities, vente: saleCities };
+  // The app home gets every city's communes too: its chip row shows the eight
+  // of the city chosen on its card (2026-12-03).
+  if (app) return <AppHomePage propertyTypes={propertyTypes} communes={communes} total={total} cityCounts={cityCounts} heroImage={heroImage} />;
   // The profiles the footer shows, so Google ties them to the site (sameAs).
   const profiles = mergeSocialLinks(await getSocialLinks(), socialProfiles());
 
@@ -225,7 +234,7 @@ export default async function HomePage() {
     <>
       {/* Who Lukka Place is and the sitelinks search box — lib/seoSchema.js. */}
       <JsonLd data={{ '@context': 'https://schema.org', '@graph': [organizationSchema({ profiles }), websiteSchema()] }} />
-      <Hero propertyTypes={propertyTypes} communes={communes} initialCount={total} image={heroImage} weeklyNew={weeklyNew} />
+      <Hero propertyTypes={propertyTypes} communes={communes} initialCount={total} cityCounts={cityCounts} image={heroImage} weeklyNew={weeklyNew} />
       {/* One slim line of the listings this browser opened, from two up; nothing on a first visit. */}
       <RecentlyViewed variant="strip" minItems={2} />
       {saved ? <SavedListings listings={saved.listings} /> : <FeaturedListings />}

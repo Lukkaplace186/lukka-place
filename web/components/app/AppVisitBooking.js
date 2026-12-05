@@ -5,6 +5,7 @@ import { useFormStatus } from 'react-dom';
 import Link from '@/components/LocaleLink';
 import { AnimatePresence, m } from 'motion/react';
 import { CalendarClock, Check, ChevronLeft, CircleAlert, Video } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import AppSegmented from './AppSegmented';
 import { deviceTimeNote } from '@/lib/visitModeRules';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -20,6 +21,7 @@ import { listingImages, locationLine } from '@/lib/listingView';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { submitVisitRequestAction } from '@/app/(site)/listings/[id]/actions';
+import AppMotion from './AppMotion';
 
 const VISIT_ERROR_KEYS = { phone: 'enquiry.errors.phone', time: 'enquiry.errors.time', closed: 'enquiry.errors.closed', 1: 'enquiry.errors.failed' };
 const FIELD = 'u-focus-ring h-12 w-full rounded-xl border border-line bg-surface px-3.5 text-[0.9375rem] text-ink placeholder:text-ink-35';
@@ -59,7 +61,7 @@ function ListingSummary({ listing }) {
       <span className="min-w-0">
         {where ? <span className="block truncate text-[0.9375rem] font-bold text-ink">{where}</span> : null}
         <span className="u-tabular block text-[0.8125rem] text-ink-45">
-          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} periodClassName="ml-1" />
+          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} currency={listing.currency} priceOriginal={listing.price_original} periodClassName="ml-1" />
           {listing.agency_name ? ` · ${listing.agency_name}` : ''}
         </span>
       </span>
@@ -86,7 +88,7 @@ function ListingSummary({ listing }) {
  * Not in the design and deliberately: "add to calendar" (the time is a
  * request until the agent confirms it).
  */
-export default function AppVisitBooking({ listing, sent = null, error = null, sentVideo = false }) {
+function AppVisitBookingScreen({ listing, sent = null, error = null, sentVideo = false }) {
   const t = useT();
   const locale = useLocale();
   const uid = useId();
@@ -118,10 +120,9 @@ export default function AppVisitBooking({ listing, sent = null, error = null, se
   }, [loggedIn]);
   const prefillKey = profile ? 'account' : 'anonymous';
 
-  // The request went out: one short buzz with the green check (Android; an
-  // iPhone WebView has no vibration without a native plugin).
+  // The request went out: one short buzz with the green check.
   useEffect(() => {
-    if (sent) navigator.vibrate?.(18);
+    if (sent) appHaptic('success');
   }, [sent]);
 
   function go(next) {
@@ -296,5 +297,18 @@ export default function AppVisitBooking({ listing, sent = null, error = null, se
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * The motion library's features wrap only the app screens that animate with
+ * it (2026-12-03): the provider used to wrap every app page, which put the
+ * library in every first load. This screen loads it when it opens.
+ */
+export default function AppVisitBooking(props) {
+  return (
+    <AppMotion>
+      <AppVisitBookingScreen {...props} />
+    </AppMotion>
   );
 }

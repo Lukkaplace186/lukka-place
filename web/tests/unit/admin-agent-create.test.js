@@ -106,9 +106,9 @@ test('both actions need agents.manage, audit, note, and go through the engine (r
 });
 
 test('the pages show the buttons only to agents.manage, and never on a public path', () => {
-  assert.match(read('app/admin/agents/nouveau/page.js'), /if \(!can\(session\?\.role, 'agents\.manage'\)\) notFound\(\)/);
-  assert.match(read('app/admin/agents/page.js'), /can\(session\?\.role, 'agents\.manage'\) \?[\s\S]*?\/admin\/agents\/nouveau/);
-  assert.match(read('app/admin/agents/[id]/page.js'), /can\(session\?\.role, 'agents\.manage'\) && !agent\.phone_verified_at[\s\S]*?<AdminVerifyAgentButton/);
+  assert.match(read('app/admin/agents/nouveau/page.js'), /if \(!can\(session, 'agents\.manage'\)\) notFound\(\)/);
+  assert.match(read('app/admin/agents/page.js'), /can\(session, 'agents\.manage'\) \?[\s\S]*?\/admin\/agents\/nouveau/);
+  assert.match(read('app/admin/agents/[id]/page.js'), /can\(session, 'agents\.manage'\) && !agent\.phone_verified_at[\s\S]*?<AdminVerifyAgentButton/);
   const middleware = read('middleware.js');
   assert.doesNotMatch(middleware, /admin\/agents\/nouveau/, 'not in any public allow-list');
   for (const dir of ['app/(site)', 'app/(portfolio)', 'app/api']) {

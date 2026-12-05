@@ -9,6 +9,8 @@ import { verifyOtp } from '@/lib/agentAuth';
 import { establishAgentSession } from '@/lib/agentSession';
 import { getVerifyAttempt, setVerifyAttemptCookie, clearVerifyAttemptCookie } from '@/lib/verifyAttempt';
 import { recordAgentLoginAttempt } from '@/lib/agentLoginLog';
+import { recordAdEventFromAction } from '@/lib/adServerContext';
+import { registrationAdEvent } from '@/lib/adTrackingRules';
 
 function safeNext(nextParam) {
   const next = String(nextParam || '/compte/agent');
@@ -37,7 +39,7 @@ export async function agentVerifyOtpAction(formData) {
 
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT id, phone, token_version, otp_code_hash, otp_expires_at FROM agents WHERE id = $1`,
+    `SELECT id, phone, token_version, otp_code_hash, otp_expires_at, phone_verified_at FROM agents WHERE id = $1`,
     [attempt.id],
   );
   const agent = rows[0];
@@ -64,6 +66,10 @@ export async function agentVerifyOtpAction(formData) {
 
   await consumeAgentOtp(agent.id);
   await recordAgentLoginAttempt(agent.id, 'code_verified');
+  // The number proven for the first time completes the agent's sign-up: the
+  // agent-recruitment ads' CompleteRegistration (reg-a-<id>, lib/adTrackingRules.js).
+  // A no-op without pixels, consent, or for a demo number. Never throws.
+  if (!agent.phone_verified_at) await recordAdEventFromAction({ ...registrationAdEvent('agent', agent.id), phone: agent.phone || null });
   await clearVerifyAttemptCookie();
   await establishAgentSession({ id: agent.id, tokenVersion: agent.token_version });
 

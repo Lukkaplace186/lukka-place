@@ -3,6 +3,21 @@ import { getMapExtent, getMapMarkers } from '@/lib/listings';
 import { parseListingsSearchParams } from '@/lib/searchQuery';
 import { publicVille } from '@/lib/publicCities';
 import { parseBounds } from '@/lib/mapViewport';
+import { BROWSER_CACHE_CONTROL, CDN_CACHE_CONTROL } from '@/lib/edgeCache';
+
+/**
+ * The same answer for everyone (no cookie or session is read here), so
+ * Cloudflare may keep it for a minute, like the public pages (lib/edgeCache.js,
+ * 2026-12-04, owner: the map is slow to load). Browsers keep nothing. The
+ * cache rule must include /api/listings/map for this to take effect; until it
+ * does, these headers change nothing. An error is never kept.
+ */
+function shareable(body) {
+  const response = NextResponse.json(body);
+  response.headers.set('Cache-Control', BROWSER_CACHE_CONTROL);
+  response.headers.set('CDN-Cache-Control', CDN_CACHE_CONTROL);
+  return response;
+}
 
 /**
  * GET /api/listings/map — the /listings map's own read path, decoupled from
@@ -31,11 +46,11 @@ export async function GET(request) {
   filters.ville = await publicVille(filters.ville);
 
   if (searchParams.get('extent') === '1') {
-    return NextResponse.json(await getMapExtent(filters));
+    return shareable(await getMapExtent(filters));
   }
 
   const { bounds, error } = parseBounds(searchParams);
   if (error) return NextResponse.json({ error }, { status: 400 });
 
-  return NextResponse.json(await getMapMarkers(filters, bounds));
+  return shareable(await getMapMarkers(filters, bounds));
 }

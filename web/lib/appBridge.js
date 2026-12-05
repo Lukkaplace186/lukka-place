@@ -36,6 +36,51 @@ export function appPlatform() {
   return platform === 'android' || platform === 'ios' ? platform : null;
 }
 
+// Browser fallback lengths (Vibration API: Android Chrome; iOS Safari has none).
+const VIBRATE_MS = { light: 12, selection: 6, success: 18 };
+
+/**
+ * A short tap felt in the hand, like a native app's (2026-12-03): 'light'
+ * when something is saved, drawn, applied or refreshed, 'selection' when a
+ * tab changes, 'success' when a request has gone. In the store app it is the
+ * phone's own haptic engine (@capacitor/haptics — the only way on an
+ * iPhone); in a browser, or an app installed before the plugin shipped, a
+ * plain vibration where the phone has one. Never under reduced motion, and
+ * never an error into the caller.
+ */
+export function appHaptic(kind = 'light') {
+  try {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const haptics = capacitor()?.Plugins?.Haptics;
+    if (haptics) {
+      const sent = kind === 'selection'
+        ? haptics.selectionChanged?.()
+        : kind === 'success'
+          ? haptics.notification?.({ type: 'SUCCESS' })
+          : haptics.impact?.({ style: 'LIGHT' });
+      sent?.catch?.(() => {});
+      return;
+    }
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(VIBRATE_MS[kind] ?? VIBRATE_MS.light);
+  } catch {
+    // A vibration is decoration; nothing to report.
+  }
+}
+
+/**
+ * The page has drawn: take the launch screen away now rather than at its
+ * fixed timeout (mobile/capacitor.config.json, 6 s fallback), so the app
+ * never shows a white page between the two.
+ */
+export function hideLaunchScreen() {
+  try {
+    capacitor()?.Plugins?.SplashScreen?.hide?.()?.catch?.(() => {});
+  } catch {
+    // Already hidden.
+  }
+}
+
 function pushPlugin() {
   return capacitor()?.Plugins?.PushNotifications || null;
 }

@@ -6,7 +6,7 @@ import { VIDEOS_SQL, VIDEO_COUNT_SQL, isVideoPoster, listingVideos } from './lis
 import { monthlyEquivalent } from './leaseTerm';
 import { SOCIAL_FILTER_SQL, hasTeamSocialPosts } from './teamSocialPosts';
 import { TARGET_KEY_PATTERN } from './teamSocialTargets';
-import { photoSet } from './listingCompare';
+import { PHOTO_FINGERPRINT_PATTERN, photoSet } from './listingCompare';
 import { hasPartnerAgencies, partnerSql } from './partnerAgencies';
 
 /**
@@ -77,7 +77,7 @@ export const AVAILABILITY_UNANSWERED_SQL = `(
              WHERE c.property_id = p.id AND c.channel = 'WHATSAPP'
              ORDER BY c.asked_at DESC LIMIT 2) last_two
   )
-  AND COALESCE(NULLIF(to_jsonb(p) ->> 'availability_confirmed_at', '')::timestamptz, 'epoch'::timestamptz)
+  AND COALESCE(p.availability_confirmed_at, 'epoch'::timestamptz)
       < (SELECT MAX(c.asked_at) FROM listing_availability_checks c WHERE c.property_id = p.id AND c.channel = 'WHATSAPP')
 )`;
 
@@ -100,15 +100,25 @@ export async function hasAvailabilityChecks() {
 }
 export const FILTERABLE_FLAGS = Object.keys(FLAG_SQL);
 
+/** A reference folded for comparison: lowercase, letters and digits only. */
+const referenceKey = (column) => `lower(regexp_replace(COALESCE(${column}, ''), '[^[:alnum:]]+', '', 'g'))`;
+
 /**
- * The content fingerprint in a stored photo's name: the engine names a
- * WhatsApp photo `whatsapp_<md5[0:13]>` of its bytes (services/supabaseStorage.js),
- * web an agent upload `agent_<md5[0:13]>` (lib/listingStorage.js). The same
- * photo sent twice has the same fingerprint on two listings, while the full
- * URL always differs (it carries the listing id) — which is why comparing
- * URLs never caught a re-send. Engine twin: services/resendGuard.js.
+ * Two listings whose references clearly differ are two properties (owner,
+ * 2026-11-24: #1408 "mino congo" and #1376 "résidence d première ministre",
+ * same agent, both "2 chambres — Appartement à louer à Ngaliema" at 1 500 $,
+ * were shown as the same listing). Generated titles repeat across a whole
+ * commune, so "same title and price" needs the reference not to contradict
+ * it. Clearly differ = both set, and neither contains the other once folded,
+ * so "Saint-Luc" and "derrière Saint-Luc" may still be the same place.
  */
-export const PHOTO_FINGERPRINT_PATTERN = '(?:whatsapp|agent)_([0-9a-f]{13})';
+export const REFERENCES_DIFFER = (a, b) => `(${referenceKey(a)} <> '' AND ${referenceKey(b)} <> ''
+  AND position(${referenceKey(a)} in ${referenceKey(b)}) = 0 AND position(${referenceKey(b)} in ${referenceKey(a)}) = 0)`;
+
+// The photo content fingerprint (lib/listingCompare.js): comparing URLs never
+// caught a re-send, since a URL carries its listing id. The compare page
+// matches with the same pattern.
+export { PHOTO_FINGERPRINT_PATTERN };
 
 /** Units of one WhatsApp message are created together; a re-send comes later. */
 export const SAME_MESSAGE_SECONDS = 1800;
@@ -234,7 +244,7 @@ function buildBase({ status, q, commune, purpose, agentId, social, notIn, partne
   return `
     WITH base AS (
       SELECT p.id, p.created_at, p.updated_at, p.price, p.price_period, p.purpose, p.currency, p.featured_image,
-             p.reference, p.agent_id, p.approve_status, p.status, p.quartier, p.beds,
+             p.reference, p.agent_id, p.approve_status, p.status, p.listing_status, p.quartier, p.beds,
              p.moderation_reason_code, p.moderation_note, p.moderated_at, p.moderated_by, p.verified_at,
              pc.title, pc.description,
              ${COMMUNE_OF_P} AS commune,
@@ -286,6 +296,7 @@ function buildBase({ status, q, commune, purpose, agentId, social, notIn, partne
           JOIN properties o ON o.id = oc.property_id
           WHERE LOWER(oc.title) = LOWER(b.title) AND oc.property_id <> b.id
             AND o.price = b.price AND o.approve_status <> 2
+            AND NOT ${REFERENCES_DIFFER('o.reference', 'b.reference')}
         )) AS f_duplicate_listing,
         (b.agent_id IS NOT NULL AND NOT b.agent_verified) AS f_agent_unverified,
         (b.agent_id IS NULL) AS f_no_agent,
@@ -364,6 +375,8 @@ function toRow(row, medians) {
     descriptionSnippet: row.description_snippet || null,
     approveStatus: row.approve_status,
     status: row.status,
+    // Market state, for Loué / Vendu / Plus disponible (lib/adminListings.js adminMarketState).
+    listingStatus: row.listing_status || null,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
     moderatedAt: row.moderated_at ? new Date(row.moderated_at).toISOString() : null,
@@ -467,12 +480,14 @@ export const DUPLICATE_IDS_SQL = `
     JOIN properties o ON o.id = oc.property_id
     WHERE LOWER(oc.title) = LOWER(f.title) AND oc.property_id <> f.id
       AND o.price = f.price AND o.approve_status <> 2
+      AND NOT ${REFERENCES_DIFFER('o.reference', 'f.reference')}
     ORDER BY o.id DESC LIMIT ${DUPLICATE_LINK_LIMIT}
   ) END AS dup_listing_ids,
   (f.f_duplicate_listing AND f.agent_id IS NOT NULL AND EXISTS (
     SELECT 1 FROM property_contents oc JOIN properties o ON o.id = oc.property_id
     WHERE LOWER(oc.title) = LOWER(f.title) AND oc.property_id <> f.id
       AND o.price = f.price AND o.approve_status <> 2 AND o.agent_id = f.agent_id
+      AND NOT ${REFERENCES_DIFFER('o.reference', 'f.reference')}
   )) AS dup_listing_same_agent`;
 
 /**

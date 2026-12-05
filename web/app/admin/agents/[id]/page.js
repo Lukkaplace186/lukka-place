@@ -1,7 +1,9 @@
+import { getAgentMinBudget } from '@/lib/agentMinBudget';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import AgentPriorityCard from '@/components/AgentPriorityCard';
+import AgentReplyRateCard from '@/components/AgentReplyRateCard';
 import { ArrowLeft, ExternalLink, Pencil } from 'lucide-react';
 import { getAgentForAdmin } from '@/lib/agents';
 import { getLocationHierarchyWithFallback } from '@/lib/locations';
@@ -106,17 +108,22 @@ export default async function AdminAgentDetailPage({ params, searchParams }) {
   let content = null;
 
   if (tab === 'overview') {
-    const [{ communes }, billing] = await Promise.all([
+    const [{ communes }, billing, minBudget] = await Promise.all([
       getLocationHierarchyWithFallback({ city: 'all' }),
       getAgentBillingHistory(agent.vendor_id),
+      getAgentMinBudget(agent.id),
     ]);
     content = (
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:items-start">
-        <AgentAdminPanel agent={agent} communes={communes} listingCount={agent.listing_count} readOnly={!can(session, 'agents.manage')} />
+        <AgentAdminPanel agent={agent} communes={communes} listingCount={agent.listing_count} readOnly={!can(session, 'agents.manage')} minBudget={minBudget} />
         <div className="flex flex-col gap-6">
         {/* The same Or / Argent / Bronze card the agency sees on its dashboard. */}
         <Suspense fallback={null}>
           <AgentPriorityCard agentId={agent.id} audience="admin" />
+        </Suspense>
+        {/* Did the agent answer the "Un client vous contacte" alerts (their own word, 30 days)? */}
+        <Suspense fallback={null}>
+          <AgentReplyRateCard agentId={agent.id} audience="admin" />
         </Suspense>
         <div className="u-card flex flex-col gap-3 rounded-card bg-surface p-6">
           <h2 className="u-title-card text-ink">{t('admin.agentPanel.subscriptionHistory')}</h2>

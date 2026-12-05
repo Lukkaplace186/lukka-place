@@ -287,6 +287,7 @@ export default function CardImageCarousel({
                 fill
                 sizes={sizes}
                 priority={priority && i === 0}
+                fetchPriority={i === 0 ? fetchPriority : undefined}
                 // Slides after the cover mount only when wanted (`loaded`), so
                 // they load at once: lazy loading inside a horizontal scroller
                 // waits until the slide is nearly on screen, the very delay
@@ -344,7 +345,7 @@ export default function CardImageCarousel({
                 onClick={(e) => scrollToIndex(photoIndex, e)}
                 aria-label={`Photo ${photoIndex + 1}`}
                 aria-current={photoIndex === index}
-                className={`rounded-full shadow-[0_0_0_1px_rgb(11_17_32_/_0.18),0_1px_2px_rgb(11_17_32_/_0.35)] transition-all ${
+                className={`rounded-full shadow-[0_0_0_1px_rgb(11_17_32_/_0.18),0_1px_2px_rgb(11_17_32_/_0.35)] ${
                   photoIndex === index
                     ? 'h-1.5 w-4 bg-white'
                     : edge

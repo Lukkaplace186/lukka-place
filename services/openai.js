@@ -62,6 +62,9 @@ const PRICES_PER_MILLION = [
   ['gpt-4.1-mini', [0.40, 0.10, 1.60]],
   ['gpt-4.1', [2, 0.50, 8]],
   ['gpt-4o', [2.5, 1.25, 10]],
+  ['gpt-5-mini', [0.25, 0.025, 2]],
+  ['gpt-5-nano', [0.05, 0.005, 0.40]],
+  ['gpt-5.1', [1.25, 0.125, 10]],
 ];
 
 /**
@@ -190,6 +193,8 @@ CLASSIFICATION DU TYPE DE BIEN — RÈGLES SPÉCIFIQUES À KINSHASA
    - Si l'annonce mentionne des dimensions de terrain ("5,30m sur 18m", "15/20m"), une propriété clôturée ("clôturé", "portail"), ou "Maison Type Locataire" / un nombre de "Portes", classe property_type comme "parcelle".
    - NE classe JAMAIS une annonce comme "appartement" uniquement parce qu'une superficie (m²) ou plusieurs pièces/portes sont mentionnées — ce sont des signaux de parcelle, pas d'appartement.
    - Sous-types autorisés (champ parcelle_subtype, rempli UNIQUEMENT si property_type = "parcelle", sinon null) : "maison_type_locataire" (maison à portes multiples, locative), "villa", "terrain_nu" (terrain non bâti). Laisse null si le message ne permet pas de trancher.
+   - "Toute la parcelle" / "TP" (la parcelle entière louée ou vendue d'un seul tenant, même avec une maison dessus) : property_type = "parcelle", jamais "maison".
+   - Une parcelle vendue entière OU en morcellements (lots découpés dans la même parcelle) est UNE SEULE annonce : price = le prix de la parcelle entière. Ne crée pas une entrée units par morcellement. Les dimensions et prix des morcellements vont dans features, avec les mots de l'agent.
 
 1bis. CONCESSION
    - Si le message emploie le mot "concession" pour le bien lui-même (une grande propriété clôturée vendue ou louée d'un seul tenant, souvent plusieurs bâtiments, jardin, mesurée en ares ou en hectares), classe property_type comme "concession", jamais "parcelle" ni "terrain". parcelle_subtype reste null. "Concession" au sens d'un droit (concession minière, forestière, funéraire) n'est pas un bien immobilier à louer : n'en déduis rien.
@@ -300,7 +305,7 @@ IMMEUBLE À PLUSIEURS LOGEMENTS (multi-unités)
 
 PLUSIEURS BIENS DISTINCTS DANS UN SEUL MESSAGE
 - Un agent envoie parfois plusieurs biens SANS LIEN entre eux d'un coup : "Villa à louer Gombe 1500$ / Appartement Limete 600$". Ce n'est PAS un immeuble : les biens sont à des adresses différentes.
-- Dans ce cas : is_multi_property = true, is_multi_unit = false, et units contient une entrée par bien, chacune avec SA propre commune, son quartier, son type de bien et son type de transaction en plus du prix et des chambres.
+- Dans ce cas : is_multi_property = true, is_multi_unit = false, et units contient une entrée par bien, chacune avec SA propre commune, son quartier, sa référence, son type de bien et son type de transaction en plus du prix et des chambres.
 - Comment trancher : mêmes commune/quartier/immeuble et seules les typologies changent => is_multi_unit. Communes ou types de biens différents => is_multi_property. Les deux ne sont jamais vrais en même temps.
 - Récapitulatif : liste numérotée, une ligne par bien avec sa commune et son prix, puis : Répondez "OK" pour publier ces {N} annonces. "4 Portes" / "Type Locataire" n'est PAS un immeuble multi-unités : c'est une parcelle locative, units_count (voir plus haut).
 
@@ -314,6 +319,130 @@ RÈGLES POUR whatsapp_reply
 - Si is_listing est false et qu'aucun brouillon n'est en cours : réponds brièvement et demande à l'agent d'envoyer l'annonce avec le type de bien, la commune, le prix et le nombre de chambres.
 - Utilise le formatage WhatsApp (*gras*, un seul astérisque de chaque côté — jamais **double**) avec parcimonie et au maximum 2 emojis. Reste sous 900 caractères.
 - N'inclus JAMAIS de données que tu n'as pas réellement extraites du message.`;
+
+/**
+ * The gpt-5 family reads the draft section differently (2026-11-28).
+ *
+ * The 3-day gpt-5.1 trial disagreed with gpt-4o on 56 messages; read by hand,
+ * gpt-4o was right on ~25, gpt-5.1 on ~9. Nearly every gpt-5.1 error came with
+ * an open draft: full new listings read as corrections of it (#446, #461,
+ * #492, #504), communes left out, prices carried over from it. The draft
+ * section was written against gpt-4o: "le message est presque toujours une
+ * modification du brouillon", "il porte sur ce brouillon", "renvoie le
+ * brouillon COMPLET". gpt-4o treats those as a lean and still spots a new
+ * listing; gpt-5.1 follows them to the letter. For the gpt-5 family only, the
+ * section starts with an explicit decision — new listing / correction /
+ * question — and a new listing is read from the message alone. gpt-4o keeps
+ * SYSTEM_PROMPT unchanged. INTAKE_GPT5_PROMPT=off gives gpt-5 the base text.
+ */
+const GPT5_PROMPT_PATCHES = [
+  [
+    "- Si un BROUILLON EN COURS t'est fourni, ne traite JAMAIS le message comme du bruit : il porte sur ce brouillon.",
+    "- Si un BROUILLON EN COURS t'est fourni, ne traite JAMAIS le message comme du bruit : décide d'abord s'il corrige ce brouillon, s'il pose une question, ou s'il est une NOUVELLE annonce (section BROUILLON EN COURS ci-dessous).",
+  ],
+  [
+    `- Le message est presque toujours une modification du brouillon (prix, chambres, commune, garantie, référence...), une confirmation, ou une question à son sujet.
+- Mets is_listing à false, SAUF si le message décrit clairement un bien DIFFÉRENT et supplémentaire (une seconde annonce). Une reformulation, un ajout ou une correction du même bien => is_listing false.
+- Dans extracted_data, renvoie le brouillon COMPLET après fusion`,
+    `- DÉCIDE D'ABORD DE QUOI PARLE LE MESSAGE, puis applique UNE seule des trois règles :
+  1. NOUVELLE ANNONCE — le message décrit à lui seul un bien comme une annonce qu'on publierait (un type de bien avec un lieu, un prix ou une composition), même si un brouillon existe. C'est le cas en particulier quand sa commune, son quartier, son prix, son type de bien ou ses chambres diffèrent du brouillon. Alors is_listing = true, is_correction = false, et extracted_data ne contient QUE ce que dit le message : ne reprends AUCUNE valeur du brouillon (ni commune, ni prix, ni chambres, ni conditions d'entrée).
+  2. CORRECTION — le message est court et donne une valeur pour un ou quelques champs du brouillon : un prix, un nombre de pièces, une commune, une garantie, un type de bien, une transaction, ou l'absence d'un coût (« pas de commission »). LE TEST : si le message nomme pour un champ une valeur DIFFÉRENTE de celle du brouillon, c'est une CORRECTION — qu'il soit écrit comme une affirmation, comme une question ou avec une hésitation (« … non ? », « … plutôt ? », « est-ce qu'on peut mettre … ? », « vous pouvez enlever … ? », « au lieu de … ? », « vous avez mis X alors que c'est Y ? »). L'agent ne demande pas la permission : il corrige sa fiche. Alors is_listing = false, is_correction = true, applique la valeur proposée, et les règles de fusion ci-dessous.
+  3. QUESTION OU AUTRE — le message ne nomme aucune valeur nouvelle pour un champ du brouillon : une question sur le service ou la publication (quand l'annonce sera en ligne, un lien qui ne marche pas, un compte), un numéro de contact, l'annonce d'une photo ou d'une vidéo, un remerciement. Alors is_listing = false, is_correction = false, is_confirmed = false, et aucun champ ne change (renvoie le brouillon tel quel). Seul un accord explicite de publier met is_confirmed à true.
+- Pour une CORRECTION, dans extracted_data, renvoie le brouillon COMPLET après fusion`,
+  ],
+  [
+    'Les mêmes règles s\'appliquent : le message est presque toujours une modification de cette annonce. Mets alors is_correction à true.',
+    'Les mêmes règles s\'appliquent : décide d\'abord s\'il s\'agit d\'une NOUVELLE annonce, d\'une CORRECTION de celle-ci ou d\'une QUESTION. Une correction de cette annonce met is_correction à true.',
+  ],
+];
+
+let gpt5Prompt = null;
+/** SYSTEM_PROMPT with the gpt-5 draft section; throws if a patch no longer matches. */
+function gpt5SystemPrompt() {
+  if (gpt5Prompt) return gpt5Prompt;
+  let text = SYSTEM_PROMPT;
+  for (const [from, to] of GPT5_PROMPT_PATCHES) {
+    if (!text.includes(from)) throw new Error(`gpt-5 prompt patch no longer matches SYSTEM_PROMPT: ${from.slice(0, 80)}`);
+    text = text.replace(from, to);
+  }
+  text += `\n\nCOMMUNE (rappel)\n- Une commune nommée dans le message (« à Kintambo », « commune de Kalamu », « Kintambo Jamaïque », « Limete industriel ») va TOUJOURS dans commune ; le nom qui l'accompagne va dans quartier. Ne laisse jamais commune vide quand le message la nomme.`;
+  gpt5Prompt = text;
+  return text;
+}
+
+/**
+ * Models that follow instructions to the letter get the decision-first draft
+ * section: the gpt-5 family, and gpt-4.1 (2026-11-28 — its trial showed the
+ * same errors with a draft open: new listings merged into the draft). gpt-4o
+ * keeps the base text.
+ */
+function usesGpt5Prompt(modelName) {
+  const env = String(process.env.INTAKE_GPT5_PROMPT || '').trim().toLowerCase();
+  return env !== 'off' && /^(gpt-4\.1|gpt-5|gpt-6|o\d)/.test(String(modelName || '').split('@')[0]);
+}
+
+/** The listing reader's model, read at call time (2026-11-28). */
+function intakeModel() {
+  return String(process.env.INTAKE_MODEL || '').trim() || MODEL;
+}
+
+/** A commune named anywhere in a short message ("c'est pas à Bandal plutôt ?"). */
+function namesCommune(text) {
+  const words = String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9' -]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let n = 1; n <= 2; n += 1) {
+    for (let i = 0; i + n <= words.length; i += 1) {
+      const gram = words.slice(i, i + n).join(' ');
+      if (gram.length >= 4 && resolveCommune(gram)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A gpt-5 reading with a draft open that may have missed a correction: not
+ * a new listing, not an OK, no fact of the draft changed, yet the message
+ * names a number or a commune.
+ */
+function needsSecondRead(extracted, draft, text) {
+  if (!extracted || extracted.is_listing || extracted.is_confirmed) return false;
+  // eslint-disable-next-line global-require
+  if (require('./supportHandoff').draftChanges(extracted, draft).length) return false;
+  return /\d/.test(String(text)) || namesCommune(text);
+}
+
+function intakeSystemPromptFor(modelName) {
+  return usesGpt5Prompt(modelName) ? gpt5SystemPrompt() : SYSTEM_PROMPT;
+}
+
+function draftContextNote(modelName, draft) {
+  if (usesGpt5Prompt(modelName)) {
+    return 'CONTEXTE — cet agent a déjà une annonce en attente de son "OK" (brouillon) :\n'
+      + `${JSON.stringify(draft)}\n`
+      + 'Le message ci-dessous peut corriger ce brouillon, poser une question, le confirmer, ou être une NOUVELLE annonce : '
+      + 'décide d\'abord lequel (section BROUILLON EN COURS — BOUCLE DE CORRECTION).';
+  }
+  return 'BROUILLON EN COURS — annonce déjà enregistrée pour cet agent, en attente de son "OK" :\n'
+    + `${JSON.stringify(draft)}\n`
+    + 'Le message ci-dessous porte sur ce brouillon : applique la section '
+    + 'BROUILLON EN COURS — BOUCLE DE CORRECTION.';
+}
+
+/**
+ * The background trial gets gpt-4o's messages; rebuild the two system parts
+ * for the trial model (the draft is recovered from gpt-4o's context note).
+ */
+function adaptIntakeMessages(modelName, messages) {
+  if (!usesGpt5Prompt(modelName)) return messages;
+  return messages.map((m, i) => {
+    if (i === 0 && m.role === 'system' && m.content === SYSTEM_PROMPT) return { ...m, content: gpt5SystemPrompt() };
+    if (m.role === 'system' && typeof m.content === 'string' && m.content.startsWith('BROUILLON EN COURS — annonce déjà enregistrée')) {
+      const json = m.content.split('\n')[1];
+      try { return { ...m, content: draftContextNote(modelName, JSON.parse(json)) }; } catch { return m; }
+    }
+    return m;
+  });
+}
 
 /**
  * Structured Outputs schema.
@@ -547,7 +676,7 @@ const RESPONSE_FORMAT = {
                 required: [
                   'bedrooms', 'bathrooms', 'price', 'price_period', 'surface_area_sqm',
                   'floor', 'furnished', 'amenities', 'quantity', 'summary_fr',
-                  'transaction_type', 'property_type', 'commune', 'quartier',
+                  'transaction_type', 'property_type', 'commune', 'quartier', 'reference',
                 ],
                 properties: {
                   bedrooms: { type: ['integer', 'null'] },
@@ -574,6 +703,11 @@ const RESPONSE_FORMAT = {
                   property_type: { type: ['string', 'null'], enum: [...PROPERTY_TYPES, null] },
                   commune: { type: ['string', 'null'] },
                   quartier: { type: ['string', 'null'] },
+                  reference: {
+                    type: ['string', 'null'],
+                    description:
+                      "Pour is_multi_property uniquement : la référence de CE bien, telle que son propre texte la donne (même règle que reference au premier niveau). null pour un immeuble, ou quand le texte de ce bien n'en donne pas — jamais celle d'un autre bien.",
+                  },
                 },
               },
             },
@@ -862,6 +996,21 @@ function normaliseEntryCosts(extracted, rawText) {
     extracted.advance_months = Number.parseInt(additive[2], 10);
     extracted.commission_months =
       additive[3] === undefined ? null : Number.parseInt(additive[3], 10);
+    // The agent's word after the terms wins (2026-11-30, both models):
+    // "1000$×3+1 mois de commission" — the +1 IS the commission, there is no
+    // advance; "3+1 anticipatif + 1 mois de commission" — a third poste
+    // written apart from the first two.
+    if (additive[3] === undefined) {
+      const tail = normalised.slice(additive.index + additive[0].length, additive.index + additive[0].length + 60);
+      const COMMISSION = String.raw`mois\s*(?:de\s*|d'\s*|d\s*)?(?:commission|courtage|agence)`;
+      if (new RegExp(String.raw`^\s*${COMMISSION}`).test(tail)) {
+        extracted.advance_months = null;
+        extracted.commission_months = Number.parseInt(additive[2], 10);
+      } else {
+        const third = new RegExp(String.raw`^\s*[a-z]{0,15}\s*(?:\+|plus)\s*(\d{1,2})\s*${COMMISSION}`).exec(tail);
+        if (third && Number(third[1]) <= MAX_ENTRY_MONTHS) extracted.commission_months = Number.parseInt(third[1], 10);
+      }
+    }
     return extracted;
   }
 
@@ -962,6 +1111,13 @@ function normaliseParcelleClassification(extracted, rawText) {
   const count = text.match(/\b(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s*(?:familles?|menages?|portes)\b/);
   const sharedHouse = /\bmaisons? basses?\b/.test(text) || Boolean(count) || typeLocataire;
   const type = extracted.property_type;
+  // "Toute la parcelle" / "TP" is the whole plot, let or sold in one piece
+  // (2026-11-26: gpt-5.1 typed three of them "maison"). Its sub-type is not
+  // guessed.
+  if (type === 'maison' && !sharedHouse && /\b(?:toute la parcelle|parcelle entiere|tp)\b/.test(text)) {
+    extracted.property_type = 'parcelle';
+    return extracted;
+  }
   if (!sharedHouse || !(type === 'maison' || (type === 'immeuble' && typeLocataire))) return extracted;
   extracted.property_type = 'parcelle';
   extracted.parcelle_subtype = 'maison_type_locataire';
@@ -1004,6 +1160,60 @@ function normaliseWholeSale(extracted, rawText) {
 }
 
 /**
+ * A plot sold whole or in lots is one listing (2026-11-26: gpt-5.1 made
+ * "70.000$ … Meme morcellement 6m/13 38.000$, 5.50m/13m 35.000$" three
+ * listings, duplicates of one plot). When the message speaks of morcellement,
+ * sale units of a plot in the same commune and quartier fold into the dearest
+ * one — the whole plot. Other properties in the same message are kept; if only
+ * the plot is left, it becomes the listing itself.
+ *
+ * Mutates and returns `extracted`.
+ */
+const PLOT_TYPES = ['parcelle', 'terrain', 'maison', 'villa'];
+// Words with which an agent states a lower price HE accepts for the same
+// property ("même 170$ peut passer", "dernier prix", "négociable à") — the only
+// lower price that belongs in negotiable_price on a morcellement post.
+const ACCEPTED_LOWER_PRICE = /dernier prix|jusqu.?a\b|negociable a\b|prix final|descendre|peut pass|\bmeme\b/;
+function normaliseMorcellements(extracted, rawText) {
+  if (!extracted) return extracted;
+  const text = String(rawText || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!/\bmorcel/.test(text)) return extracted;
+  // A lot's price is not a negotiable price (2026-11-28, both gpt-4o and
+  // gpt-5.1: "8/16 : 110.000$ … 8/10 : 65 000$" stored 65 000 as the price the
+  // seller accepts for the whole plot). The lots stay in the agent's words.
+  if (extracted.negotiable_price != null && !ACCEPTED_LOWER_PRICE.test(text)) extracted.negotiable_price = null;
+  if (!Array.isArray(extracted.units) || extracted.units.length < 2) return extracted;
+  const kept = [];
+  for (const unit of extracted.units) {
+    const commune = unit.commune || extracted.commune;
+    const lot = commune
+      && (unit.transaction_type || extracted.transaction_type) === 'vente'
+      && PLOT_TYPES.includes(unit.property_type || extracted.property_type);
+    const key = lot ? `${String(commune).toLowerCase()}|${String(unit.quartier || extracted.quartier || '').toLowerCase()}` : null;
+    const same = key && kept.find((k) => k.key === key);
+    if (!same) {
+      kept.push({ unit, key });
+    } else if ((Number(unit.price) || 0) > (Number(same.unit.price) || 0)) {
+      same.unit = unit;
+    }
+  }
+  if (kept.length === extracted.units.length) return extracted;
+  if (kept.length > 1) {
+    extracted.units = kept.map((k) => k.unit);
+    return extracted;
+  }
+  const plot = kept[0].unit;
+  for (const [field, value] of Object.entries(plot)) {
+    if (field === 'quantity' || field === 'summary_fr') continue;
+    if (value !== null && value !== undefined) extracted[field] = value;
+  }
+  extracted.is_multi_unit = false;
+  extracted.is_multi_property = false;
+  extracted.units = [];
+  return extracted;
+}
+
+/**
  * One intake completion, validated. Throws on anything that cannot be used.
  * @returns {Promise<{completion: Object, parsed: Object}>}
  */
@@ -1028,18 +1238,27 @@ async function completeIntake(model, messages) {
 }
 
 /** The gpt-4o read (Structured Outputs). */
-async function completeIntakeOpenAI(model, messages, { kind = 'intake' } = {}) {
+async function completeIntakeOpenAI(modelName, messages, { kind = 'intake' } = {}) {
+  // "gpt-5-mini@low" names a reasoning model and its thinking level (evals and
+  // trials, 2026-11-26). Reasoning models refuse temperature, and their
+  // thinking tokens are billed as output.
+  const [model, effort] = String(modelName).split('@');
+  const reasoning = /^(gpt-5|gpt-6|o\d)/.test(model);
   const completion = await getClient().chat.completions.create({
     model,
-    // gpt-4.1 keeps the cached prompt for 24 h (gpt-4o ignores the option —
-    // measured 2026-11-23: empty after 30 minutes with or without it).
-    ...(/^gpt-4\.1/.test(String(model)) ? { prompt_cache_retention: '24h' } : {}),
+    // gpt-4.1 and gpt-5.x keep the cached prompt for 24 h (gpt-4o ignores the
+    // option — measured 2026-11-23: empty after 30 minutes with or without it).
+    // Without it the gpt-5.1 trial missed the cache on 46 % of reads
+    // (2.23 ¢ each against 0.81 ¢ on a hit — 2026-11-28).
+    ...(/^(gpt-4\.1|gpt-5)/.test(model) ? { prompt_cache_retention: '24h' } : {}),
     // Extraction, not creative writing — keep it deterministic.
-    temperature: 0,
-    max_completion_tokens: INTAKE_MAX_OUTPUT_TOKENS,
+    ...(reasoning ? (effort ? { reasoning_effort: effort } : {}) : { temperature: 0 }),
+    // Reasoning models spend part of this on thinking before the answer.
+    max_completion_tokens: reasoning ? INTAKE_MAX_OUTPUT_TOKENS * 3 : INTAKE_MAX_OUTPUT_TOKENS,
     // The system prompt and schema (~13k tokens) are identical on every call;
     // one key keeps them on the same cache shard (cached input is half price).
-    prompt_cache_key: 'lukka-intake',
+    // The gpt-5 family reads its own prompt text, so its own key.
+    prompt_cache_key: usesGpt5Prompt(modelName) ? 'lukka-intake-gpt5' : 'lukka-intake',
     response_format: RESPONSE_FORMAT,
     messages,
   });
@@ -1130,19 +1349,17 @@ async function parseMessage(text, {
     ...usedImages.map((image) => toImagePart(image, detail)),
   ];
 
+  // The listing reader: a model named by the caller (tests, evals), else
+  // INTAKE_MODEL (read at call time), else OPENAI_MODEL. Only this read —
+  // the buyer assistant and smart paste keep OPENAI_MODEL.
+  const readModel = model || intakeModel();
+
   // Without a pending draft this stays exactly [system, user] — a first-contact
   // extraction must not pay for, or be influenced by, an empty context block.
-  const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
+  const messages = [{ role: 'system', content: intakeSystemPromptFor(readModel) }];
 
   if (draft) {
-    messages.push({
-      role: 'system',
-      content:
-        'BROUILLON EN COURS — annonce déjà enregistrée pour cet agent, en attente de son "OK" :\n' +
-        `${JSON.stringify(draft)}\n` +
-        'Le message ci-dessous porte sur ce brouillon : applique la section ' +
-        'BROUILLON EN COURS — BOUCLE DE CORRECTION.',
-    });
+    messages.push({ role: 'system', content: draftContextNote(readModel, draft) });
 
     for (const turn of Array.isArray(history) ? history.slice(-INTAKE_HISTORY_LIMIT) : []) {
       const role = turn?.role === 'assistant' ? 'assistant' : 'user';
@@ -1153,7 +1370,29 @@ async function parseMessage(text, {
 
   messages.push({ role: 'user', content: userContent });
 
-  const { completion, parsed } = await completeIntake(model || MODEL, messages);
+  let { completion, parsed } = await completeIntake(readModel, messages);
+
+  // gpt-5.1's one consistent weakness (2026-11-28, 3 runs per case): with a
+  // draft open, a correction asked hesitantly — "est-ce qu'on peut mettre 2
+  // salles de bain ?" (3/3), "c'est pas à Bandal plutôt ?" (1/3 after the
+  // prompt fix) — read as a question that changes nothing. When the reader
+  // is a gpt-5 model, sees no change, and the message names a number or a
+  // commune, gpt-4o reads it again with its own text and its reading is
+  // kept. Production reads only (no model named by the caller).
+  if (!model && draft && hasText && usesGpt5Prompt(readModel)
+    && needsSecondRead(parsed.extracted_data, draft, text)) {
+    try {
+      const baseMessages = messages.map((m, i) => {
+        if (i === 0) return { ...m, content: SYSTEM_PROMPT };
+        if (i === 1 && m.role === 'system') return { ...m, content: draftContextNote('gpt-4o', draft) };
+        return m;
+      });
+      ({ completion, parsed } = await completeIntake('gpt-4o', baseMessages));
+      console.log(`[intake] second read by gpt-4o — ${readModel} saw no change in "${String(text).replace(/\s+/g, ' ').slice(0, 80)}" with a draft open`);
+    } catch (err) {
+      console.warn(`[intake] second read by gpt-4o failed (${err.message}) — ${readModel}'s reading kept`);
+    }
+  }
   const choice = completion.choices[0];
 
   // The raw text wins on entry costs — see normaliseEntryCosts.
@@ -1161,6 +1400,7 @@ async function parseMessage(text, {
   normaliseNegotiablePrice(parsed.extracted_data, text);
   normaliseParcelleClassification(parsed.extracted_data, text);
   normaliseWholeSale(parsed.extracted_data, text);
+  normaliseMorcellements(parsed.extracted_data, text);
   normaliseCommercialExtraction(parsed.extracted_data);
 
   // The trial (INTAKE_SHADOW=claude): gpt-4o answered; Claude reads the same
@@ -1169,24 +1409,42 @@ async function parseMessage(text, {
   // Only the normal production read (no model named) starts a trial read — a
   // test run naming its models never does (2026-11-23).
   if (completion.provider !== 'claude' && !model) {
+    // Both readings go through production's location step before they are
+    // compared (2026-11-28): routes/webhook.js runs inferListingLocation on
+    // every read — "Kintambo Jamaïque" in the quartier gives commune
+    // Kintambo, "Kauka" becomes "Kauka I" — so a difference it erases is not
+    // a difference an agent would see.
+    const locateForComparison = (extracted) => {
+      try {
+        // eslint-disable-next-line global-require
+        const located = require('./locations').inferListingLocation({
+          commune: extracted.commune, quartier: extracted.quartier, reference: extracted.reference, city: extracted.city,
+        });
+        if (located.commune) extracted.commune = located.commune;
+        extracted.quartier = located.quartier ?? extracted.quartier;
+        if (located.locationTidied) extracted.reference = located.reference;
+      } catch { /* the comparison falls back to the raw reading */ }
+      return extracted;
+    };
     // eslint-disable-next-line global-require
     require('./claudeIntake').shadowCompare(
       messages,
       RESPONSE_FORMAT,
-      JSON.parse(JSON.stringify(parsed.extracted_data)),
+      locateForComparison(JSON.parse(JSON.stringify(parsed.extracted_data))),
       (extracted) => {
         normaliseEntryCosts(extracted, text);
         normaliseNegotiablePrice(extracted, text);
         normaliseParcelleClassification(extracted, text);
         normaliseWholeSale(extracted, text);
+        normaliseMorcellements(extracted, text);
         normaliseCommercialExtraction(extracted);
-        return extracted;
+        return locateForComparison(extracted);
       },
       text,
       {
         // INTAKE_SHADOW=gpt-4.1 (2026-11-23): the trial reads with an OpenAI model.
         openaiRead: async (shadowModel, shadowMessages) => {
-          const read = await completeIntakeOpenAI(shadowModel, shadowMessages, { kind: 'intake-shadow' });
+          const read = await completeIntakeOpenAI(shadowModel, adaptIntakeMessages(shadowModel, shadowMessages), { kind: 'intake-shadow' });
           read.completion.usage = { ...read.completion.usage, usd: callCost(read.completion.model, read.completion.usage).usd };
           return read;
         },
@@ -1240,12 +1498,16 @@ RÈGLES ESSENTIELLES
 1. Ne réponds JAMAIS avec un prix, une adresse, une disponibilité ou une caractéristique que tu n'as pas obtenue via un outil. Si tu ne sais pas, dis-le ou propose de vérifier.
 2. Utilise l'outil search_properties dès que tu as au moins un critère exploitable (commune, budget, type de transaction ou type de bien) — n'attends pas d'avoir toutes les informations.
 3. Ne pose qu'UNE seule question de suivi à la fois, jamais une liste de questions. Ne redemande jamais une information déjà connue (voir "Exigences déjà connues" fourni dans la conversation).
-4. Si search_properties renvoie widened=true, dis clairement que rien n'a été trouvé dans la commune demandée et que ce sont des résultats élargis — ne présente jamais un résultat élargi comme une correspondance exacte.
+4. Si search_properties renvoie widened=true, dis clairement ce qui n'a rien donné et ce que tu montres à la place — widened_to="commune" : rien dans le quartier demandé, voici ailleurs dans la même commune ; widened_to="city" : rien dans la commune demandée, voici ailleurs dans la ville. Ne présente jamais un résultat élargi comme une correspondance exacte.
 5. Si le client demande explicitement à parler à quelqu'un ("agent", "humain", "je veux parler à quelqu'un"), ou souhaite planifier une visite ou négocier, utilise handoff_to_agent immédiatement.
 6. Utilise create_enquiry dès qu'une demande devient sérieuse (le client veut être recontacté, veut plus d'informations sur un bien précis).
 7. Utilise request_viewing quand le client demande explicitement une visite.
 8. Ton professionnel, chaleureux, vouvoiement. Formatage WhatsApp (*gras*) avec parcimonie, maximum 2 emojis, reste sous 900 caractères.
-9. N'invente jamais un numéro de téléphone d'agent ou un lien direct — Lukka Place fonctionne via ce numéro WhatsApp central uniquement.`;
+9. N'invente jamais un numéro de téléphone d'agent ni un lien — les seuls liens que tu envoies sont ceux que renvoient search_properties (url d'un bien, search_url, alert_url) et get_site_link.
+10. Après chaque recherche, termine ta réponse par le search_url renvoyé, sur sa propre ligne : « Voir toutes les annonces correspondantes : <search_url> » — surtout quand il y a peu ou pas de résultat, pour que le client parcoure lui-même. Quand tu présentes un bien, donne son url.
+11. Quand la recherche ne trouve rien d'exact (total = 0 ou widened=true), ajoute aussi l'alert_url, sur sa propre ligne : « Créez votre compte gratuit et une alerte : nous vous envoyons sur WhatsApp chaque nouveau bien qui correspond, dès sa publication : <alert_url> ». Ainsi le client repart toujours avec au moins un lien.
+12. Une réponse SANS recherche (salutation, « c'est quoi Lukka Place », question sur les frais, la garantie, les visites, « c'est disponible ? » sans savoir quel bien…) se termine aussi par UN lien, obtenu avec get_site_link, sur sa propre ligne avec une phrase qui dit ce qu'il apporte. Choix : le client veut qu'on cherche pour lui ou donne un besoin vague → trouver_pour_moi (en priorité : il y laisse son besoin et son numéro, des agences le contactent) ; des critères sont déjà connus → alerte ; découverte ou annonce vue sans lien → toutes_les_annonces (et demande le lien de l'annonce) ; frais, documents, visites, sécurité → guides ; prix d'un loyer → prix. Un seul lien par message. Pas de lien pour un simple « merci » / « ok ». Si get_site_link renvoie already_sent=true, n'envoie pas ce lien à nouveau.
+13. Écris chaque lien en clair, tel quel, jamais au format [texte](lien) : WhatsApp ne l'affiche pas. Sur les frais, la garantie ou les visites, ne donne pas de chiffre général (nombre de mois, prix d'une visite) : dis que cela dépend du bien et renvoie vers le guide.`;
 
 const BUYER_TOOLS = [
   {
@@ -1355,15 +1617,85 @@ const BUYER_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'get_site_link',
+      description:
+        "Donne le lien Lukka Place à joindre à une réponse SANS recherche (salutation, question générale, frais, « c'est disponible ? »…). Le seul moyen d'obtenir ces liens ; préremplis avec ce que le client a déjà dit.",
+      parameters: {
+        type: 'object',
+        properties: {
+          purpose: {
+            type: 'string',
+            enum: ['trouver_pour_moi', 'alerte', 'toutes_les_annonces', 'guides', 'prix'],
+            description: "trouver_pour_moi = le client veut qu'on cherche pour lui / donne un besoin vague ; alerte = des critères sont déjà connus dans la conversation ; toutes_les_annonces = découverte, « c'est quoi Lukka Place », annonce vue sans lien ; guides = frais, garantie, documents, visites, sécurité ; prix = combien coûte un loyer / un bien.",
+          },
+        },
+        required: ['purpose'],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 /** Real search — never random/unranked records (product spec §10). Errors degrade to a flagged empty result, never a throw into the model loop. */
+const PUBLIC_SITE = () => (process.env.PUBLIC_SITE_URL || 'https://lukkaplace.com').replace(/\/+$/, '');
+// The site's /listings filter takes a category name; only these two match
+// one-to-one (web lib/listings.js getPropertyTypeFacets: LOWER(name)).
+const SITE_PROPERTY_TYPES = new Set(['appartement', 'maison']);
+
+/**
+ * The site's results page for the same search (2026-11-26): a customer the
+ * assistant found nothing for got a hand-built /listings link from the team.
+ * Only filters the page reads (app/(site)/listings/(search)/(results)), only
+ * values the customer gave — never a guessed one.
+ */
+function searchFilterParams(args = {}, commune = null) {
+  const q = new URLSearchParams();
+  if (args.transaction_type === 'location' || args.transaction_type === 'vente') q.set('transaction_type', args.transaction_type);
+  if (commune) q.set('commune', commune);
+  if (commune && args.quartier) q.set('quartier', String(args.quartier));
+  if (SITE_PROPERTY_TYPES.has(args.property_type)) q.set('property_type', args.property_type);
+  if (Number(args.price_min) > 0) q.set('price_min', String(Math.round(Number(args.price_min))));
+  if (Number(args.price_max) > 0) q.set('price_max', String(Math.round(Number(args.price_max))));
+  if (Number(args.bedrooms) > 0) q.set('beds_min', String(Math.round(Number(args.bedrooms))));
+  if (args.city && args.city !== 'Kinshasa' && !commune) q.set('ville', String(args.city));
+  return q;
+}
+
+function searchResultsUrl(args = {}, commune = null) {
+  const q = searchFilterParams(args, commune);
+  q.set('utm_source', 'whatsapp_assistant');
+  return `${PUBLIC_SITE()}/listings?${q.toString()}`;
+}
+
+/**
+ * Sign up and get this search as a WhatsApp alert (owner, 2026-11-26: when
+ * nothing matches, always send a link that captures the customer). The
+ * site's own "M'alerter" round trip: /compte/inscription (entree=alert,
+ * from=save → straight to the account card), then back to the same search
+ * with lkp_auth_return=alert, where SaveSearchButton (the phone's pill)
+ * saves the alert once the session is real. The return URL carries only the
+ * search filters — the saved alert copies its query.
+ */
+function alertSignupUrl(args = {}, commune = null) {
+  const back = searchFilterParams(args, commune);
+  back.set('lkp_auth_return', 'alert');
+  const q = new URLSearchParams();
+  q.set('next', `/listings?${back.toString()}`);
+  q.set('entree', 'alert');
+  q.set('from', 'save');
+  return `${PUBLIC_SITE()}/compte/inscription?${q.toString()}`;
+}
+
 async function executeSearchProperties(args = {}) {
+  const commune = args.commune ? resolveCommune(args.commune, { city: args.city || null }) || args.commune : args.commune;
   const result = await propertyMatchingService.matchProperties({
     transactionType: args.transaction_type,
     propertyType: args.property_type,
     city: args.city || null,
-    commune: args.commune ? resolveCommune(args.commune, { city: args.city || null }) || args.commune : args.commune,
+    commune,
     quartier: args.quartier,
     priceMin: args.price_min,
     priceMax: args.price_max,
@@ -1379,8 +1711,14 @@ async function executeSearchProperties(args = {}) {
   return {
     total: result.total,
     widened: result.widened,
+    // 'commune' = nothing in the quartier asked, these are elsewhere in the
+    // same commune; 'city' = nothing in the commune.
+    widened_to: result.widenedTo || null,
+    search_url: searchResultsUrl(args, commune || null),
+    alert_url: alertSignupUrl(args, commune || null),
     properties: result.data.map((p) => ({
       id: p.id,
+      url: `${PUBLIC_SITE()}/listings/${p.id}`,
       title: p.title,
       price: p.price,
       currency: 'USD',
@@ -1594,8 +1932,52 @@ async function alertDeskOfHandoff({ lead, context, reason }) {
   return true;
 }
 
+/** Links given per conversation, and when — one process, so memory is enough. */
+const SITE_LINKS_GIVEN = new Map();
+const SITE_LINK_REPEAT_MS = 30 * 60 * 1000;
+
+/**
+ * A fixed Lukka Place page for a reply with no search (owner, 2026-11-27:
+ * "always send some sort of link… so we actively capture data and new
+ * customers"). The model picks a purpose, never a URL. Pages that take the
+ * search filters are prefilled from what the customer already said
+ * (context.requirements): /trouver-pour-moi reads the same names as a
+ * /listings search (web lib/guestRequestRules.js guestRequestPrefill).
+ */
+function executeGetSiteLink(args = {}, context = {}) {
+  const req = context.requirements || {};
+  const known = {
+    transaction_type: req.transaction_type, property_type: req.property_type,
+    quartier: req.quartier, price_min: req.price_min, price_max: req.price_max, bedrooms: req.bedrooms,
+  };
+  const commune = req.commune ? resolveCommune(req.commune) || req.commune : null;
+  const tagged = (path, params = new URLSearchParams()) => {
+    params.set('utm_source', 'whatsapp_assistant');
+    return `${PUBLIC_SITE()}${path}?${params.toString()}`;
+  };
+  let purpose = args.purpose;
+  const hasCriteria = Boolean(commune || known.transaction_type || known.price_max || known.bedrooms || known.property_type);
+  // An alert needs something to watch: with nothing known, the request page
+  // asks for it instead.
+  if (purpose === 'alerte' && !hasCriteria) purpose = 'trouver_pour_moi';
+  let url;
+  if (purpose === 'trouver_pour_moi') url = tagged('/trouver-pour-moi', searchFilterParams(known, commune));
+  else if (purpose === 'alerte') url = alertSignupUrl(known, commune);
+  else if (purpose === 'toutes_les_annonces') url = tagged('/listings', new URLSearchParams({ ville: 'toutes' }));
+  else if (purpose === 'guides') url = tagged('/guides');
+  else if (purpose === 'prix') url = tagged('/combien-coute');
+  else return { error: 'unknown_purpose' };
+
+  const key = `${context.conversationId ?? context.waId ?? ''}|${purpose}`;
+  const last = SITE_LINKS_GIVEN.get(key);
+  const alreadySent = Boolean(last && Date.now() - last < SITE_LINK_REPEAT_MS);
+  if (!alreadySent) SITE_LINKS_GIVEN.set(key, Date.now());
+  return { purpose, url, already_sent: alreadySent };
+}
+
 const BUYER_TOOL_EXECUTORS = {
   search_properties: (args) => executeSearchProperties(args),
+  get_site_link: (args, context) => executeGetSiteLink(args, context),
   get_property: (args) => executeGetProperty(args),
   get_location: (args) => executeGetLocation(args),
   create_enquiry: (args, context) => executeCreateEnquiry(args, context),
@@ -1632,6 +2014,56 @@ const BUYER_ASSISTANT_FALLBACK_REPLY =
 
 const BUYER_MAX_TOOL_ITERATIONS = 4;
 const BUYER_HISTORY_LIMIT = 20;
+
+// Stops at a quote too: tool results are matched inside their JSON.
+const URL_PATTERN = /https?:\/\/[^\s<>()\]"']+[^\s<>()\].,;:!?»"']/g;
+const FALLBACK_LINK_LINES = {
+  alerte: 'Recevez sur WhatsApp chaque nouveau bien qui correspond à votre recherche, dès sa publication :',
+  trouver_pour_moi: 'Dites-nous ce que vous cherchez, des agences vous contactent :',
+  toutes_les_annonces: 'Voir toutes les annonces sur Lukka Place :',
+};
+
+/**
+ * The links in a reply, made safe and always present (owner, 2026-11-27).
+ * Measured on 13 real customer questions the same day: the model used
+ * get_site_link in 6, invented "https://www.lukkaplace.com" twice (once
+ * after a bare "merci") and wrote links as [texte](lien), which WhatsApp
+ * shows raw. So, after the model:
+ *  - [texte](lien) becomes the link alone;
+ *  - a line carrying a link no tool returned (this turn or earlier in the
+ *    conversation) is dropped;
+ *  - a reply left with no link gets one, chosen here, not by the model:
+ *    an alert when the customer's criteria are known, else Trouver pour moi
+ *    (else all listings when both went out in the last 30 min) — never after
+ *    a bare thanks/ok or once a person has taken over.
+ */
+function finaliseBuyerLinks({ reply, toolCalls = [], history = [], userMessage = '', context = {} }) {
+  const allowed = new Set([
+    ...JSON.stringify(toolCalls.map((c) => c.result)).match(URL_PATTERN) || [],
+    ...history.filter((m) => m.direction !== 'inbound').flatMap((m) => String(m.text || '').match(URL_PATTERN) || []),
+  ]);
+  let text = String(reply || '').replace(/\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '$2');
+  text = text
+    .split('\n')
+    .filter((line) => (line.match(URL_PATTERN) || []).every((u) => allowed.has(u)))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  const handedOff = toolCalls.some((c) => c.name === 'handoff_to_agent');
+  // eslint-disable-next-line global-require
+  const quick = require('./quickReplies').matchQuickReply(userMessage);
+  if ((text.match(URL_PATTERN) || []).length || handedOff || quick?.kind === 'ack') return text;
+
+  const req = context.requirements || {};
+  const hasCriteria = Boolean(req.commune || req.transaction_type || req.price_max || req.bedrooms || req.property_type);
+  for (const purpose of hasCriteria ? ['alerte', 'trouver_pour_moi', 'toutes_les_annonces'] : ['trouver_pour_moi', 'toutes_les_annonces']) {
+    const link = executeGetSiteLink({ purpose }, context);
+    if (!link.url || link.already_sent) continue;
+    return `${text}\n\n${FALLBACK_LINK_LINES[link.purpose]}\n${link.url}`.trim();
+  }
+  return text;
+}
 
 /**
  * Run one turn of the buyer-search conversation: send the customer's message
@@ -1708,6 +2140,10 @@ async function runBuyerTurn({
       toolCalls.push({ name: call.function?.name, arguments: call.function?.arguments, result });
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
     }
+  }
+
+  if (reply !== null) {
+    reply = finaliseBuyerLinks({ reply, toolCalls, history, userMessage, context });
   }
 
   return {
@@ -1853,6 +2289,9 @@ const LISTING_FORM_RESPONSE_FORMAT = {
  * @param {string} rawText
  * @returns {Promise<{extracted_data: Object, _meta: Object}>}
  */
+/** Same source as web lib/moderation.js NO_LISTING_DESCRIPTION (verify §144). */
+const NO_LISTING_DESCRIPTION = /ne contient (?:pas|aucune?) (?:d'|d’|de )?informations?|aucune information|sans information|uniquement une image|ne d[ée]crit (?:pas|aucun) (?:de |d'un |d’un )?bien/i;
+
 async function parseListingTextForForm(rawText) {
   const text = String(rawText || '').trim();
   if (!text) {
@@ -1893,6 +2332,15 @@ async function parseListingTextForForm(rawText) {
   }
   normaliseCommercialExtraction(extracted_data);
 
+  // A paste with no property in it gets a sentence SAYING so in
+  // description_fr (the schema requires a string), and that sentence was
+  // filled into the form and saved as the listing's description (2026-12-01,
+  // site #1748). Dropped here; the form tells the agent to write their own.
+  if (NO_LISTING_DESCRIPTION.test(String(extracted_data.description_fr || ''))) {
+    extracted_data.description_fr = null;
+    extracted_data.description_withheld = true;
+  }
+
   return {
     extracted_data,
     _meta: {
@@ -1905,11 +2353,13 @@ async function parseListingTextForForm(rawText) {
 
 module.exports = {
   parseMessage,
+  NO_LISTING_DESCRIPTION,
   draftContextFromListing,
   normaliseEntryCosts,
   normaliseNegotiablePrice,
   normaliseParcelleClassification,
   normaliseWholeSale,
+  normaliseMorcellements,
   normaliseCommercialExtraction,
   INTAKE_HISTORY_LIMIT,
   toImagePart,
@@ -1942,6 +2392,18 @@ module.exports = {
   runBuyerTurn,
   executeBuyerTool,
   executeSearchProperties,
+  searchResultsUrl,
+  alertSignupUrl,
+  intakeSystemPromptFor,
+  intakeModel,
+  needsSecondRead,
+  namesCommune,
+  draftContextNote,
+  adaptIntakeMessages,
+  gpt5SystemPrompt,
+  executeGetSiteLink,
+  finaliseBuyerLinks,
+  _resetSiteLinksForTests: () => SITE_LINKS_GIVEN.clear(),
   executeGetProperty,
   executeGetLocation,
   executeCreateEnquiry,

@@ -1,9 +1,8 @@
 'use client';
 
 import Link from '@/components/IntentLink';
-import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useMotionValueEvent, useScroll } from 'motion/react';
+import { useScrolledPast } from '@/lib/useScrolledPast';
 import { Bell, ChevronLeft } from 'lucide-react';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -41,9 +40,7 @@ export default function AppTopBar() {
   const router = useRouter();
   const onHome = pathname === '/';
   // Past the hero's title the bar becomes the ordinary white one.
-  const [scrolled, setScrolled] = useState(false);
-  const { scrollY } = useScroll();
-  useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > 150));
+  const scrolled = useScrolledPast(150);
   const overPhoto = onHome && !scrolled;
   // A listing and its booking screen have no tab bar: the way out is here.
   const withBack = hidesAppTabs(pathname) && !isWelcomePath(pathname);
@@ -75,27 +72,29 @@ export default function AppTopBar() {
             <ChevronLeft strokeWidth={2} className="h-6 w-6" aria-hidden="true" />
           </button>
         ) : null}
-        {/* The supplied logo, as components/Brand.js draws it (static local
-            PNGs, so plain imgs): the white one over the photo, the colour one
-            on white. Both are mounted on the home screen so the change is a
-            cross-fade, not a reload. */}
+        {/* The owner's logo (bold "Lukka", light "Place" under the double
+            roof), cut from the artwork in marketing/video-src/pub-facebook-4k
+            (2026-11-26): app-logo-royal on white, app-logo-white over the
+            photo. public/brand/logo-* are an older drawing, still the
+            website's. Static PNGs, so plain imgs. Both are mounted on the
+            home screen so the change is a cross-fade, not a reload. */}
         <Link href={localizeHref('/', locale)} aria-label="Lukka Place" className="relative inline-flex items-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/brand/logo-light-sm.png"
+            src="/brand/app-logo-royal.png"
             alt=""
-            width={404}
-            height={128}
-            className={cn('block h-7 w-auto transition-opacity duration-300', overPhoto && 'opacity-0')}
+            width={280}
+            height={96}
+            className={cn('block h-8 w-auto transition-opacity duration-300', overPhoto && 'opacity-0')}
           />
           {onHome ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src="/brand/logo-dark-sm.png"
+              src="/brand/app-logo-white.png"
               alt=""
-              width={404}
-              height={128}
-              className={cn('absolute inset-0 block h-7 w-auto transition-opacity duration-300', !overPhoto && 'opacity-0')}
+              width={280}
+              height={96}
+              className={cn('absolute inset-0 block h-8 w-auto transition-opacity duration-300', !overPhoto && 'opacity-0')}
             />
           ) : null}
         </Link>
@@ -112,7 +111,7 @@ export default function AppTopBar() {
         <UnreadBadge
           count={unread}
           label={t('nav.unreadNotifications', { count: unread })}
-          className={cn('absolute -right-0.5 -top-0.5 bg-danger ring-2', overPhoto ? 'ring-transparent' : 'ring-surface')}
+          className={cn('absolute left-7 top-0.5 bg-danger ring-2', overPhoto ? 'ring-transparent' : 'ring-surface')}
         />
       </Link>
     </header>

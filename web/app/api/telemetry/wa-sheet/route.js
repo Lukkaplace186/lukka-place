@@ -1,5 +1,5 @@
 import { SHARED_IP_MAX_EVENTS, clientKey, rateLimited } from '@/lib/eventIngest';
-import { sanitizeWaSheetEvent, userAgentKind } from '@/lib/waSheetRules';
+import { sanitizeWaSheetEvent, userAgentKind, webviewHost } from '@/lib/waSheetRules';
 
 /**
  * POST /api/telemetry/wa-sheet — one log line per WhatsApp sheet step
@@ -17,6 +17,10 @@ export async function POST(request) {
     return new Response(null, { status: 400 });
   }
   const clean = sanitizeWaSheetEvent(body);
-  if (clean) console.log(`[wa-sheet] ${JSON.stringify({ ...clean, ua: userAgentKind(request.headers.get('user-agent')) })}`);
+  if (clean) {
+    const userAgent = request.headers.get('user-agent');
+    const host = webviewHost(userAgent, request.headers.get('x-requested-with'));
+    console.log(`[wa-sheet] ${JSON.stringify({ ...clean, ua: userAgentKind(userAgent), ...(host ? { host } : {}) })}`);
+  }
   return new Response(null, { status: 204 });
 }

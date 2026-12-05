@@ -266,8 +266,13 @@ The conversations themselves live in Postgres and on the site (web/CLAUDE.md,
   and a delivered message looked like a lost one. `chakra.sentMessageId()`
   reads both; give Chakra support the wamid when a message never arrived.
   verify-pipeline §79.
-- **No delivery receipts reach the webhook** (`[chakra] N status event(s)` has
-  never been logged in production): only the receiving phone proves delivery.
+- **Delivery receipts reach the webhook since 2026-11-26.** Until then Chakra's
+  "Status events for outbound messages" box (Whatsapp Setup → More) was
+  unticked, so no receipt ever arrived. They come in Chakra's own shape
+  (`{event: 'status', payload: {deliveryStatus, externalId, recipientId}}`);
+  refusals are stored and alerted on — see "WhatsApp refusals and Chakra
+  forwarding are alerted (2026-11-26)" below. The Chakra Chats inbox shows each
+  message's status and, on the ⓘ, Meta's error code.
 - **`agent_auth_otp` works.** Authentication, fr, intake account, switched on
   as `AGENT_OTP_TEMPLATE` in web `.env.local`. A send with its copy-code
   button was delivered to the owner's phone on 2026-11-07, so password-reset
@@ -328,9 +333,19 @@ project: `mobile/` (Capacitor shell loading `/compte/agent`, README there).
   listing / profile / project / contact-link enquiries; urgent), unread chat for
   agents (`chatNotify.deliverAlert`, not urgent, quiet hours unchanged), listing
   approved / rejected (`routes/admin.js deliverModerationVerdict`) and trusted
-  auto-approval (`trustedAutoApprove`), both not urgent. **Not yet:** lead match
-  (waves), "Faites le point", contact taps, "La visite a eu lieu ?", contact
-  check, digest. Desk, owner and customer alerts are untouched.
+  auto-approval (`trustedAutoApprove`), both not urgent. **2026-12-05 (owner:
+  agents carry most of the paid alerts), not urgent, no late copy:** the
+  open-request offer (`leadDispatch.notifyAgency`, kind `lead_offer`, opens
+  `/compte/agent/demandes?lead=`), contact taps (`contactTapAlert`, kind
+  `contact_tap`; a push has no « on s'est parlé » buttons, so the reply rate
+  counts only WhatsApp-alerted taps), "Faites le point" (`agentStatusCheck`,
+  kind `status_check`, opens `/point/<token>`), the contact check
+  (`askAgentContactCheck`, kind `contact_check`), the agent's visit updates
+  (`tellAgentVisitUpdate`, kind `visit_update`) and "La visite a eu lieu ?"
+  (`visitReceipt.runVisitDoneSweep`, kind `visit_done_ask`; answered on the
+  dashboard, so no pending OUI/NON is claimed when pushed). The customer's
+  visit receipt and check-in were already app-first (`tellCustomer`).
+  **Not yet:** the agent digest (paused) and the desk / owner alerts.
 - **Urgent late copy.** A pushed urgent alert stores what its WhatsApp send
   needs in `notifications.fallback` and is due `PUSH_FALLBACK_MIN` (5, 1–120)
   minutes later. The `push-fallback` job (every tick, before `sqlite-backup`)
@@ -706,3 +721,36 @@ Each approval is sent the moment it happens, one message per listing: the
 owner wants agents to see how quickly a listing goes live. A daytime batch
 (one message per agent, 8–20 h) was built as 8e01418 and reverted before it
 was deployed — do not batch or delay approval messages without asking.
+
+## WhatsApp refusals and Chakra forwarding are alerted (2026-11-26)
+
+**Why.** On 2026-11-26 Meta's billing for the WhatsApp Business account failed
+(card declined, $35.19 due) and from 05:45 to 12:05 UTC WhatsApp refused every
+message we sent with error **131042** "Business eligibility payment issue" —
+226 messages to 68 people. Chakra answered each send "accepted", so the engine
+logged success. Separately, after an engine restart at 10:55 Chakra forwarded
+no inbound message until its webhook settings were saved again (11:28). Both
+were found because agents phoned the owner.
+
+**What.** `services/sendStatus.js` reads status events (Chakra's and Meta's
+shapes) from the webhook, marks `whatsapp_status` in `engine_markers`, and stores
+each refusal in SQLite `whatsapp_send_failures` (code, title, recipient, wamid).
+The 5-minute ops sweep (`services/opsAlerts.js`, see `docs/claude/ops-and-jobs.md`)
+opens two critical incidents:
+- `sends:refused` — any 131042, or `OPS_ALERT_REFUSED_SENDS` (3) refusals of
+  another code in 30 min. Per-recipient codes never count: 131047 (outside the
+  24 h window), 131026 (not on WhatsApp), 131049/131050 (marketing limits).
+- `webhook:not-forwarding` — `OPS_ALERT_FORWARD_MIN_SENDS` (5) messages sent
+  and no webhook at all for `OPS_ALERT_FORWARD_MINUTES` (20). Checked only
+  while status events are known to arrive (marker under 7 days old): every send
+  normally produces a status within seconds, so silence after sends means
+  Chakra stopped forwarding. A plain "no inbound for 20 min" timer was rejected:
+  measured daytime gaps over 20 min happen ~10 times a day.
+
+**Limits.** A payment refusal also blocks the desk alert (it is a WhatsApp
+message): the incident still shows on `/admin/health` and the console badge.
+**Fixes:** 131042 → pay the balance in Meta Business → Billing & payments
+(WABA 2745491532518223), not Chakra. Not forwarding → Chakra → Whatsapp Setup →
+More → Save (unchanged). The failed form of Chakra's status payload was not
+seen when this was written; a refusal without a code is logged with its body.
+verify-pipeline §138.

@@ -4,7 +4,7 @@ import { buildWhatsAppShareLink } from '@/lib/whatsapp';
 import CopyLinkButton from './CopyLinkButton';
 import { WhatsAppIcon } from './WhatsAppCTA';
 import { getT } from '@/lib/i18n/server';
-import { ensureAgentPartnerCode } from '@/lib/partners';
+import { ensureAgentShareCode } from '@/lib/partners';
 
 /**
  * The overview's share card (2026-10-05 redesign): the first thing on the
@@ -27,7 +27,7 @@ const SHARE_MESSAGE = 'Découvrez mes biens à Kinshasa sur Lukka Place : ';
 
 export default async function AgentPortfolioBanner({ liveCount, profileUrl, profilePath, agentId = null }) {
   const t = await getT();
-  const refCode = agentId ? await ensureAgentPartnerCode(agentId) : null;
+  const refCode = agentId ? await ensureAgentShareCode(agentId) : null;
   const sharedUrl = refCode ? `${profileUrl}?ref=${refCode}` : profileUrl;
   const displayUrl = profileUrl.replace(/^https?:\/\//, '');
   return (

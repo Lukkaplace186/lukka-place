@@ -28,7 +28,8 @@ test('on-screen logos use the small copies, ~4 KB instead of 205 KB', () => {
   for (const name of ['logo-light-sm.png', 'logo-dark-sm.png']) {
     assert.ok(size(`public/brand/${name}`) < 12 * 1024, `${name} stays small`);
   }
-  for (const file of ['components/Brand.js', 'components/app/AppTopBar.js', 'components/AgencyLogo.js', 'app/admin/AdminSidebar.js']) {
+  // The app's top bar draws the owner's app logo (app-logo-royal / app-logo-white, 2026-11-26), not these.
+  for (const file of ['components/Brand.js', 'components/AgencyLogo.js', 'app/admin/AdminSidebar.js']) {
     const src = read(file);
     assert.doesNotMatch(src, /src="\/brand\/logo-(light|dark)\.png|'\/brand\/logo-(light|dark)\.png/, `${file} draws the full-size logo`);
     assert.match(src, /logo-(light|dark)-sm\.png/, file);

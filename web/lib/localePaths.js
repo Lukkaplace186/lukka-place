@@ -53,6 +53,15 @@ export const EN_TYPE_SLUGS = {
 };
 const FR_TYPE_SLUGS = Object.fromEntries(Object.entries(EN_TYPE_SLUGS).map(([fr, en]) => [en, fr]));
 
+/**
+ * A budget, the last segment of a rent landing page (lib/rentBudget.js):
+ * "moins-de-300-dollars" ↔ "under-300-dollars". Kept as patterns here because
+ * this module is import-free; tests/unit/rent-budget-pages.test.js checks both
+ * against lib/rentBudget.js.
+ */
+const FR_BUDGET = /^moins-de-(\d{2,5})-dollars$/;
+const EN_BUDGET = /^under-(\d{2,5})-dollars$/;
+
 const FR_STATIC = Object.fromEntries(Object.entries(STATIC_PAGES).map(([fr, en]) => [en, fr]));
 
 /** "/a/b?x=1#y" → ["/a/b", "?x=1#y"]; a trailing slash is dropped (but "/" stays). */
@@ -79,11 +88,13 @@ export function toEnglishPath(href) {
   const parts = path.split('/').filter(Boolean);
   const [head, ...tail] = parts;
 
-  if (EN_TRANSACTION[head] && tail.length <= 2) {
+  const frBudget = head === 'location' && tail.length ? FR_BUDGET.exec(tail[tail.length - 1]) : null;
+  if (EN_TRANSACTION[head] && tail.length <= (frBudget ? 3 : 2)) {
     const out = [EN_PREFIX, EN_TRANSACTION[head]];
     tail.forEach((segment, i) => {
+      if (frBudget && i === tail.length - 1) out.push(`under-${frBudget[1]}-dollars`);
       // A type slug can only be the first segment after the transaction.
-      out.push(i === 0 && EN_TYPE_SLUGS[segment] ? EN_TYPE_SLUGS[segment] : segment);
+      else out.push(i === 0 && EN_TYPE_SLUGS[segment] ? EN_TYPE_SLUGS[segment] : segment);
     });
     return `${out.join('/')}${rest}`;
   }
@@ -105,10 +116,14 @@ export function toFrenchPath(href) {
   if (parts[0] !== EN_PREFIX.slice(1)) return null;
   const [head, ...tail] = parts.slice(1);
 
-  if (FR_TRANSACTION[head] && tail.length <= 2) {
+  const enBudget = head === 'rent' && tail.length ? EN_BUDGET.exec(tail[tail.length - 1]) : null;
+  if (FR_TRANSACTION[head] && tail.length <= (enBudget ? 3 : 2)) {
     const out = [`/${FR_TRANSACTION[head]}`];
     for (const [i, segment] of tail.entries()) {
-      if (i === 0 && FR_TYPE_SLUGS[segment]) out.push(FR_TYPE_SLUGS[segment]);
+      if (enBudget && i === tail.length - 1) out.push(`moins-de-${enBudget[1]}-dollars`);
+      // The French budget slug under /en has an English spelling — refuse it.
+      else if (FR_BUDGET.test(segment)) return null;
+      else if (i === 0 && FR_TYPE_SLUGS[segment]) out.push(FR_TYPE_SLUGS[segment]);
       // A French-only type slug ("appartements") has an English spelling — refuse it.
       else if (EN_TYPE_SLUGS[segment] && EN_TYPE_SLUGS[segment] !== segment) return null;
       else out.push(segment);

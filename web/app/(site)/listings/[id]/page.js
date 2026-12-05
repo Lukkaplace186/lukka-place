@@ -1,5 +1,4 @@
-import AppListingBar from '@/components/app/AppListingBar';
-import AppListingHeader from '@/components/app/AppListingHeader';
+import { AppListingBar, AppListingHeader } from '@/components/app/AppListingChrome';
 import AppRelatedRail from '@/components/app/AppRelatedRail';
 import AppAvatar from '@/components/app/AppAvatar';
 import AppVerifiedMark from '@/components/app/AppVerifiedMark';
@@ -9,6 +8,8 @@ import { isAppRequest } from '@/lib/appMode';
 import { notFound } from 'next/navigation';
 import { getLocale, getT, localizedAlternates } from '@/lib/i18n/server';
 import { listingStaticMapSrc } from '@/lib/staticMap';
+import { approximateZone } from '@/lib/listingZone';
+import { storedPosition } from '@/lib/listingPin';
 import Link from '@/components/LocaleLink';
 import { MapPin, ArrowRight, Bath, BedDouble, Briefcase, DoorOpen, Ruler } from 'lucide-react';
 import Breadcrumb from '@/components/Breadcrumb';
@@ -35,6 +36,11 @@ import PropertyDescription from '@/components/listings/PropertyDescription';
 import ListingAlertCard from '@/components/ListingAlertCard';
 import AvailabilityConfirmedBadge from '@/components/listings/AvailabilityConfirmedBadge';
 import MarketMedianLine from '@/components/listings/MarketMedianLine';
+import MarketPriceChip from '@/components/listings/MarketPriceChip';
+import EntrySummaryLine from '@/components/listings/EntrySummaryLine';
+import ReportListingButton from '@/components/listings/ReportListingButton';
+import PriceHistory from '@/components/listings/PriceHistory';
+import ListingExploreLinks from '@/components/listings/ListingExploreLinks';
 import ListingEquipment from '@/components/listings/ListingEquipment';
 import PracticalFacts from '@/components/listings/PracticalFacts';
 import ListingFactsRow from '@/components/listings/ListingFactsRow';
@@ -260,6 +266,9 @@ export default async function ListingDetailPage({ params, searchParams }) {
   // little to search on (lib/similarSearch.js).
   const alertQuery = similarAlertQuery(listing);
   const staticMapSrc = await listingStaticMapSrc(listing, await getLocale());
+  // No stored point: the quartier's / commune's zone from our own data, never a
+  // Geocoding call in the visitor's browser (lib/listingZone.js, 2026-12-02).
+  const mapZone = storedPosition(listing) ? null : approximateZone(listing);
 
   return (
     // pb-28: clears MobileListingBar.js, fixed at the true `bottom-0` now
@@ -354,6 +363,15 @@ export default async function ListingDetailPage({ params, searchParams }) {
                   subtextClassName="mt-1 block text-[0.875rem] font-normal leading-normal tracking-normal text-ink-45"
                 />
               </span>
+
+              {/* What it costs to move in, then how the price compares
+                  (2026-12-03, owner review: both decided the visit and both
+                  sat far down the page). The line links to the breakdown
+                  when the listing itemises its postes. */}
+              <EntrySummaryLine listing={listing} t={t} href={entryCostBreakdown(listing) ? '#couts' : null} />
+              <Suspense fallback={null}>
+                <MarketPriceChip listing={listing} />
+              </Suspense>
 
               {/* The address is the heading, the way Rightmove leads with
                   "The Risings, Walthamstow, E17" — and the way this app's own
@@ -483,7 +501,7 @@ export default async function ListingDetailPage({ params, searchParams }) {
                 (2026-11-24): most visitors see this one page; the desktop
                 rail carries the same offer (SimilarAlertButton). */}
             <div className="lg:hidden empty:hidden">
-              <ListingAlertCard query={alertQuery} />
+              <ListingAlertCard query={alertQuery} app={app} />
             </div>
 
             {/* Streams in: a like-for-like median of live listings in the
@@ -491,6 +509,12 @@ export default async function ListingDetailPage({ params, searchParams }) {
                 until the site has 1,000 live listings (MarketMedianLine). */}
             <Suspense fallback={null}>
               <MarketMedianLine listing={listing} />
+            </Suspense>
+
+            {/* "Historique du prix" (2026-11-27): recorded changes only,
+                nothing when the price never moved after publication. */}
+            <Suspense fallback={null}>
+              <PriceHistory listingId={listing.id} className={RULE} />
             </Suspense>
 
             {/* The app (2026-11-12): the bottom bar already carries WhatsApp,
@@ -514,16 +538,17 @@ export default async function ListingDetailPage({ params, searchParams }) {
 
             <div id="emplacement" className={`flex scroll-mt-32 flex-col gap-3 ${RULE}`}>
               <h2 className="u-h2 text-ink">{t('listings.detail.location')}</h2>
-              <ListingLocationMap listing={listing} staticMapSrc={staticMapSrc} />
+              <ListingLocationMap listing={listing} staticMapSrc={staticMapSrc} approximateZone={mapZone} />
             </div>
 
-            {/* The app keeps its alert card here; the website has no second
-                contact block (owner, 2026-11-18): the bottom bar carries it. */}
-            {app ? (
-              <div className="lg:hidden">
-                <SimilarAlertButton query={alertQuery} />
-              </div>
-            ) : null}
+            {/* One alert offer per page (2026-12-03): the app's second card
+                here ("Pas tout à fait ça ?") repeated ListingAlertCard above. */}
+
+            {/* "Signaler cette annonce" (2026-11-27): scam, already let, wrong
+                price or details. Read by the team on /admin/signalements. */}
+            <div className={RULE}>
+              <ReportListingButton listingId={listing.id} />
+            </div>
           </div>
 
           {/* The rail stays docked for the whole scroll — Description,
@@ -545,6 +570,12 @@ export default async function ListingDetailPage({ params, searchParams }) {
           whole page — photos and price included — until they answered. */}
       <Suspense fallback={null}>
         <RelatedSection listing={listing} alertQuery={alertQuery} app={app} />
+      </Suspense>
+
+      {/* Links to the commune × type, commune and price pages (SEO plan
+          2026-11-26) — how Google reaches them from 1,000+ listing pages. */}
+      <Suspense fallback={null}>
+        <ListingExploreLinks listing={listing} />
       </Suspense>
 
       {/* No "Récemment consultés" here (2026-11-18, owner): it made every

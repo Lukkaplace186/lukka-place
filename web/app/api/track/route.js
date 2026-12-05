@@ -105,6 +105,8 @@ export async function POST(request) {
       const refCode = partnerCodeFrom(request);
       recorded = await recordPageView(pool, {
         path, commune, device, source, visitorId, viewerKind, agentId, attribution, refCode,
+        // The landing query string (lib/landingQuery.js), whitelisted again in recordPageView.
+        query: typeof body?.query === 'string' ? body.query.slice(0, 2000) : null,
       });
       await recordVisitorTouch(pool, { visitorId, viewerKind, attribution, refCode });
     } else if (type === 'whatsapp_click') {

@@ -742,7 +742,10 @@ async function downloadVideo(ref) {
   const token = requireEnv('CHAKRA_ACCESS_TOKEN');
   const targets = [];
   const mid = ref?.url ? extractMid(ref.url) : null;
-  if (mid) targets.push({ url: mediaAttachmentUrl(mid), auth: process.env.CHAKRA_MEDIA_TOKEN || token });
+  // The attachment proxy 404'd on every try of 2026-11-25 → 26 (services/mediaRetry.js):
+  // used only with MEDIA_DIRECT_URL=on.
+  const directUrl = String(process.env.MEDIA_DIRECT_URL || '').trim().toLowerCase() === 'on';
+  if (mid && (directUrl || !ref?.id)) targets.push({ url: mediaAttachmentUrl(mid), auth: process.env.CHAKRA_MEDIA_TOKEN || token });
   if (ref?.id) targets.push({ url: mediaUrl(ref.id), auth: token });
   if (!targets.length) throw new Error('downloadVideo requires a media id or url');
 

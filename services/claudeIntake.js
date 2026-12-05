@@ -68,8 +68,9 @@ function provider() {
 
 /**
  * What the background trial reads with: 'claude', an OpenAI model name
- * ('gpt-4.1', 2026-11-23), or null. INTAKE_SHADOW_UNTIL (an ISO date) ends the
- * trial on its own — the owner's 3-day gpt-4.1 trial.
+ * ('gpt-4.1', 2026-11-23; 'gpt-5.1@none' names a reasoning model and its
+ * thinking level, 2026-11-26), or null. INTAKE_SHADOW_UNTIL (an ISO date) ends
+ * the trial on its own — the owner's 3-day trials.
  */
 function shadowTarget(now = new Date()) {
   const target = env('INTAKE_SHADOW').toLowerCase();
@@ -77,7 +78,7 @@ function shadowTarget(now = new Date()) {
   const until = Date.parse(env('INTAKE_SHADOW_UNTIL'));
   if (Number.isFinite(until) && now.getTime() > until) return null;
   if (target === 'claude') return 'claude';
-  return /^gpt-[\w.-]+$/.test(target) ? target : null;
+  return /^gpt-[\w.-]+(?:@[a-z]+)?$/.test(target) ? target : null;
 }
 
 function shadowEnabled() {

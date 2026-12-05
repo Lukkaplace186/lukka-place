@@ -31,14 +31,31 @@ const {
   touchEngineMarker,
 } = require('../services/db');
 const chakra = require('../services/chakra');
+const { statusEventsOf, recordStatusEvents } = require('../services/sendStatus');
 const { recordInbound, lastInboundAt } = require('../services/sessionWindow');
 const messageLog = require('../services/messageLog');
 const { scheduleReferralAnnouncement } = require('../services/referralAnnounce');
 const { persistImages, persistVideos } = require('../services/mediaStorage');
+const mediaRetry = require('../services/mediaRetry');
 const listingMedia = require('../services/listingMedia');
 const { inferListingLocation, communeNamedIn, placeKey } = require('../services/locations');
 const { handleBuyerMessage } = require('../services/buyerConversation');
 const { matchQuickReply, FALLBACK_REPLY } = require('../services/quickReplies');
+const supportHandoff = require('../services/supportHandoff');
+
+/** How long after the assistant's last turn a message still continues that search. */
+const BUYER_FOLLOW_UP_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * This sender's open assistant conversation, if it moved in the last 2 h and
+ * the AI still answers it (a human-taken thread stays with the human).
+ */
+function recentBuyerConversation(from, now = Date.now()) {
+  const conversation = getActiveConversation(from);
+  if (!conversation || !conversation.ai_active) return null;
+  const at = Date.parse(`${String(conversation.updated_at || conversation.created_at || '').replace(' ', 'T')}Z`);
+  return Number.isFinite(at) && now - at < BUYER_FOLLOW_UP_MS ? conversation : null;
+}
 
 /** Senders who got FALLBACK_REPLY, and when — one process, so memory is enough. */
 const fallbackSentAt = new Map();
@@ -240,6 +257,13 @@ function normaliseMessage(message, contacts = [], fallbackWamid = null) {
     message.profile_name ??
     message.name;
 
+  // When the sender pressed Send (seconds), and the message they quoted with
+  // "Répondre" (2026-11-24): a forwarded video's webhook can arrive after the
+  // next post's text, and a video sent on its own names its listing by quoting
+  // it (services/groupRelay.js).
+  const sentAt = Number.parseInt(message.timestamp, 10);
+  const contextWamid = message.context?.id || message.context?.message_id || null;
+
   return {
     wamid: wamid ? String(wamid) : null,
     from: String(from).replace(/^\+/, ''),
@@ -248,6 +272,8 @@ function normaliseMessage(message, contacts = [], fallbackWamid = null) {
     media,
     profileName: profile,
     replyId: buttonReply?.id ? String(buttonReply.id) : null,
+    timestamp: Number.isFinite(sentAt) ? sentAt : null,
+    contextWamid: contextWamid ? String(contextWamid) : null,
   };
 }
 
@@ -372,32 +398,20 @@ function extractInboundMessages(body) {
  * typed a caption, extracting from the text alone still produces a usable
  * listing, which beats dropping the message entirely.
  */
-async function downloadImages(refs, label) {
-  // Each ref's own try/catch already logs-and-skips on failure rather than
-  // throwing, so running them concurrently (instead of the previous
-  // sequential for-await loop) is safe: one slow/failed image no longer
-  // adds its latency to every image behind it in the list.
-  const results = await Promise.all(
-    refs.map(async (ref) => {
-      let image = null;
-
-      if (ref.url) {
-        try {
-          image = await chakra.downloadMediaByUrl(ref.url, ref.mimeType);
-        } catch (err) {
-          console.warn(
-            `[chakra] ${label}: direct media URL failed (${err.message})` +
-              (ref.id ? ' — retrying via media id' : ''),
-          );
-        }
-      }
-
+async function downloadImages(refs, label, { retryLater = true } = {}) {
+  // A few at a time, each retried on a transient Chakra 404/5xx, and a photo
+  // still missing recorded for the media-retry job (services/mediaRetry.js,
+  // 2026-11-26: 12 photos of 3 bursts were lost to a one-off 404). The
+  // direct-URL route runs only with MEDIA_DIRECT_URL=on — it never worked.
+  const missing = [];
+  const results = await mediaRetry.mapLimit(
+    refs,
+    mediaRetry.DOWNLOAD_CONCURRENCY,
+    async (ref) => {
+      const { image, error, transient } = await mediaRetry.downloadPhoto(ref, { chakra, label });
       if (!image && ref.id) {
-        try {
-          image = await chakra.downloadMedia(ref.id);
-        } catch (err) {
-          console.warn(`[chakra] media ${ref.id} for ${label} could not be downloaded: ${err.message}`);
-        }
+        console.warn(`[chakra] media ${ref.id} for ${label} could not be downloaded: ${error?.message}`);
+        if (transient) missing.push(ref);
       }
 
       if (image) {
@@ -409,8 +423,18 @@ async function downloadImages(refs, label) {
       }
 
       return image;
-    }),
+    },
   );
+
+  // A relay burst can split into several listings, so its primary wamid
+  // does not say which one a late photo belongs to: not recorded.
+  if (missing.length && retryLater) {
+    try {
+      mediaRetry.recordMissing(label, missing);
+    } catch (err) {
+      console.error(`[media-retry] ${label}: could not record ${missing.length} missing photo(s): ${err.message}`);
+    }
+  }
 
   return results.filter(Boolean);
 }
@@ -425,6 +449,7 @@ async function downloadImages(refs, label) {
 async function downloadAndStoreVideos(refs, label) {
   const stored = [];
   const blocks = [];
+  let failed = 0;
   for (const ref of refs || []) {
     try {
       const video = await chakra.downloadVideo(ref);
@@ -433,10 +458,14 @@ async function downloadAndStoreVideos(refs, label) {
       blocks.push(ref.block ?? 0);
       console.log(`[chakra] ${label}: video stored (${video.mimeType}, ${Math.round(video.sizeBytes / 1024)} KB)`);
     } catch (err) {
+      failed += 1;
       console.warn(`[chakra] ${label}: video could not be downloaded: ${err.message}`);
     }
   }
   stored.blocks = blocks;
+  // How many were sent and not kept: the relay's receipt says so (2026-11-24)
+  // instead of "sans photo ni vidéo".
+  stored.failed = failed;
   return stored;
 }
 
@@ -824,7 +853,10 @@ function enqueueMessage(message) {
   if (!group) {
     group = { messages: [], idleTimer: null, maxTimer: null };
     pendingGroups.set(key, group);
-    group.maxTimer = setTimeout(() => flushSender(key, 'max wait'), groupMaxWaitMs());
+    // A relay's forwards (staff, no card to wait for) may wait longer for a
+    // video still on its way (services/groupRelay.js relayMaxWaitMs).
+    const ceiling = groupRelay.isRelaySender(key) ? Math.max(groupMaxWaitMs(), groupRelay.relayMaxWaitMs()) : groupMaxWaitMs();
+    group.maxTimer = setTimeout(() => flushSender(key, 'max wait'), ceiling);
 
     // Burst-aware ack: fires once, when a brand-new group opens for this
     // sender — not per message in the burst. Two conditions, both required:
@@ -904,6 +936,12 @@ function enqueueMessage(message) {
   if (!group.messages.some((m) => m.media?.length) && buffered && listingBoundary.standsAloneAsListing(buffered)
     && !findLatestPendingListing(key)) {
     wait = Math.max(wait, Math.min(groupTextWaitMs(), groupMaxWaitMs()));
+  }
+  // A relay's last forwarded post has no photo or video yet: a long video's
+  // webhook comes well after its text (2026-11-24, a 2 min 13 s video missed
+  // its listing and the text became draft n° 1573).
+  if (groupRelay.isRelaySender(key) && groupRelay.burstAwaitsMedia(group.messages)) {
+    wait = Math.max(wait, Math.min(groupRelay.relayTextWaitMs(), groupRelay.relayMaxWaitMs()));
   }
   if (wait !== idle) {
     console.log(`[group] ${key}: listing looks unfinished — waiting ${wait}ms instead of ${idle}ms`);
@@ -995,6 +1033,10 @@ async function processGroup(messages) {
   const buttonReplyId = messages.map((m) => m.replyId).find(Boolean);
   if (buttonReplyId) {
     try {
+      // A relay picking which draft its video or photos go with
+      // (services/groupRelay.js, `relay_att:*` ids only).
+      const relayTap = await groupRelay.handleRelayButton({ from, replyId: buttonReplyId, replyToMessageId: primaryWamid || undefined });
+      if (relayTap.handled) return;
       // The intake card's Publier / Corriger / Ajouter des photos / commune
       // buttons (services/listingCard.js). Only `draft_*` ids; the rest fall through.
       const draftTap = await handleDraftButtonReply({ from, replyId: buttonReplyId, primaryWamid });
@@ -1268,7 +1310,7 @@ async function processGroup(messages) {
       await groupRelay.handleRelayBurst({
         from,
         messages,
-        download: (refs) => downloadImages(refs, label),
+        download: (refs) => downloadImages(refs, label, { retryLater: false }),
         downloadVideos: (refs) => downloadAndStoreVideos(refs.slice(0, listingMedia.MAX_LISTING_VIDEOS), label),
         replyToMessageId: primaryWamid || undefined,
       });
@@ -1365,6 +1407,19 @@ async function processGroup(messages) {
         if (availability.handled) return;
       } catch (err) {
         console.error(`[availability] typed reply from ${from} failed: ${err.message}`);
+      }
+      try {
+        // What an agency types after a request alert (2026-11-25): a minimum
+        // budget ("à partir de 1500 $") is saved and the alert passed on;
+        // other short text soon after gets, once, how to answer the alert
+        // instead of the listing-intake fallback. A listing falls through.
+        // eslint-disable-next-line global-require
+        const leadReply = await require('../services/agentMinBudget').handleLeadAlertTextReply({
+          from, text, hasMedia: mediaRefs.length > 0,
+        });
+        if (leadReply.handled) return;
+      } catch (err) {
+        console.error(`[min-budget] typed reply from ${from} failed: ${err.message}`);
       }
       try {
         // What an agent types after "Un client vous contacte" — "c'est
@@ -2067,18 +2122,40 @@ async function processGroup(messages) {
           fallbackText: modelReply,
         };
       }
+    } else if (pending && supportHandoff.draftChanges(extracted, pending).length === 0
+      // A "correction" that changes no fact is not one (2026-11-28): gpt-5.1
+      // flagged "mon lien d'activation a expiré…" as a correction 2 runs in 3
+      // while reading it as a question — the flag alone must not keep the
+      // question from the service client.
+      && supportHandoff.isSupportQuestion({ ...extracted, is_correction: false }, {
+        hasText, hasMedia: Boolean(photoPaths.length || videoPaths.length),
+      })) {
+      // A question or a complaint while a draft waits (2026-11-26): it is not
+      // a correction — the draft is left as it was, and the question goes to
+      // the service client in one tap (services/supportHandoff.js). Only when
+      // the reading changes no fact of the draft: a correction asked as a
+      // question ("on peut mettre 1200$ ?") still goes to the branch below.
+      reply = supportHandoff.supportReply({ question: text, pending: true, repeat: supportHandoff.wasRecentlyHandedOff(from) });
+      supportHandoff.markHandedOff(from);
+      console.log(`[intake] ${label} — question from ${from} with draft #${pending.id} open: handed to the service client, draft unchanged`);
+      // The desk sees it too, tapped or not (fire-and-forget, never throws).
+      supportHandoff.copyToDesk({ from, question: text, profileName, pendingId: pending.id });
     } else if (pending) {
       // Doesn't stand alone as a listing, but a prior one is still pending —
       // treat it as a correction/refinement of that listing rather than noise.
+      // A reading that changes a fact shows the card even when the model did
+      // not call it a correction (a correction asked as a question,
+      // 2026-11-26): no change lands on a draft without the agent seeing it.
+      const changedFacts = supportHandoff.draftChanges(extracted, pending);
       applyListingCorrection(pending.id, extracted, text, wamids, photoPaths, videoPaths);
-      console.log(`[db] listing #${pending.id} updated (correction from ${from})`);
+      console.log(`[db] listing #${pending.id} updated (correction from ${from}${changedFacts.length ? `; changed ${changedFacts.join(', ')}` : '; no fact changed'}, intent ${extracted.intent})`);
       // A bare "non" changes nothing and the model asks which line is wrong —
       // that reply stands. A real correction gets the card from the row.
       const updated = getListing(pending.id);
       // Photos sent after the card ("Ajouter des photos"): always the card
       // again, now with Publier — and "ajoutées", not "c'est corrigé".
       const photosOnly = !hasText && Boolean(photoPaths.length || videoPaths.length);
-      if ((extracted.is_correction || photosOnly) && !listingCard.isGroupedListing(updated)) {
+      if ((extracted.is_correction || photosOnly || changedFacts.length) && !listingCard.isGroupedListing(updated)) {
         intakeMessage = listingCard.composeIntakeMessage(updated, {
           intro: photosOnly ? listingCard.MEDIA_ADDED_INTRO : listingCard.introFrom(modelReply, null),
         });
@@ -2097,18 +2174,40 @@ async function processGroup(messages) {
         await handleBuyerMessage({ from, text, primaryWamid, intent: extracted.intent || 'question' });
         return;
       }
-      // Not a listing and nothing pending: the model's own prose used to go
-      // out here ("veuillez visiter notre site" with no link, launch
-      // 2026-10-20). Send the fixed how-to instead, and only once per
-      // FALLBACK_QUIET_MS — a sender who keeps chatting is not answered with
-      // the same paragraph every time.
-      const last = fallbackSentAt.get(from);
-      if (last && Date.now() - last < FALLBACK_QUIET_MS) {
-        console.log(`[intake] ${label} — not a listing, how-to already sent to ${from} recently; no reply`);
+      // A follow-up in a search the assistant is having with this person
+      // (2026-11-26): "A la recherche de chambre + salon à Matete" went to the
+      // assistant, the next message 25 s later — "Limete salongo vers saut de
+      // mouton…" — read alone, was not a search on its own and got the agents'
+      // how-to. While the assistant spoke with them in the last 2 h, it goes
+      // back to the assistant, which has the conversation.
+      if (role?.role !== 'agent' && hasText && recentBuyerConversation(from)) {
+        console.log(`[intake] ${label} — follow-up in a recent search with ${from}: to the buyer assistant`);
+        await handleBuyerMessage({ from, text, primaryWamid, intent: extracted.intent || 'question' });
         return;
       }
-      fallbackSentAt.set(from, Date.now());
-      reply = FALLBACK_REPLY;
+      // A question (not chit-chat) goes to the service client in one tap,
+      // its words pre-typed (2026-11-26, services/supportHandoff.js).
+      if (supportHandoff.isSupportQuestion(extracted, {
+        hasText, hasMedia: Boolean(photoPaths.length || videoPaths.length), knownAgent: role?.role === 'agent',
+      })) {
+        reply = supportHandoff.supportReply({ question: text, repeat: supportHandoff.wasRecentlyHandedOff(from) });
+        supportHandoff.markHandedOff(from);
+        console.log(`[intake] ${label} — question from ${from}: handed to the service client`);
+        supportHandoff.copyToDesk({ from, question: text, profileName });
+      } else {
+        // Not a listing and nothing pending: the model's own prose used to go
+        // out here ("veuillez visiter notre site" with no link, launch
+        // 2026-10-20). Send the fixed how-to instead, and only once per
+        // FALLBACK_QUIET_MS — a sender who keeps chatting is not answered with
+        // the same paragraph every time.
+        const last = fallbackSentAt.get(from);
+        if (last && Date.now() - last < FALLBACK_QUIET_MS) {
+          console.log(`[intake] ${label} — not a listing, how-to already sent to ${from} recently; no reply`);
+          return;
+        }
+        fallbackSentAt.set(from, Date.now());
+        reply = FALLBACK_REPLY;
+      }
     }
 
     if (intakeMessage) {
@@ -2149,14 +2248,14 @@ router.post('/', verifyWebhookSecret, (req, res) => {
     // status callback (sent/delivered/read) versus a payload shape this parser
     // does not understand. Only the second one is a problem, and diagnosing it
     // needs the actual body.
-    const statuses = (req.body?.entry || []).flatMap((entry) =>
-      (entry?.changes || []).flatMap((change) => change?.value?.statuses || []),
-    );
+    // Statuses come in Chakra's own shape ({event: 'status', …}) since its
+    // "Status events" box was ticked (2026-11-26); refusals are recorded for
+    // the ops alert sweep (services/sendStatus.js). Sent/delivered/read are
+    // not logged one by one: they arrive for every message we send.
+    const statuses = statusEventsOf(req.body);
 
     if (statuses.length) {
-      console.log(
-        `[chakra] ${statuses.length} status event(s) [${statuses.map((s) => s.status).join(', ')}] — ignored`,
-      );
+      recordStatusEvents(statuses, req.body);
     } else {
       console.warn(
         '[chakra] UNRECOGNISED payload — no messages extracted. Body: ' +

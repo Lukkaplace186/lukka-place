@@ -14,7 +14,7 @@ import SaveSearchButton from './SaveSearchButton';
 import { Slider } from './ui/slider';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { buildSearchLabel } from '@/lib/searchLabel';
-import { searchedPlaceLabel } from '@/lib/searchParser';
+import { searchedPlaceLabel } from '@/lib/searchPlaceLabel';
 import { useT } from '@/lib/i18n/client';
 import {
   pushRecentSearch,
@@ -26,7 +26,9 @@ import { subscribeOpenFiltersDrawer } from '@/lib/mapFilterDrawer';
 import { cn } from '@/lib/utils';
 import { MAP_BOUNDS_PARAMS } from '@/lib/mapViewport';
 import { LEASE_TERM_OPTIONS } from '@/lib/leaseTerm';
+import { BUDGET_CHIPS, activeBudgetChip, budgetChipToggle, showBudgetChips } from '@/lib/budgetChips';
 import { frNumber } from '@/lib/format';
+import { bedsRangeLabel } from '@/lib/mapQuickFilters';
 
 const LEASE_ICONS = { long: CalendarRange, short: CalendarClock };
 
@@ -344,6 +346,14 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
     };
   }
 
+  // A budget chip sets both ends at once (lib/budgetChips.js).
+  function chooseBudget(chip) {
+    const next = budgetChipToggle(chip, priceMin, priceMax);
+    setPriceMin(next.min);
+    setPriceMax(next.max);
+    queueMicrotask(submit);
+  }
+
   const hidden = [
     // Carries the current free-text search forward across every other pill
     // action. LocationAutocomplete's own box does its own client-side
@@ -396,6 +406,28 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
   const typeFacet = propertyTypes.find((o) => o.value === propertyType);
   const typeLabel = typeFacet ? facetLabel(typeFacet, t) : undefined;
 
+  // The budget chips (lib/budgetChips.js), drawn in their own row on the
+  // website and at the end of the app's one scrolling strip.
+  function budgetChipButtons() {
+    return BUDGET_CHIPS.map((chip) => {
+      const on = activeBudgetChip(priceMin, priceMax)?.key === chip.key;
+      return (
+        <button
+          key={chip.key}
+          type="button"
+          aria-pressed={on}
+          onClick={() => chooseBudget(chip)}
+          className={appMode ? 'u-press u-chip' : cn(
+            'u-press inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors lg:text-[0.8125rem]',
+            on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-line bg-surface text-ink-70 hover:border-ink-25',
+          )}
+        >
+          {t(`listings.budgetChips.${chip.key}`)}
+        </button>
+      );
+    });
+  }
+
   return (
     // Sticks at top-16, under the fixed Header — it stays on screen and
     // solid, same as the header above it (see Header.js's own doc comment
@@ -422,7 +454,7 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
         // `[data-app-results]` in app/globals.css), pinned to the top of the
         // page (the results page gives its wrapper `display: contents` so it
         // can stick), and slides away with `tucked`.
-        appMode && 'max-lg:top-0 max-lg:z-[60] max-lg:-mt-16 max-lg:transition-[transform,box-shadow]',
+        appMode && 'max-lg:top-0 max-lg:z-[60] max-lg:-mt-16 max-lg:transition-[transform,box-shadow] max-lg:duration-[240ms] max-lg:ease-[var(--ease-out)] motion-reduce:max-lg:transition-none',
       )}
       // Promotes this element to its own GPU compositing layer — a
       // long-standing real workaround for older iOS Safari dropping
@@ -560,7 +592,15 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                 hint pointing here). */}
             <FilterPill
               label={t('listings.filters.bedrooms')}
-              value={bedsMin ? t('listings.filters.bedsValue', { count: bedsMin }) : null}
+              // A range handed over by the homepage or the map ("2 – 4 ch",
+              // "Studio – 2 ch", "Studio") reads as one; a bare minimum stays "2+".
+              value={
+                bedsMin && (keptBedsMax || bedsMin === '0')
+                  ? bedsRangeLabel(bedsMin, keptBedsMax, t('listings.specs.beds'), t('home.search.studio'))
+                  : bedsMin
+                    ? t('listings.filters.bedsValue', { count: bedsMin })
+                    : null
+              }
               active={Boolean(bedsMin)}
             >
               <PillFieldLabel>{t('listings.filters.bedroomsMin')}</PillFieldLabel>
@@ -695,8 +735,10 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
             "Équipements & conditions"); they still ride in `amenities`.
             Hidden once the bar condenses on scroll, and on a sale search. */}
         {(appMode || !condensed) && (appMode || showLeaseTerm) ? (
-          <div className={appMode ? 'no-scrollbar mt-1.5 flex items-center gap-2 overflow-x-auto lg:mt-2 lg:block' : 'mt-2 grid grid-cols-[minmax(0,1fr)_8rem] gap-2 lg:block'}>
-            {/* The app: the city and the rental duration share one quiet row. */}
+          <div className={appMode ? 'no-scrollbar max-lg:fade-end -mr-4 mt-1.5 flex items-center gap-2 overflow-x-auto pr-6 lg:mr-0 lg:mt-2 lg:block lg:pr-0' : 'mt-2 grid grid-cols-[minmax(0,1fr)_8rem] gap-2 lg:block'}>
+            {/* The app: the city, the rental duration and the budget share one
+                scrolling row (2026-12-03: three rows above the first photo were
+                two too many), its right edge faded so the next chip reads as more. */}
             {appMode ? (
               <CityPicker
                 variant="inline"
@@ -724,8 +766,7 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                       type="button"
                       aria-pressed={on}
                       onClick={() => apply(setLeaseTerm)(on ? '' : option.value)}
-                      className={cn(
-                        appMode && 'max-lg:px-3',
+                      className={appMode ? 'u-press u-chip' : cn(
                         'u-press inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-xs font-semibold transition-colors lg:shrink-0 lg:px-3 lg:py-0 lg:text-[0.8125rem]',
                         on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-line bg-surface text-ink-70 hover:border-ink-25',
                       )}
@@ -737,6 +778,21 @@ export default function FilterBar({ locations, propertyTypes = [], initialTotal,
                 })}
               </div>
             ) : null}
+            {appMode && showBudgetChips(transaction, leaseTerm) ? (
+              <div className="flex flex-none gap-2 lg:hidden" role="group" aria-label={t('listings.budgetChips.label')}>
+                {budgetChipButtons()}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Budget chips (2026-11-25, lib/budgetChips.js): ad visitors land
+            on "up to $750" and most budgets are $350; one tap narrows the
+            feed. Monthly rents only, hidden once the bar condenses. In the
+            app they ride in the strip above instead (one row, 2026-12-03). */}
+        {!appMode && !condensed && showBudgetChips(transaction, leaseTerm) ? (
+          <div className="mt-2 flex gap-2 overflow-x-auto" role="group" aria-label={t('listings.budgetChips.label')}>
+            {budgetChipButtons()}
           </div>
         ) : null}
 

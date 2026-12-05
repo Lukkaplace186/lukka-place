@@ -3,7 +3,7 @@ import { agentBrandFields, frenchTypeText, getFlyerListing } from '../listingFly
 import { agentContactPhone, shareBlocker } from '../listingShareCopy';
 import { buildPrintSheet } from './printSheet';
 import { getPrintExtras, qrSvg } from './printSheetData';
-import { ensureAgentPartnerCode } from '../partners';
+import { ensureAgentShareCode } from '../partners';
 
 /**
  * Everything the window poster and the technical sheet
@@ -25,7 +25,7 @@ export async function getPrintSheetData(agentId, propertyId, medium) {
   const phoneHidden = Boolean(listing.agent_phone_raw) && !agentContactPhone(listing);
   if (blocker) return { blocker, phoneHidden, sheet: null, qr: null };
 
-  const [extras, refCode] = await Promise.all([getPrintExtras(agentId, listing.id), ensureAgentPartnerCode(agentId)]);
+  const [extras, refCode] = await Promise.all([getPrintExtras(agentId, listing.id), ensureAgentShareCode(agentId)]);
   let supabaseHost = null;
   try {
     supabaseHost = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).host : null;

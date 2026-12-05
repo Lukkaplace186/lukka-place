@@ -109,7 +109,7 @@ export default function AgencyLogo({ logoUrl, name, variant = 'default' }) {
     <img
       src="/brand/logo-light-sm.png"
       alt={t('footer.columns.brand')}
-      width={404}
+      width={403}
       height={128}
       className="h-5 w-auto shrink-0 object-contain"
     />

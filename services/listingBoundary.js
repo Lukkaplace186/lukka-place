@@ -174,6 +174,12 @@ function coreDifferences(text, row) {
   return differences;
 }
 
+/** Both the text and the listing in context state a price (so it could be compared). */
+function priceCompared(text, row) {
+  const rowPrice = Number(row && row.price);
+  return pricesIn(text).length > 0 && Number.isFinite(rowPrice) && rowPrice > 0;
+}
+
 /**
  * The decision. Returns null (leave the model's verdict alone) or the reason
  * the burst must be stored as its own listing.
@@ -191,10 +197,13 @@ function newListingReason({ text, photoCount = 0, intent = null, context = null 
   const differences = coreDifferences(text, context);
 
   if (photoCount > 0) {
-    // Every core fact it states agrees with the listing in context, and it
-    // states at least one: the agent re-sent the same property with photos.
-    const agrees = context && differences.length === 0
-      && (pricesIn(text).length || communesIn(text).length);
+    // Every core fact it states agrees with the listing in context, and the
+    // PRICE was actually compared: the agent re-sent the same property with
+    // photos. An unknown is not agreement (2026-11-30, #1876): a draft holding
+    // three properties had no price of its own, "Limete" matched its commune,
+    // and two new apartments with 13 photos were read against it — the model
+    // copied the draft's 160 $ house from its history onto them.
+    const agrees = context && differences.length === 0 && priceCompared(text, context);
     if (agrees) return null;
     return { reason: 'photos-and-own-listing', differences };
   }

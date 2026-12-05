@@ -42,7 +42,9 @@ const { normaliseUtilities } = require('./utilities');
 const { normaliseCommercialSpecs } = require('./commercial');
 const { normaliseListingDetails } = require('./listingDetails');
 const { Pool } = require('pg');
-const { uploadListingPhotos, uploadListingVideos } = require('./supabaseStorage');
+const { handleConnectionErrors } = require('./pgPoolErrors');
+const { uploadListingPhotos, uploadListingVideos, resolveLocalPath } = require('./supabaseStorage');
+const { coverFirst } = require('./coverPhotoAi');
 const { resolveCommune, resolveQuartier, tidyListingLocation, LOCATIONS } = require('./locations');
 const { cityOfCommune, communeLabel, resolveCity, DEFAULT_CITY } = require('./cities');
 const { storeListingCoordinates, locationInputsChanged } = require('./geocoding');
@@ -78,6 +80,8 @@ function getPool() {
       ssl: { rejectUnauthorized: false },
       max: 5,
     });
+    // A dropped connection is logged, never a crash (services/pgPoolErrors.js).
+    handleConnectionErrors(pool, 'postgres');
   }
   return pool;
 }
@@ -535,6 +539,12 @@ function buildDescription(row) {
   const negotiable = Number.isFinite(low) && low > 0 && low < Number(row.price)
     ? ` Prix négociable : jusqu'à ${low.toLocaleString('fr-FR').replace(/[  ]/g, ' ')} ${row.currency === 'CDF' ? 'FC' : row.currency === 'EUR' ? '€' : '$'}${row.transaction_type === 'vente' ? '' : ({ mois: ' / mois', an: ' / an', jour: ' / jour', semaine: ' / semaine' }[row.price_period || 'mois'] || '')}.`
     : '';
+  // The estate-agent prose (services/listingDescription.js) when one was
+  // written from this row's current facts; the one-line summary otherwise.
+  const prose = row.public_description && row.public_description.trim();
+  if (prose && prose.length >= 15) return `${prose}${negotiable ? `
+
+${negotiable.trim()}` : ''}`;
   const summary = row.summary_fr && row.summary_fr.trim();
   if (summary && summary.length >= 15) return `${summary}${negotiable}`;
 
@@ -913,7 +923,19 @@ function __resetBuildingColumnCache() {
   buildingColumnsAvailable = null;
 }
 
-async function syncListingToPostgres(row) {
+/**
+ * @param {object} row  the engine listing (services/db.js parseRow shape)
+ * @param {object} [options]
+ * @param {(propertyId: number) => void} [options.onCommitted]  called as soon as
+ *   the property row is committed, before the slow part (embedding, geocoding,
+ *   photo upload). publishListing stores the id there, so a restart during the
+ *   upload leaves a row the retry UPDATEs instead of inserting it a second time
+ *   (2026-11-25: #1442–1445 lost every photo to a restart 5 s after publish).
+ * @param {object} [options.report]  filled with `photosExpected` and
+ *   `photosUploaded`, so the caller can tell a finished sync from one whose
+ *   photos never reached the site.
+ */
+async function syncListingToPostgres(row, options = {}) {
   if (!isConfigured()) {
     console.log('[postgres] DB_HOST/DB_USER/DB_PASSWORD/DB_NAME not fully set — skipping sync');
     return null;
@@ -923,6 +945,11 @@ async function syncListingToPostgres(row) {
   }
 
   row = normaliseRowLocation(row);
+  // Before a connection is taken: a model call must never hold a pooled
+  // client. Never throws; null text = the summary is published.
+  row = await require('./listingDescription').ensurePublicDescription(row, {
+    kindLabel: PROPERTY_TYPE_LABELS_FR[row.property_type] || null,
+  });
 
   const client = await getPool().connect();
   try {
@@ -1126,6 +1153,14 @@ async function syncListingToPostgres(row) {
 
     await client.query('COMMIT');
 
+    if (typeof options.onCommitted === 'function') {
+      try {
+        options.onCommitted(propertyId);
+      } catch (err) {
+        console.error(`[postgres] onCommitted failed for listing #${row.id}: ${err.message}`);
+      }
+    }
+
     // Semantic-search groundwork (services/embeddings.js) — best-effort and
     // deliberately isolated from the transaction above, same posture as the
     // photo upload just below: an OpenAI-side failure here must never risk
@@ -1170,11 +1205,31 @@ async function syncListingToPostgres(row) {
     // outside the DB transaction above, and best-effort: a Storage hiccup
     // must not undo an otherwise-successful property sync.
     let uploadedUrls = [];
+    // First publish of a WhatsApp listing: the vision model may pick a better
+    // cover (services/coverPhotoAi.js, OFF unless COVER_AI_PICK=on). The order
+    // is saved on the SQLite row, so later syncs keep it and an agent's own
+    // reordering is never overruled.
+    if (hasPhotos && wasInsert && row.photos.length > 1) {
+      const ordered = await coverFirst(row.photos, { resolveLocalPath });
+      if (ordered !== row.photos && ordered[0] !== row.photos[0]) {
+        row.photos = ordered;
+        try {
+          if (row.id) require('./db').db.prepare('UPDATE listings SET photos = ? WHERE id = ?').run(JSON.stringify(ordered), row.id);
+        } catch (err) {
+          console.warn(`[cover] listing #${row.id}: order not saved locally: ${err.message}`);
+        }
+      }
+    }
     if (hasPhotos) {
       uploadedUrls = await uploadListingPhotos(row.photos, propertyId).catch((err) => {
         console.warn(`[postgres] photo upload failed for listing #${row.id}: ${err.message}`);
         return [];
       });
+    }
+
+    if (options.report) {
+      options.report.photosExpected = hasPhotos ? row.photos.length : 0;
+      options.report.photosUploaded = uploadedUrls.length;
     }
 
     if (uploadedUrls.length) {
@@ -1326,6 +1381,7 @@ module.exports = {
   buildTitle,
   buildAddress,
   buildDescription,
+  PROPERTY_TYPE_LABELS_FR,
   slugify,
   capitalise,
   buildPropertyValues,

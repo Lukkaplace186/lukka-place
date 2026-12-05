@@ -39,7 +39,7 @@ test('the lead-click route forwards the contact to the engine only, never into w
 });
 
 test('the WhatsApp sheet offers the number step for visits, with a skip, and asks "message parti ?" on return', () => {
-  const sheet = read('components/WhatsAppIntentSheet.js');
+  const sheet = read('components/WhatsAppIntentSheet.js') + read('components/WhatsAppIntentPanel.js');
   assert.match(sheet, /setStep\('contact'\)/);
   assert.match(sheet, /listings\.waIntent\.contact\.skip/);
   assert.match(sheet, /visibilitychange/);

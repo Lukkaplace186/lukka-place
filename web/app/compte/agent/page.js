@@ -11,6 +11,8 @@ import { listLeads } from '@/lib/adminApi';
 import { SITE_URL } from '@/lib/constants';
 import AgentPageHeader from '@/components/AgentPageHeader';
 import CreateListingDialog from '@/components/CreateListingDialog';
+import AppAddListingWhatsApp from '@/components/app/AppAddListingWhatsApp';
+import { isAppRequest } from '@/lib/appMode';
 import { getLocationHierarchyWithFallback } from '@/lib/locations';
 import { getPropertyCategories } from '@/lib/agentListings';
 import AgentPortfolioBanner from '@/components/AgentPortfolioBanner';
@@ -24,10 +26,13 @@ import { AgentSectionSkeleton } from '@/components/RouteSkeletons';
 import AgentProjectsCard from '@/components/projects/AgentProjectsCard';
 import AgentReferralCard from '@/components/AgentReferralCard';
 import AgentPriorityCard from '@/components/AgentPriorityCard';
+import AgentReplyRateCard from '@/components/AgentReplyRateCard';
 import AgentMilestoneCelebration from '@/components/AgentMilestoneCelebration';
 import { getAgentMilestones } from '@/lib/agentMilestones';
 import { getAgentFounderInfo } from '@/lib/founder';
 import { frNumber } from '@/lib/format';
+import AgentInstallAppBanner from '@/components/AgentInstallAppBanner';
+import { countDevices } from '@/lib/pushNotifications';
 
 const RANGE_OPTIONS = Object.entries(VIEW_RANGES).map(([value, { label }]) => ({ value, label }));
 
@@ -104,6 +109,11 @@ export default async function AgentOverviewPage({ searchParams }) {
           <OverviewProfileGaps agent={agent} />
         </Suspense>
 
+        {/* "Installez l'application": until one of the agent's phones gets alerts. */}
+        <Suspense fallback={null}>
+          <OverviewInstallApp agentId={agentId} />
+        </Suspense>
+
         <Suspense fallback={null}>
           <OverviewFounderLine agentId={agentId} />
         </Suspense>
@@ -120,6 +130,11 @@ export default async function AgentOverviewPage({ searchParams }) {
         </Suspense>
 
         <AgentTodayPanel todo={todo} listingById={listingById} />
+
+        {/* « Vous nous avez confirmé avoir répondu à 4 clients sur 10 » — own figure, from 3 alerts. */}
+        <Suspense fallback={null}>
+          <AgentReplyRateCard agentId={agentId} />
+        </Suspense>
 
         {/* Or / Argent / Bronze: who is asked first about customer requests. */}
         <Suspense fallback={null}>
@@ -167,6 +182,8 @@ async function OverviewMilestones({ agentId, propertyIds }) {
 }
 
 async function OverviewCreateAction({ agentId }) {
+  // In the store app "+" opens the WhatsApp intake (owner, 2026-11-26).
+  if (await isAppRequest()) return <AppAddListingWhatsApp variant="icon" />;
   // Same degrade posture as Mes biens: a failed read costs the dialog its
   // options, never the overview.
   const [listingQuota, createHierarchy, createCategories] = await Promise.all([
@@ -273,6 +290,21 @@ async function OverviewChart({ agentId, propertyIds, range }) {
       trend={trend}
     />
   );
+}
+
+/**
+ * The install-the-app banner (2026-12-05): a browser visit only, a store link
+ * configured, and no phone already receiving this agent's alerts. Never a
+ * reason for the overview to fail.
+ */
+async function OverviewInstallApp({ agentId }) {
+  const playStoreUrl = process.env.NEXT_PUBLIC_PLAY_STORE_URL || null;
+  const appStoreUrl = process.env.NEXT_PUBLIC_APP_STORE_URL || null;
+  if (!playStoreUrl && !appStoreUrl) return null;
+  if (await isAppRequest()) return null;
+  const devices = await countDevices('agent', agentId).catch(() => null);
+  if (devices !== 0) return null;
+  return <AgentInstallAppBanner playStoreUrl={playStoreUrl} appStoreUrl={appStoreUrl} />;
 }
 
 async function OverviewProfileGaps({ agent }) {

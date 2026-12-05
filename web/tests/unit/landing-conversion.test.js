@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as listings from '@/lib/listings';
 import { calls, enqueue, reset } from '../support/fakePool.js';
 import {
+  SIMILAR_CANDIDATE_POOL,
   SIMILAR_PRICE_HIGH,
   SIMILAR_PRICE_LOW,
   similarAlertQuery,
@@ -40,7 +41,8 @@ test('getSimilarListings keeps the purpose, the rent period and a price band', a
   assert.match(sql, /COALESCE\(NULLIF\(p\.price_period, ''\), 'mois'\) = COALESCE\(NULLIF\(src\.price_period, ''\), 'mois'\)/);
   assert.match(sql, /p\.price BETWEEN src\.price \* \$3 AND src\.price \* \$4/);
   assert.match(sql, /ORDER BY p\.embedding <=> src\.embedding/);
-  assert.deepEqual(params, [653, 6, SIMILAR_PRICE_LOW, SIMILAR_PRICE_HIGH]);
+  assert.deepEqual(params, [653, SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_LOW, SIMILAR_PRICE_HIGH]);
+  assert.match(sql, /a\.vendor_id AS similar_vendor_id/);
 });
 
 test('the listing page fallbacks keep rent with rent', () => {
@@ -125,7 +127,9 @@ test('the weekly count is public listings published in the last N days', async (
   assert.match(hero, /weeklyNew > 0 \?/, 'nothing shown at 0');
 });
 
-test('the phone search folds Ville, Type and Budget, never on sm and up', () => {
+// Ville left the fold on 2026-12-01: the city decides every result, so it
+// is always on screen.
+test('the phone search folds Type, Chambres and Budget, never on sm and up', () => {
   const bar = read('../../components/SearchBar.js');
   assert.match(bar, /const folded = moreOpen \? '' : 'max-sm:hidden'/);
   assert.equal((bar.match(/\$\{folded\}/g) || []).length, 3);

@@ -11,7 +11,7 @@ import { getMandateCounts } from '@/lib/marketing/mandateReport';
 import { listingImages } from '@/lib/listingView';
 import { getListingShareCount, recordListingShares } from '@/lib/listingShares';
 import { MAX_IDS_PER_RECORD, normaliseShareRecord } from '@/lib/listingShareRules';
-import { ensureAgentPartnerCode } from '@/lib/partners';
+import { ensureAgentShareCode } from '@/lib/partners';
 import { facebookDebuggerUrl, refreshFacebookPreview } from '@/lib/facebookPreview';
 import { prepareListingOgCard } from '@/lib/listingOgRender';
 
@@ -50,7 +50,7 @@ async function ownedListing(listingId) {
 export async function getSharePackAction(listingId) {
   const { listing, agentId, error } = await ownedListing(listingId);
   if (error) return error;
-  return buildShareKit(listing, { refCode: await ensureAgentPartnerCode(agentId), agentId });
+  return buildShareKit(listing, { refCode: await ensureAgentShareCode(agentId), agentId });
 }
 
 /**
@@ -62,7 +62,7 @@ export async function getSharePackAction(listingId) {
 export async function refreshFacebookPreviewAction(listingId) {
   const { listing, agentId, error } = await ownedListing(listingId);
   if (error) return error;
-  const kit = buildShareKit(listing, { refCode: await ensureAgentPartnerCode(agentId), agentId });
+  const kit = buildShareKit(listing, { refCode: await ensureAgentShareCode(agentId), agentId });
   if (!kit.shareable) return { ok: false, reason: 'not_shareable' };
   // Draw the link preview card first, so Facebook's crawler finds it ready
   // (lib/listingOgRender.js: a fresh drawing outlasted its timeout).
@@ -79,7 +79,7 @@ export async function refreshFacebookPreviewAction(listingId) {
 export async function getSoldSharePackAction(listingId) {
   const { listing, agentId, error } = await ownedListing(listingId);
   if (error) return error;
-  return buildSoldShareKit(listing, { refCode: await ensureAgentPartnerCode(agentId), agentId });
+  return buildSoldShareKit(listing, { refCode: await ensureAgentShareCode(agentId), agentId });
 }
 
 /**
@@ -98,13 +98,16 @@ export async function getStatusPacksAction(listingIds) {
     .slice(0, MAX_IDS_PER_RECORD);
   if (!ids.length) return { ok: false, reason: 'invalid' };
 
-  const refCode = await ensureAgentPartnerCode(agentId);
+  const refCode = await ensureAgentShareCode(agentId);
   const kits = [];
   for (const id of ids) {
     const listing = await getFlyerListing(agentId, id);
     if (!listing) continue;
     const kit = buildShareKit(listing, { refCode, agentId });
-    if (kit.shareable) kits.push(kit);
+    // statusUrl: the listing's link for a Status (utm_source wa_status + the
+    // agent's code), for the one-line-per-listing text of "Tout partager"
+    // (lib/statusShareText.js). The single-image caption is kit.copies.image.
+    if (kit.shareable) kits.push({ ...kit, statusUrl: listingPublicUrl(listing.id, { source: SHARE_SOURCES.image, ref: refCode }) });
   }
   return { ok: true, kits };
 }
@@ -130,7 +133,7 @@ export async function getWhatsAppCaptionsAction(listingIds) {
   if (!agentId) return { ok: false, reason: 'auth' };
   const ids = (Array.isArray(listingIds) ? listingIds : []).slice(0, MAX_CAPTION_IDS);
   try {
-    const [rows, refCode] = await Promise.all([getFlyerListings(agentId, ids), ensureAgentPartnerCode(agentId)]);
+    const [rows, refCode] = await Promise.all([getFlyerListings(agentId, ids), ensureAgentShareCode(agentId)]);
     const captions = {};
     for (const listing of rows) {
       if (shareBlocker(listing)) continue;
@@ -209,7 +212,7 @@ export async function getMandateReportAction(listingId) {
     return {
       ok: true,
       report,
-      caption: buildMandateCaption(listing, report, counts, { refCode: await ensureAgentPartnerCode(agentId) }),
+      caption: buildMandateCaption(listing, report, counts, { refCode: await ensureAgentShareCode(agentId) }),
       // Drawn at 212px on the card; the 384px variant is plenty.
       photo: cover ? optimisedImageUrl(cover, LOGO_WIDTH) : null,
       mark: PLATFORM_MARK_PATH,

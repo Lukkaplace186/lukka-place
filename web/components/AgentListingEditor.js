@@ -15,6 +15,7 @@ import { buildFormValuesFromParsed } from '@/lib/smartPaste';
 import { validatePhotoSelection } from '@/lib/uploadLimits.mjs';
 import { shrinkPhotos } from '@/lib/photoShrink';
 import AgentPhotoSorter from './AgentPhotoSorter';
+import ListingVideoPicker from './ListingVideoPicker';
 import { UTILITY_FILTERS, UTILITY_FILTER_KEYS, normaliseUtilities, utilityLabelKey } from '@/lib/utilityTags';
 import CommercialSpecFields from './CommercialSpecFields';
 import ListingDetailFields, { applyDetailsToForm } from './ListingDetailFields';
@@ -71,6 +72,7 @@ export default function AgentListingEditor({ listing, communes, cdfRate, ameniti
     (listing.gallery || []).map((url, index) => ({ id: `saved:${index}:${url}`, url, file: null })),
   );
   const [photosTouched, setPhotosTouched] = useState(false);
+  const [videoState, setVideoState] = useState({ busy: false, failed: false });
   // Seeded from what the agent actually authored (price_original), not from
   // the canonical USD `price` — reopening an FC listing must show the FC
   // figure they typed, not a converted round-trip of it.
@@ -196,6 +198,11 @@ export default function AgentListingEditor({ listing, communes, cdfRate, ameniti
       showToast({ type: 'error', message: t(problem.key, problem.vars) });
       return;
     }
+    // Videos go to Storage on their own (ListingVideoPicker); the save waits.
+    if (videoState.busy || videoState.failed) {
+      showToast({ type: 'error', message: t(videoState.busy ? 'errors.videoStillUploading' : 'errors.videoFailedRemoveOrRetry') });
+      return;
+    }
 
     for (const photo of photos) {
       if (photo.file) formData.append('photos', photo.file);
@@ -221,10 +228,12 @@ export default function AgentListingEditor({ listing, communes, cdfRate, ameniti
         return;
       }
       showToast({
-        type: result.photoWarning ? 'error' : 'success',
+        type: result.photoWarning || result.videoWarning ? 'error' : 'success',
         message: result.photoWarning
           ? t('agent.editor.savedWithPhotoWarning')
-          : t('agent.editor.savedAndPublished'),
+          : result.videoWarning
+            ? t('agent.editor.savedWithVideoWarning')
+            : t('agent.editor.savedAndPublished'),
       });
       setPhotosTouched(false);
       setAmenitiesTouched(false);
@@ -643,6 +652,11 @@ export default function AgentListingEditor({ listing, communes, cdfRate, ameniti
         <p className="text-xs text-ink-35" role={optimizingPhotos ? 'status' : undefined}>
           {optimizingPhotos ? t('agent.editor.optimizingPhotos') : t('agent.editor.photoHint')}
         </p>
+      </div>
+
+      <div id="videos" className="u-card flex scroll-mt-24 flex-col gap-4 rounded-card bg-surface p-4 sm:p-6">
+        <h2 className="text-[1.0625rem] font-bold text-ink">{t('agent.editor.videos')}</h2>
+        <ListingVideoPicker initialVideos={listing.videos || []} onStateChange={setVideoState} />
       </div>
 
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface/95 px-1 py-4 lg:backdrop-blur-md">

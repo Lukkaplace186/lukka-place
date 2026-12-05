@@ -1,10 +1,12 @@
 'use client';
 
+import Image from 'next/image';
 import Link from '@/components/IntentLink';
 import { BookOpen } from 'lucide-react';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useLocale } from '@/lib/i18n/client';
 import { localizeHref } from '@/lib/localePaths';
+import { allowedHeroUrl } from '@/lib/cmsHeroRules';
 
 /**
  * The app home's card slot (the owner's reference: the banner row under the
@@ -40,9 +42,16 @@ export default function AppPromoCarousel({ title, moreHref = null, moreLabel = n
             href={localizeHref(item.href, locale)}
             className="u-press flex w-[78vw] max-w-[20rem] flex-none snap-start flex-col overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]"
           >
-            {item.imageUrl ? (
-              // The article's own cover, as stored (any https host an editor
-              // used): a plain img, since next/image only serves allowed hosts.
+            {item.imageUrl && allowedHeroUrl(item.imageUrl) ? (
+              // Our own storage (every cover uploaded through the admin):
+              // resized for the card like a listing photo (2026-12-03 — the
+              // originals were up to 3 840 px wide, megabytes on 3G).
+              <span className="relative block aspect-[16/9] w-full bg-canvas-deep">
+                <Image src={item.imageUrl} alt="" fill sizes="(max-width: 640px) 78vw, 320px" className="object-cover" />
+              </span>
+            ) : item.imageUrl ? (
+              // Another https host an editor pasted: next/image only serves
+              // the allowed hosts (next.config.mjs), so a plain img.
               // eslint-disable-next-line @next/next/no-img-element
               <img src={item.imageUrl} alt="" loading="lazy" className="aspect-[16/9] w-full bg-canvas-deep object-cover" />
             ) : (

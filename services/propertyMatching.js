@@ -67,20 +67,35 @@ function scoreListing(listing, requirements = {}) {
 
 /**
  * @param {Object} requirements Same shape as propertyRepository.searchProperties's criteria.
- * @returns {Promise<{data: Object[], total: number, widened: boolean, error: boolean}>}
- *   `widened` is true when the commune filter had to be dropped to return
- *   any results — callers should say so ("Rien à {commune}, mais voici...")
+ * @returns {Promise<{data: Object[], total: number, widened: boolean, widenedTo: 'commune'|'city'|null, error: boolean}>}
+ *   `widened` is true when a place filter had to be dropped to return any
+ *   results, and `widenedTo` says how far: 'commune' = nothing in the
+ *   quartier, these are elsewhere in the same commune; 'city' = nothing in
+ *   the commune. Callers say so ("Rien à Salongo, mais voici à Limete...")
  *   rather than presenting a widened result set as an exact match.
  */
 async function matchProperties(requirements = {}) {
   const strict = await propertyRepository.searchProperties(requirements);
 
   if (strict.error) {
-    return { data: [], total: 0, widened: false, error: true };
+    return { data: [], total: 0, widened: false, widenedTo: null, error: true };
   }
 
   let result = strict;
   let widened = false;
+  let widenedTo = null;
+
+  // One step at a time (2026-11-26): "Limete, Salongo" with nothing in
+  // Salongo was shown Lingwala and Kintambo while Limete had 68 matches.
+  if (result.total === 0 && requirements.commune && requirements.quartier) {
+    const { quartier, ...sameCommune } = requirements;
+    const wider = await propertyRepository.searchProperties(sameCommune);
+    if (!wider.error && wider.total > 0) {
+      result = wider;
+      widened = true;
+      widenedTo = 'commune';
+    }
+  }
 
   if (result.total === 0 && requirements.commune) {
     // Widened to the commune's own CITY, never the country: a customer asking
@@ -91,6 +106,7 @@ async function matchProperties(requirements = {}) {
     if (!wider.error && wider.total > 0) {
       result = wider;
       widened = true;
+      widenedTo = 'city';
     }
   }
 
@@ -99,7 +115,7 @@ async function matchProperties(requirements = {}) {
     .sort((a, b) => b.score - a.score)
     .map(({ listing }) => listing);
 
-  return { data: ranked, total: result.total, widened, error: false };
+  return { data: ranked, total: result.total, widened, widenedTo, error: false };
 }
 
 module.exports = { matchProperties, scoreListing, budgetScore, bedroomsScore, freshnessScore };

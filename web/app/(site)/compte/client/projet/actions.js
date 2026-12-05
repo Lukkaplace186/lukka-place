@@ -7,6 +7,8 @@ import { updateLeadStatus } from '@/lib/adminApi';
 import { buildSearchLabel } from '@/lib/searchLabel';
 import { getT } from '@/lib/i18n/server';
 import { recordAdEventFromAction } from '@/lib/adServerContext';
+import { queuePlausibleGoal } from '@/lib/plausibleGoalServer';
+import { PLAUSIBLE_GOALS } from '@/lib/plausibleGoals';
 import {
   MOVE_MANUAL_STAGES,
   cleanProjectTitle,
@@ -70,6 +72,8 @@ export async function saveMoveProjectAction(formData) {
   if (!result.saved) {
     redirect(projectId != null ? `/compte/client/projet/${projectId}/modifier?error=save` : '/compte/client/projet/nouveau?error=save');
   }
+  // A new alert from this project (not one it already had): the Plausible goal. Never throws.
+  if (result.alert === 'added') await queuePlausibleGoal(PLAUSIBLE_GOALS.ALERT_CREATED, { props: { from: 'move_project' } });
   // A project that was never sent goes to agencies now, once it says rent or
   // buy and where (lib/moveProjectRequest.js). An edit of a project already
   // sent alerts nobody. Never throws.

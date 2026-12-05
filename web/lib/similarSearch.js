@@ -85,3 +85,111 @@ export function similarAlertQuery(listing) {
   if ([...params.keys()].length <= 1) return null;
   return params.toString();
 }
+
+/**
+ * How many close matches the rail draws from before spreading them across
+ * agencies (2026-11-29). The rail shows 6; 30 leaves room for one card per
+ * agency without reaching listings that are no longer similar.
+ */
+export const SIMILAR_CANDIDATE_POOL = 30;
+
+/** The agency a candidate belongs to: its vendor, else its agent, else itself. */
+function agencyKey(row) {
+  if (row.similar_vendor_id != null) return `v:${row.similar_vendor_id}`;
+  if (row.agent_id != null) return `a:${row.agent_id}`;
+  return `l:${row.id}`;
+}
+
+/**
+ * "Biens similaires" spread across agencies (2026-11-29, owner: contacts
+ * were concentrated on a few agencies). On the ten most-contacted listings
+ * the rail showed only five agencies, and up to 4 of its 6 cards came from
+ * the agency whose page it was, so a customer who kept browsing only ever
+ * met those agencies.
+ *
+ * `candidates` arrive closest first and have already passed the similarity
+ * rules (purpose, rent period, price band). The pick keeps that order and
+ * never adds a listing that failed them:
+ *   1. the closest listing of each OTHER agency, one per agency;
+ *   2. if that leaves the rail short, the remaining candidates closest first
+ *      (an agency's second listing, then the page's own agency's).
+ * So the page's own agency still shows when nobody else has a match.
+ *
+ * Pure: no database, no React.
+ */
+export function pickDiverseSimilar(candidates, { sourceVendorId = null, sourceAgentId = null, limit = 6 } = {}) {
+  const rows = Array.isArray(candidates) ? candidates : [];
+  const sourceKey = sourceVendorId != null ? `v:${sourceVendorId}`
+    : sourceAgentId != null ? `a:${sourceAgentId}` : null;
+  const picked = [];
+  const used = new Set();
+  const seenAgencies = new Set();
+  rows.forEach((row, i) => {
+    if (picked.length >= limit) return;
+    const key = agencyKey(row);
+    if (key === sourceKey || seenAgencies.has(key)) return;
+    seenAgencies.add(key);
+    used.add(i);
+    picked.push(row);
+  });
+  const others = [];
+  const own = [];
+  rows.forEach((row, i) => {
+    if (used.has(i)) return;
+    (agencyKey(row) === sourceKey ? own : others).push(row);
+  });
+  for (const row of [...others, ...own]) {
+    if (picked.length >= limit) break;
+    picked.push(row);
+  }
+  return picked;
+}
+
+/**
+ * Listings from OTHER agencies, for « Votre message est parti ? » (2026-11-29,
+ * components/WhatsAppIntentSheet.js): after a customer has written to one
+ * agency, two or three close matches from different agencies. The same
+ * similarity rules as the rail (getSimilarListings' candidates); the page's
+ * own agency is left out entirely here, never used to fill.
+ *
+ * Pure: takes the rows getSimilarListings returned (each carries
+ * similar_source_vendor_id / similar_source_agent_id).
+ */
+export function otherAgencyListings(rows, limit = 3) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) return [];
+  const first = list[0];
+  const sourceKey = first.similar_source_vendor_id != null ? `v:${first.similar_source_vendor_id}`
+    : first.similar_source_agent_id != null ? `a:${first.similar_source_agent_id}` : null;
+  const seen = new Set();
+  const out = [];
+  for (const row of list) {
+    if (out.length >= limit) break;
+    const key = agencyKey(row);
+    if (key === sourceKey || seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+
+/** What the suggestion card needs from a listing row, and nothing else. */
+export function otherAgencyCard(row) {
+  const gallery = Array.isArray(row.gallery) ? row.gallery : [];
+  return {
+    id: row.id,
+    title: row.title || null,
+    price: row.price ?? null,
+    currency: row.currency || 'USD',
+    price_original: row.price_original ?? null,
+    purpose: row.purpose || null,
+    price_period: row.price_period || null,
+    featured_image: row.featured_image || null,
+    gallery: gallery.slice(0, 1),
+    commune: row.commune || null,
+    quartier: row.quartier || null,
+    city_name: row.city_name || null,
+    // Named only when we route to them (WhatsAppIntentSheet's rule).
+    agency_name: row.agent_phone && row.agency_name ? row.agency_name : null,
+  };
+}

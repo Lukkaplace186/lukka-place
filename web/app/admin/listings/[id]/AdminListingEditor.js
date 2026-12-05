@@ -273,16 +273,25 @@ export default function AdminListingEditor({ listing, communes, locations = {}, 
             </select>
           </Field>
           <Field label={t('admin.moderation.marketStatus')}>
-            <select
-              name="listing_status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className={FIELD}
-            >
-              <option value="active">Actif</option>
-              <option value="under_offer">Sous compromis</option>
-              <option value="closed">{t('status.listing.closed')}</option>
-            </select>
+            {/* Closing and reopening go through the "Marché" panel (it also
+                takes the listing off the site or puts it back); here a close
+                is only corrected. */}
+            {status === 'closed' ? (
+              <>
+                <input type="hidden" name="listing_status" value="closed" />
+                <p className={`${FIELD} flex items-center bg-canvas-alt text-ink-70`}>{t('status.listing.closed')}</p>
+              </>
+            ) : (
+              <select
+                name="listing_status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className={FIELD}
+              >
+                <option value="active">{t('status.listing.active')}</option>
+                <option value="under_offer">{t('status.listing.under_offer')}</option>
+              </select>
+            )}
           </Field>
         </div>
 

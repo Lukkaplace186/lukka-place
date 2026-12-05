@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { Bell, X } from 'lucide-react';
-import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { ICON_STROKE_WIDTH } from '@/lib/iconStyle';
 import { useT } from '@/lib/i18n/client';
 import { getFavoriteIds, subscribeFavorites } from '@/lib/localFavorites';
 import { getRecentIds } from '@/lib/recentlyViewed';

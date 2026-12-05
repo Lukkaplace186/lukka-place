@@ -136,7 +136,7 @@ test('the console sections exist, behind partners.view; writes are the owner\'s'
   assert.equal(can('moderator', 'partners.manage'), false);
   const actions = read('app/admin/partenaires/actions.js');
   assert.equal(actions.match(/requireAdmin\('partners\.manage'\)/g)?.length, 3);
-  assert.match(read('app/admin/partenaires/[id]/qr/route.js'), /can\(session\.role, 'partners\.view'\)/);
+  assert.match(read('app/admin/partenaires/[id]/qr/route.js'), /can\(session, 'partners\.view'\)/);
 });
 
 // --- item 11: invite page ------------------------------------------------------------

@@ -9,7 +9,7 @@ import LocalSavesFields from './LocalSavesFields';
 import { OPEN_ACCOUNT_FIELD } from '@/lib/guestAccountRules';
 import { useIsLoggedIn } from '@/lib/customerClient';
 import { submitGuestRequestAction } from '@/app/(site)/trouver-pour-moi/actions';
-import { GUEST_REQUEST_TYPES, MAX_GUEST_BEDROOMS } from '@/lib/guestRequestRules';
+import { GUEST_CITY, GUEST_CITY_WIDE, GUEST_REQUEST_TYPES, MAX_GUEST_BEDROOMS, guestCommuneLabel } from '@/lib/guestRequestRules';
 import { MOVE_REASONS } from '@/lib/moveProjectRules';
 import { phoneFieldLabels } from '@/lib/phoneFieldLabels';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
@@ -131,8 +131,9 @@ export default function GuestRequestForm({ communes = [], prefill = {}, formId =
         <label htmlFor={`${formId}-commune`} className={LABEL}>{t('listings.guestRequest.commune')}</label>
         <select id={`${formId}-commune`} name="commune" required defaultValue={prefill.commune || ''} className={INPUT}>
           <option value="" disabled>{t('listings.guestRequest.communePlaceholder')}</option>
+          <option value={GUEST_CITY_WIDE}>{t('listings.guestRequest.cityWide', { city: GUEST_CITY })}</option>
           {communes.map((c) => (
-            <option key={c} value={c}>{c}</option>
+            <option key={c} value={c}>{guestCommuneLabel(c)}</option>
           ))}
         </select>
       </div>

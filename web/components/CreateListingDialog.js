@@ -20,6 +20,7 @@ import { deleteDraft, fieldsFromForm, isEmptyDraft, loadDraft, looksOffline, sav
 import { shrinkPhotos } from '@/lib/photoShrink';
 import { UPGRADE_PATH, announceListingQuota } from '@/lib/listingQuotaRules';
 import CommuneOptions from './CommuneOptions';
+import ListingVideoPicker from './ListingVideoPicker';
 import { RENT_PERIOD_OPTIONS } from '@/lib/leaseTerm';
 
 const FIELD_CLASS =
@@ -95,6 +96,9 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
   });
   const [pending, startTransition] = useTransition();
   const [photos, setPhotos] = useState([]);
+  // ListingVideoPicker's uploads: the form waits for them (busy) and refuses
+  // to publish over one that failed, rather than dropping it silently.
+  const [videoState, setVideoState] = useState({ busy: false, failed: false });
   // 'idle' | 'saved' | 'unavailable' — what the device actually did with the last save.
   const [draftState, setDraftState] = useState('idle');
   const [restored, setRestored] = useState(false);
@@ -418,6 +422,10 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
       showToast({ type: 'error', message: t(problem.key, problem.vars) });
       return;
     }
+    if (videoState.busy || videoState.failed) {
+      showToast({ type: 'error', message: t(videoState.busy ? 'errors.videoStillUploading' : 'errors.videoFailedRemoveOrRetry') });
+      return;
+    }
 
     // No connection: don't even try. Keep everything on the device, send later.
     if (draftKey && navigator.onLine === false) {
@@ -464,10 +472,12 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
       if (draftKey) await deleteDraft(draftKey);
       setDraftState('idle');
       showToast({
-        type: result.photoWarning ? 'error' : 'success',
+        type: result.photoWarning || result.videoWarning ? 'error' : 'success',
         message: result.photoWarning
           ? t('agent.editor.createdWithPhotoWarning')
-          : t('agent.editor.createdPendingReview'),
+          : result.videoWarning
+            ? t('agent.editor.createdWithVideoWarning')
+            : t('agent.editor.createdPendingReview'),
       });
       closeWithoutDiscarding();
       router.refresh();
@@ -692,6 +702,11 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
             </p>
           </div>
 
+          <div>
+            <span className={LABEL_CLASS}>{t('agent.editor.videos')}</span>
+            <ListingVideoPicker onStateChange={setVideoState} />
+          </div>
+
           <DialogFooter>
             <DialogClose asChild>
               <button type="button" className="u-press inline-flex h-11 items-center rounded-lg px-4 text-sm font-semibold text-ink-45 hover:bg-canvas-alt hover:text-ink">
@@ -703,7 +718,7 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
               disabled={pending}
               className="u-btn-primary u-press h-11 rounded-lg bg-blue px-5 text-sm font-bold text-white disabled:opacity-60"
             >
-              {pending ? 'Publication en cours…' : offline && draftKey ? t('agent.drafts.publishWhenOnline') : 'Publier l’annonce'}
+              {pending ? 'Publication en cours…' : videoState.busy ? t('agent.editor.videoWaitPublish') : offline && draftKey ? t('agent.drafts.publishWhenOnline') : 'Publier l’annonce'}
             </button>
           </DialogFooter>
         </form>

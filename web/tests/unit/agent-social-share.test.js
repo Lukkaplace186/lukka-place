@@ -57,7 +57,7 @@ test('the kit: agentPage for an agent (with their id and code), none for the tea
   // \r?: a Windows checkout (core.autocrlf) or a VPS copy may hold CRLF.
   assert.match(kit, /\r?\n    agentPage,\r?\n/);
   const actions = read('app/compte/agent/shareActions.js');
-  assert.match(actions, /buildShareKit\(listing, \{ refCode: await ensureAgentPartnerCode\(agentId\), agentId \}\)/);
+  assert.match(actions, /buildShareKit\(listing, \{ refCode: await ensureAgentShareCode\(agentId\), agentId \}\)/);
   assert.match(actions, /buildShareKit\(listing, \{ refCode, agentId \}\)/);
   assert.doesNotMatch(read('app/admin/listings/shareActions.js'), /agentId/, 'the team kit names no agent page');
 });

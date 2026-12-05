@@ -51,7 +51,7 @@ test('both actions require agents.manage and record who did it; the engine is re
   assert.match(api, /\/admin\/agents\/\$\{encodeURIComponent\(agentId\)\}\/whatsapp-numbers`, \{\s*method: 'POST'/);
   assert.match(api, /method: 'DELETE'/);
   const page = read('app/admin/agents/[id]/page.js');
-  assert.match(page, /<AgentWhatsAppNumbers[\s\S]*?canManage=\{can\(session\?\.role, 'agents\.manage'\)\}/);
+  assert.match(page, /<AgentWhatsAppNumbers[\s\S]*?canManage=\{can\(session, 'agents\.manage'\)\}/);
 });
 
 test('no public page reaches the linking actions', () => {

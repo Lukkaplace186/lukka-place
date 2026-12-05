@@ -8,6 +8,8 @@ import { getCollectionTiles, getLukkaIndex, getPriceGuides } from '@/lib/browseF
 import { listPublicPostSlugs } from '@/lib/blog';
 import { toEnglishPath } from '@/lib/localePaths';
 import { listingPath } from '@/lib/listingSlug';
+import { getSitemapAgents } from '@/lib/agencies';
+import { agentSitemapEntries } from '@/lib/agentProfileSeo';
 
 const PROJECT_PAGES = ['/projets', '/promoteurs'];
 
@@ -25,7 +27,7 @@ export default async function sitemap() {
   const { publicProjects, publicBlog } = await getFeatureFlags();
 
   // A sitemap that fails to build must still list the pages it can.
-  const [listings, facets, projects, posts, priceGuides, collections, lukkaIndex] = await Promise.all([
+  const [listings, facets, projects, posts, priceGuides, collections, lukkaIndex, agents] = await Promise.all([
     getSitemapListings().catch((err) => {
       console.error('[sitemap] listings unavailable', err);
       return [];
@@ -44,6 +46,9 @@ export default async function sitemap() {
     getPriceGuides(),
     getCollectionTiles(),
     getLukkaIndex(),
+    // Agent profiles with a public live listing; never a demo or test
+    // account (lib/agencies.js getSitemapAgents, never throws).
+    getSitemapAgents(),
   ]);
   // lastModified only where a real date exists (2026-11-21, marketing plan):
   // "now" on every request taught Google to ignore the dates. The home page
@@ -89,6 +94,8 @@ export default async function sitemap() {
       changeFrequency: 'monthly',
       priority: 0.6,
     })),
+    // lastModified = the agent's latest listing activity (2026-11-21).
+    ...agentSitemapEntries(agents, base),
     ...projects.map(({ slug, updated_at: updatedAt }) => ({
       url: `${base}/projets/${slug}`,
       lastModified: updatedAt ? new Date(updatedAt) : undefined,

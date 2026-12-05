@@ -1,43 +1,34 @@
 'use client';
 
 import Link from '@/components/IntentLink';
-import { m } from 'motion/react';
-import { Bell, ChevronRight, CircleDollarSign, History, Sparkles } from 'lucide-react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Bell, CircleDollarSign, History, LocateFixed, Sparkles } from 'lucide-react';
 import SearchBar from './SearchBar';
 import AppHomeHero from './app/AppHomeHero';
 import AppListingCard from './app/AppListingCard';
 import AppRailCard from './app/AppRailCard';
 import AppPromoCarousel from './app/AppPromoCarousel';
-import HomeMarketExplorer from './HomeMarketExplorer';
-import { ChartBars, ChartContainer } from './ui/chart';
+import AppMapWarmup from './app/AppMapWarmup';
+import MarketDashboard from './MarketDashboard';
+import RecentlyViewed from './RecentlyViewed';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { frNumber } from '@/lib/format';
+import { ALL_CITIES, DEFAULT_CITY, communeLabel } from '@/lib/cities';
+import { cityCommuneChips, communeResultsHref } from '@/lib/placeSuggestions';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { localizeHref } from '@/lib/localePaths';
+import { getEmptyRecentSearches, readRecentSearches, subscribeRecentSearches } from '@/lib/searchHistory';
 
-// The screen's one entrance: the title and its line (AppHomeHero), then the
-// search card settling onto the photo, then the rail's cards sliding in from
-// the right, one after the other. Transform only, never opacity (the same
-// rule as the website hero's .u-hero-settle): the server HTML is what a phone
-// on 3G shows until the JavaScript arrives, and opacity 0 there would be a
-// blank search screen.
-const rise = {
-  hidden: { y: 18 },
-  shown: (i = 0) => ({ y: 0, transition: { delay: 0.06 * i, type: 'spring', stiffness: 260, damping: 30 } }),
-};
-const slide = {
-  hidden: { x: 36 },
-  shown: (i = 0) => ({ x: 0, transition: { delay: 0.16 + 0.05 * i, type: 'spring', stiffness: 220, damping: 28 } }),
-};
-// Further down, a section settles as it comes into view, once. It answers the
-// scroll, and it is only a short move: the content is in the HTML either way.
-const settle = {
-  initial: { y: 28 },
-  whileInView: { y: 0 },
-  viewport: { once: true, margin: '0px 0px -12% 0px' },
-  transition: { type: 'spring', stiffness: 200, damping: 28 },
-};
-
+// No entrance on the home's first screen (2026-12-03). The server HTML drew
+// the search card 18px low and the rail 36px to the right until the motion
+// code arrived, then they sprang into place 1–7 s later on 3G, under a finger
+// already reaching for the search box (measured with the fix-layout-shift
+// skill's recordings on Slow 4G). The hero keeps its scroll parallax.
 const RAIL_SIZE = 5;
+// Commune chips under the search card: the chosen city's busiest.
+const CHIP_COUNT = 8;
+// After the guides: three more homes, then a button to all of them.
+const MORE_SIZE = 3;
 const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
 
 /**
@@ -45,20 +36,24 @@ const SECTION_TITLE = 'text-[1.0625rem] font-bold text-ink';
  * 2026-11-12 from the owner's reference layouts so homes carry it: the
  * website's hero photograph with the title and the real number of live
  * listings (AppHomeHero), the compact search card on its lower edge, the
- * newest listings as a rail of large photos, three small shortcut tiles
- * (alerts, "Trouver pour moi", the price guide), the popular communes as a
- * quiet row, more recent listings, then "Où chercher".
+ * newest listings as a rail of large photos, then (regrouped 2026-12-04,
+ * owner: "flow all over the place", "zoomed in") in this order: one chip
+ * row under the search (near me, resume, the popular communes with counts),
+ * the newest homes, the guides and news, the rent dashboard
+ * (MarketDashboard), three shortcut tiles, three more homes and a button to all of
+ * them. Prices 20 px, list photos 16:10.
  *
- * Every figure is real: `liveCount` is the public listing count, the saved
- * search is the customer's own, the cards are live listings with their own
+ * Every figure is real: the search button's count is the live search's, the
+ * saved search is the customer's own, the cards are live listings with their own
  * photos, the communes come from the database. Each part renders nothing
  * when its data is missing.
  */
 export default function AppHomeTop({
-  liveCount = 0,
   propertyTypes = [],
   communes = [],
   initialCount = null,
+  // Each city's live count per tab, for the card's city select ("Lubumbashi (21)").
+  cityCounts = null,
   savedSearch = null,
   listings = [],
   heroImage = null,
@@ -69,8 +64,24 @@ export default function AppHomeTop({
 }) {
   const t = useT();
   const locale = useLocale();
+  // The city chosen on the search card (SearchBar reports it): the commune
+  // chips are that city's, busiest first ("Toutes les villes": the busiest
+  // anywhere). `communes` holds every city's, most listings first.
+  const [ville, setVille] = useState(DEFAULT_CITY);
+  const chips = useMemo(() => cityCommuneChips(communes, ville, CHIP_COUNT), [communes, ville]);
   const rail = listings.slice(0, RAIL_SIZE);
-  const more = listings.slice(RAIL_SIZE);
+  // "Reprendre" (app design 2026-11-26, the mockup's "continue where you left
+  // off"): the latest saved search when the customer has one, else the last
+  // search made on this phone (lib/searchHistory.js, written by FilterBar).
+  // The server and the first render see no local history, so a guest's line
+  // appears just after hydration; it never replaces a saved search.
+  const recent = useSyncExternalStore(subscribeRecentSearches, readRecentSearches, getEmptyRecentSearches);
+  const resume = savedSearch
+    ? { href: `/listings?${savedSearch.query || ''}`, label: savedSearch.label || t('appShell.home.continueFallback') }
+    : recent[0]?.href?.startsWith('/listings?')
+      ? { href: recent[0].href, label: recent[0].label }
+      : null;
+  const more = listings.slice(RAIL_SIZE, RAIL_SIZE + MORE_SIZE);
   const shortcuts = [
     { href: '/favoris?onglet=recherches', Icon: Bell, label: t('appShell.home.shortcuts.searches') },
     { href: '/trouver-pour-moi', Icon: Sparkles, label: t('appShell.home.shortcuts.find') },
@@ -79,29 +90,75 @@ export default function AppHomeTop({
 
   return (
     <>
-      <AppHomeHero image={heroImage} liveCount={liveCount} />
+      <AppHomeHero image={heroImage} />
+      {/* Opening the map no longer waits for its code and Google's script. */}
+      <AppMapWarmup />
 
-      <m.div variants={rise} initial="hidden" animate="shown" custom={2} className="relative z-20 -mt-14 px-4">
-        <SearchBar propertyTypes={propertyTypes} communes={communes} initialCount={initialCount} compact />
-      </m.div>
+      <div className="relative z-20 -mt-14 px-4">
+        <SearchBar
+          propertyTypes={propertyTypes}
+          communes={communes}
+          initialCount={initialCount}
+          cityCounts={cityCounts}
+          onVilleChange={setVille}
+          compact
+        />
+      </div>
 
-      {/* Back to the customer's latest saved search: one quiet line, theirs only. */}
-      {savedSearch ? (
+      {/* ONE row of chips right under the search card (2026-12-04, the
+          regrouped home): "Biens près de moi", which opens the map and
+          locates the phone there (ListingsMap, ?pres=1; the position never
+          leaves the phone), back to the latest saved search or the last
+          search made here, then the popular communes with their live count
+          (cachedPopularCommunes) of the city chosen on the card. One of
+          Kinshasa's 24 opens its guide (/commune/<slug>); a commune of another
+          city opens its results in that city. The row fades at its right edge
+          so a cut-off chip reads as "more". */}
+      <nav
+        aria-label={ville === ALL_CITIES ? t('home.search.popularCommunes') : t('home.search.popularCommunesIn', { city: ville })}
+        className="no-scrollbar fade-end mt-3 flex gap-2 overflow-x-auto pl-4 pr-8"
+      >
         <Link
-          href={localizeHref(`/listings?${savedSearch.query || ''}`, locale)}
-          className="mx-4 mt-2 flex min-h-11 items-center gap-2 px-1 text-[0.8125rem] text-ink-70 active:text-ink"
+          href={localizeHref('/listings?view=map&pres=1', locale)}
+          className="u-press u-chip border-blue-tint bg-blue-tint font-semibold text-blue-deep"
         >
-          <History strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-45" />
-          <span className="min-w-0 flex-1 truncate">
-            {t('appShell.home.resume')}{' '}
-            <span className="font-semibold text-ink">{savedSearch.label || t('appShell.home.continueFallback')}</span>
-          </span>
-          <ChevronRight strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-35" />
+          <LocateFixed strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none" />
+          <span className="whitespace-nowrap">{t('appShell.home.nearMe')}</span>
         </Link>
-      ) : null}
+        {resume ? (
+          <Link href={localizeHref(resume.href, locale)} className="u-press u-chip max-w-[14rem]">
+            <History strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" className="h-4 w-4 flex-none text-ink-45" />
+            {/* The clock says "resume"; the word stays for screen readers so the
+                search's own name gets the room. */}
+            <span className="min-w-0 truncate">
+              <span className="sr-only">{t('appShell.home.resume')} </span>
+              {resume.label}
+            </span>
+          </Link>
+        ) : null}
+        {chips.map(({ commune, count, guideSlug }) => (
+          <Link
+            key={commune}
+            href={localizeHref(guideSlug ? `/commune/${guideSlug}` : communeResultsHref(commune), locale)}
+            className="u-press u-chip"
+          >
+            {communeLabel(commune)}
+            {Number.isFinite(Number(count)) && Number(count) > 0 ? (
+              <span className="u-tabular font-normal text-ink-45">{frNumber(Number(count))}</span>
+            ) : null}
+          </Link>
+        ))}
+      </nav>
 
+      {/* "Récemment consultés" (2026-11-27): the homes opened on this phone,
+          the website home's slim strip, from two up (components/RecentlyViewed.js,
+          local only — nothing on the server). */}
+      <RecentlyViewed variant="app" minItems={2} className="px-4 pt-7" />
+
+      {/* 28px between sections, 12px from a heading to its content, the
+          16px gutter everywhere (2026-12-05 spacing pass). */}
       {rail.length ? (
-        <section className={savedSearch ? 'pt-3' : 'pt-7'}>
+        <section className="pt-7">
           <div className="mb-3 flex items-baseline justify-between px-4">
             <h2 className={SECTION_TITLE}>{t('appShell.home.latest')}</h2>
             <Link href={localizeHref('/listings', locale)} className="u-hit relative text-[0.875rem] font-semibold text-blue-deep">
@@ -112,37 +169,41 @@ export default function AppHomeTop({
               one leaves a gutter too, so it can come fully into view. */}
           <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
             {rail.map((listing, index) => (
-              <m.div key={listing.id} variants={slide} initial="hidden" animate="shown" custom={index} className="flex-none snap-start">
+              <div key={listing.id} className="flex-none snap-start">
                 <AppRailCard listing={listing} priority={index === 0} />
-              </m.div>
+              </div>
             ))}
           </div>
         </section>
       ) : null}
 
-      {/* The rental market in figures (owner, 2026-11-13): the website's own
-          block — commune pills, the median, the middle half of the listings,
-          the 1-to-4-bedroom bars, and the way to the full guide. */}
+      {/* The card slot, right after the first homes (owner, 2026-12-04: the
+          blog sat under the price chart, two screens down): Lukka Place's
+          guides and news today, partner agencies later. */}
+      {promo.length ? (
+        <div className="pt-7">
+          <AppPromoCarousel title={t('appShell.home.promoTitle')} moreHref="/guides" moreLabel={t('appShell.home.seeAll')} items={promo} />
+        </div>
+      ) : null}
+
+      {/* The rent dashboard (2026-12-04, owner: "much stronger than the
+          static table"): the market block with the commune's rentals and an
+          alert, the same card as the price screen and the website's landing
+          page (components/MarketDashboard.js). Kinshasa's communes the price
+          guide speaks for; nothing when there are none. */}
       {market.length ? (
-        <section className="px-4 pt-8">
+        <section className="px-4 pt-7">
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <h2 className={SECTION_TITLE}>{t('home.market.title')}</h2>
             <Link href={localizeHref('/combien-coute', locale)} className="u-hit relative flex-none text-[0.875rem] font-semibold text-blue-deep">
               {t('appShell.home.marketAll')}
             </Link>
           </div>
-          <HomeMarketExplorer communes={market} note={t('home.market.note')} />
+          <MarketDashboard communes={market} note={t('home.market.note')} entry="app_home_market" alert={false} />
         </section>
       ) : null}
 
-      {/* The card slot: Lukka Place's guides and news today, partner agencies later. */}
-      {promo.length ? (
-        <div className="pt-8">
-          <AppPromoCarousel title={t('appShell.home.promoTitle')} moreHref="/guides" moreLabel={t('appShell.home.seeAll')} items={promo} />
-        </div>
-      ) : null}
-
-      <div className="space-y-8 px-4 pb-6 pt-8">
+      <div className="space-y-7 px-4 pb-6 pt-7">
         {/* Shortcuts, always there: three small tiles. */}
         <nav aria-label={t('appShell.home.shortcuts.label')} className="grid grid-cols-3 gap-2.5">
           {shortcuts.map(({ href, Icon, label }) => (
@@ -157,51 +218,25 @@ export default function AppHomeTop({
           ))}
         </nav>
 
-        {/* The popular communes: real names with listings behind them
-            (cachedPopularCommunes). One of Kinshasa's 24 opens its guide
-            (/commune/<slug>); a commune of another city opens its results. */}
-        {communes.length > 0 ? (
-          <nav aria-label={t('home.search.popularCommunes')} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-            {communes.map(({ commune, guideSlug }) => (
-              <Link
-                key={commune}
-                href={localizeHref(guideSlug ? `/commune/${guideSlug}` : `/listings?commune=${encodeURIComponent(commune)}`, locale)}
-                className="u-hit relative flex h-9 shrink-0 items-center rounded-full bg-canvas-deep px-3.5 text-[0.8125rem] font-medium text-ink-70 active:text-ink"
-              >
-                {commune}
-              </Link>
-            ))}
-          </nav>
-        ) : null}
-
+        {/* Three more homes, then the way to all of them (2026-12-04: the
+            list used to run on to the bottom of the page). */}
         {more.length ? (
           <section>
             <h2 className={`mb-3 ${SECTION_TITLE}`}>{t('appShell.home.more')}</h2>
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {more.map((listing) => (
                 <AppListingCard key={listing.id} listing={listing} />
               ))}
             </div>
+            <Link
+              href={localizeHref('/listings', locale)}
+              className="u-press mt-4 flex h-12 items-center justify-center rounded-xl border border-blue-tint bg-blue-tint text-[0.9375rem] font-bold text-blue-deep"
+            >
+              {t('appShell.home.allListings')}
+            </Link>
           </section>
         ) : null}
 
-        {/* Où chercher: the live listing count per commune (the search card's own
-            popular communes), each row opening that commune's results. */}
-        {communes.length >= 3 ? (
-          <m.section {...settle}>
-            <h2 className={`mb-3 ${SECTION_TITLE}`}>{t('appShell.home.whereTitle')}</h2>
-            <ChartContainer caption={t('appShell.home.whereCaption')}>
-              <ChartBars
-                data={communes.slice(0, 6).map((c) => ({
-                  label: c.commune,
-                  value: c.count,
-                  href: localizeHref(`/listings?commune=${encodeURIComponent(c.commune)}`, locale),
-                }))}
-                highlight={communes[0]?.commune}
-              />
-            </ChartContainer>
-          </m.section>
-        ) : null}
       </div>
     </>
   );

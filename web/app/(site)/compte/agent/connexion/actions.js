@@ -1,6 +1,8 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { recordAdEventFromAction } from '@/lib/adServerContext';
+import { registrationAdEvent } from '@/lib/adTrackingRules';
 import { phoneFromForm } from '@/lib/phone';
 import {
   getAgentByPhone,
@@ -86,6 +88,8 @@ export async function agentLoginAction(_prevState, formData) {
   if (!agent.phone_verified_at && (await consumeProofAtLogin({ role: 'agent', id: agent.id, phone }))) {
     await consumeAgentOtp(agent.id);
     await recordAgentLoginAttempt(agent.id, 'whatsapp_verified');
+    // First proof of the number = the agent's sign-up completed (reg-a-<id>). Never throws.
+    await recordAdEventFromAction({ ...registrationAdEvent('agent', agent.id), phone });
     agent.phone_verified_at = new Date();
   }
   // Signed in now, or sent on to prove the number first (the console shows

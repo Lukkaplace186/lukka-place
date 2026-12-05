@@ -84,9 +84,12 @@ export async function submitGuestRequestAction(_prev, formData) {
   }
 
   const { request } = parsed;
+  // City-wide ("Toute la ville", lib/guestRequestRules.js GUEST_CITY_WIDE):
+  // no commune, the city's agencies are asked; the agency reads the city.
+  const place = request.commune || `${request.city} (toute la ville)`;
   const base = buildRequirementsSummary({
     transactionType: request.transactionType,
-    communes: [request.commune],
+    communes: [place],
     bedrooms: request.bedrooms ? String(request.bedrooms) : '',
     budgetMax: request.budgetMax ? String(request.budgetMax) : '',
   });
@@ -108,8 +111,9 @@ export async function submitGuestRequestAction(_prev, formData) {
       source: GUEST_REQUEST_SOURCE,
       requirementsSummary,
       transactionType: request.transactionType,
-      commune: request.commune,
-      communes: [request.commune],
+      commune: request.commune || undefined,
+      communes: request.commune ? [request.commune] : [],
+      city: request.city || undefined,
       priceMax: request.budgetMax,
       bedrooms: request.bedrooms,
       moveStory: story || undefined,
@@ -135,7 +139,7 @@ export async function submitGuestRequestAction(_prev, formData) {
   return {
     status: 'sent',
     last4: phone.slice(-4),
-    commune: request.commune,
+    commune: request.commune || request.city,
     account: account.status === 'skipped' ? (account.reason === 'no_name' ? 'offer' : null) : account.status,
   };
 }

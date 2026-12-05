@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from '@/components/LocaleLink';
 import { CheckCircle2, X } from 'lucide-react';
 import { WELCOME_COOKIE } from '@/lib/newAccountWelcome';
-import { ICON_STROKE_WIDTH } from '@/lib/constants';
+import { ICON_STROKE_WIDTH } from '@/lib/iconStyle';
 import { useT } from '@/lib/i18n/client';
 
 const SHOWN_FOR_MS = 12 * 1000;

@@ -19,5 +19,10 @@
     <p>Lukka Place a besoin d’internet pour afficher les annonces et votre espace. Vérifiez votre connexion puis réessayez.</p>
     <button type="button" onclick="window.location.replace('https://lukkaplace.com/app')">Réessayer</button>
   </main>
+  <script>
+    // The launch screen waits for the page to say it has drawn
+    // (web components/AppLaunchReady.js); this page has drawn.
+    try { window.Capacitor && window.Capacitor.Plugins.SplashScreen.hide(); } catch (e) {}
+  </script>
 </body>
 </html>

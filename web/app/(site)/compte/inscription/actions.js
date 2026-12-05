@@ -15,6 +15,9 @@ import { recordWebSignupAttribution } from '@/lib/accountAcquisition';
 import { normalisePartnerCode } from '@/lib/partnerRules';
 import { findActivePartnerByCode } from '@/lib/partners';
 import { recordAdEventFromAction } from '@/lib/adServerContext';
+import { registrationParams } from '@/lib/adTrackingRules';
+import { queuePlausibleGoal } from '@/lib/plausibleGoalServer';
+import { PLAUSIBLE_GOALS } from '@/lib/plausibleGoals';
 import { parseMoveProject } from '@/lib/moveProjectRules';
 import { saveProjectAndAlert } from '@/lib/moveProjects';
 import { autoSendMoveProject } from '@/lib/moveProjectRequest';
@@ -173,6 +176,7 @@ export async function signupAction(_prevState, formData) {
   if (hasAnswers) {
     const { saved, id, alert } = await saveProjectAndAlert(Number(customer.id), project, await getT());
     console.log(`[move-project] signup customer #${customer.id} saved=${saved} project=${id ?? 'none'} alert=${alert || 'none'} steps=${project.answeredSteps.length}`);
+    if (alert === 'added') await queuePlausibleGoal(PLAUSIBLE_GOALS.ALERT_CREATED, { phone, props: { from: 'move_project' } });
     if (saved && id != null) {
       projectHref = `/compte/client/projet/${id}?nouveau=1`;
       // The project goes to agencies straight away (owner, 2026-11-16: it used
@@ -193,7 +197,9 @@ export async function signupAction(_prevState, formData) {
   await claimRecentContactTaps(customer.id);
   // The ad platforms' CompleteRegistration used to fire at the code step,
   // which no longer exists: an account created is a registration completed.
-  await recordAdEventFromAction({ name: 'CompleteRegistration', eventId: `reg-c-${customer.id}`, phone });
+  await recordAdEventFromAction({ name: 'CompleteRegistration', eventId: `reg-c-${customer.id}`, phone, params: registrationParams('customer') });
+  // Plausible goal, fired on the page this redirects to (lib/plausibleGoals.js). Never throws.
+  await queuePlausibleGoal(PLAUSIBLE_GOALS.ACCOUNT_CREATED, { phone, props: { method: 'password' } });
 
   // Someone who told us about their move lands on it, with the homes that
   // match — unless a gate sent them here from somewhere they want to return to.

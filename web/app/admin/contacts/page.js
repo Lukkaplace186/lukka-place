@@ -4,7 +4,7 @@ import { getAdminSession } from '@/lib/adminSession';
 import { can } from '@/lib/adminRoles';
 import { buildHref, firstParam, parsePage } from '@/lib/adminPagination';
 import {
-  CONTACT_CHANNELS, CONTACT_WANTS, CONTACT_WINDOWS, contactWindow, filterContactRows, summariseContactRows,
+  CONTACT_CHANNELS, CONTACT_WANTS, CONTACT_WINDOWS, UNANSWERED_PARAM, contactWindow, filterContactRows, summariseContactRows,
 } from '@/lib/contactLog';
 import { getContactLabels, loadContactLog } from '@/lib/contactLogLoader';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
@@ -49,23 +49,27 @@ export default async function AdminContactsPage({ searchParams }) {
   const agentId = Number.parseInt(firstParam(raw.agent), 10) || null;
   // What the customer asked for: a visit, information, or not known (lib/contactLog.js).
   const wants = CONTACT_WANTS.includes(firstParam(raw.wants)) ? firstParam(raw.wants) : null;
+  // « Sans réponse »: an agent answer was expected and none is recorded (lib/contactLog.js isUnanswered).
+  const unanswered = firstParam(raw.reponse) === UNANSWERED_PARAM;
   const paging = parsePage(raw);
   const params = Object.fromEntries(
-    ['days', 'channel', 'known', 'q', 'agent', 'wants', 'page', 'size'].map((key) => [key, firstParam(raw[key]) || undefined]),
+    ['days', 'channel', 'known', 'q', 'agent', 'wants', 'reponse', 'page', 'size'].map((key) => [key, firstParam(raw[key]) || undefined]),
   );
   const session = await getAdminSession();
   const canExport = can(session, 'data.export');
 
   const { rows, errors, capped } = await loadContactLog({ days });
-  const filtered = filterContactRows(rows, { channel, agentId, known, q, wants });
-  const summary = summariseContactRows(filterContactRows(rows, { agentId, known, q, wants }));
+  const filtered = filterContactRows(rows, { channel, agentId, known, q, wants, unanswered });
+  const summary = summariseContactRows(filterContactRows(rows, { agentId, known, q, wants, unanswered }));
+  const unansweredCount = filterContactRows(rows, { channel, agentId, known, q, wants, unanswered: true }).length;
   // The "asks for" cards count across every intent, so the other two stay visible when one is picked.
-  const wantsSummary = summariseContactRows(filterContactRows(rows, { channel, agentId, known, q }));
+  const wantsSummary = summariseContactRows(filterContactRows(rows, { channel, agentId, known, q, unanswered }));
   const pageRows = filtered.slice(paging.offset, paging.offset + paging.limit);
   const { names, listings, projects } = await getContactLabels(agentId ? [...pageRows, { agentId }] : pageRows);
   const agentName = (id) => names.get(id)?.name || t('admin.interactions.agentFallback', { id });
   const exportQuery = new URLSearchParams(Object.entries({
     days: String(days), channel, known: known ? '1' : null, q, agent: agentId ? String(agentId) : null, wants,
+    reponse: unanswered ? UNANSWERED_PARAM : null,
   }).filter(([, v]) => v)).toString();
 
   return (
@@ -102,6 +106,13 @@ export default async function AdminContactsPage({ searchParams }) {
           <div className="u-stat text-ink">{fmt(summary.total)}</div>
           <p className="u-micro text-ink-70">{t('admin.contacts.known', { known: fmt(summary.known), total: fmt(summary.total) })}</p>
           {summary.repeats ? <p className="u-micro text-ink-45">{t('admin.contacts.repeats', { count: fmt(summary.repeats) })}</p> : null}
+          <Link
+            href={buildHref(PATH, params, { reponse: unanswered ? '' : UNANSWERED_PARAM, page: '' })}
+            aria-current={unanswered ? 'true' : undefined}
+            className={`u-micro-strong self-start rounded-full px-2.5 py-1 ${unanswered ? 'bg-ink text-white' : 'bg-warning-tint text-warning-ink hover:underline'}`}
+          >
+            {t('admin.contacts.unanswered.count', { count: fmt(unansweredCount) })}
+          </Link>
         </div>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {CONTACT_CHANNELS.map((key) => (
@@ -162,13 +173,20 @@ export default async function AdminContactsPage({ searchParams }) {
               },
               {
                 type: 'select',
+                param: 'reponse',
+                label: t('admin.contacts.unanswered.filter'),
+                allLabel: t('admin.contacts.unanswered.all'),
+                options: [{ value: UNANSWERED_PARAM, label: t('admin.contacts.unanswered.only') }],
+              },
+              {
+                type: 'select',
                 param: 'known',
                 label: t('admin.contacts.customer'),
                 allLabel: t('admin.contacts.customerAll'),
                 options: [{ value: '1', label: t('admin.contacts.customerKnownOnly') }],
               },
             ]}
-            resetKeys={['q', 'channel', 'known', 'agent', 'wants']}
+            resetKeys={['q', 'channel', 'known', 'agent', 'wants', 'reponse']}
           />
           {canExport ? (
             <a

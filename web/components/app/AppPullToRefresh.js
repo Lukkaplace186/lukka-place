@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
+import { appHaptic } from '@/lib/appBridge';
 import { frenchPathOf } from '@/lib/localePaths';
 import { pullDecision, pullsToRefresh, PULL_THRESHOLD } from '@/lib/appPullRules';
 
@@ -26,6 +27,7 @@ export default function AppPullToRefresh() {
   const enabled = pullsToRefresh(pathname);
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshPending, startRefresh] = useTransition();
   const start = useRef(null);
   const distance = useRef(0);
 
@@ -35,8 +37,15 @@ export default function AppPullToRefresh() {
     function blocked(target) {
       if (!(target instanceof Element)) return true;
       if (document.querySelector('[role="dialog"]')) return true;
+      // The map screen (its sheet is swiped down), anything marked data-no-pull.
+      if (/[?&]view=map(&|$)/.test(window.location.search)) return true;
       // Anything swiped sideways, the map, a text field.
-      return Boolean(target.closest('[data-card-photo], .overflow-x-auto, .gm-style, input, textarea, select'));
+      if (target.closest('[data-card-photo], [data-no-pull], .overflow-x-auto, .gm-style, input, textarea, select')) return true;
+      // A list scrolled inside the page (a sheet's rows): its own pull, not ours.
+      for (let node = target; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollTop > 0) return true;
+      }
+      return false;
     }
     function onStart(e) {
       start.current = null;
@@ -55,6 +64,8 @@ export default function AppPullToRefresh() {
         setPull(0);
         return;
       }
+      // One tick the moment letting go would refresh, as native lists do.
+      if (next >= PULL_THRESHOLD && distance.current < PULL_THRESHOLD) appHaptic('selection');
       distance.current = next;
       setPull(next);
     }
@@ -65,10 +76,11 @@ export default function AppPullToRefresh() {
       setPull(0);
       if (!reached) return;
       setRefreshing(true);
-      navigator.vibrate?.(10);
-      router.refresh();
-      // router.refresh() gives no signal when it lands; a short, honest spin.
-      window.setTimeout(() => setRefreshing(false), 900);
+      // The transition stays pending until the refreshed page has arrived, so
+      // the disc turns exactly as long as the refresh takes (at least 400ms,
+      // so a fast answer still reads as "done").
+      startRefresh(() => router.refresh());
+      window.setTimeout(() => setRefreshing(false), 400);
     }
 
     window.addEventListener('touchstart', onStart, { passive: true });
@@ -81,10 +93,11 @@ export default function AppPullToRefresh() {
       window.removeEventListener('touchend', onEnd);
       window.removeEventListener('touchcancel', onEnd);
     };
-  }, [enabled, router]);
+  }, [enabled, router, startRefresh]);
 
-  if (!enabled || (!pull && !refreshing)) return null;
-  const shown = refreshing ? PULL_THRESHOLD : pull;
+  const spinning = refreshing || refreshPending;
+  if (!enabled || (!pull && !spinning)) return null;
+  const shown = spinning ? PULL_THRESHOLD : pull;
   return (
     <div
       aria-hidden="true"
@@ -94,8 +107,8 @@ export default function AppPullToRefresh() {
       <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface text-blue shadow-[var(--shadow-md)]">
         <RefreshCw
           strokeWidth={2}
-          className={`h-5 w-5 ${refreshing ? 'motion-safe:animate-spin' : ''}`}
-          style={refreshing ? undefined : { transform: `rotate(${Math.round(shown * 3)}deg)`, opacity: Math.min(1, shown / PULL_THRESHOLD) }}
+          className={`h-5 w-5 ${spinning ? 'motion-safe:animate-spin' : ''}`}
+          style={spinning ? undefined : { transform: `rotate(${Math.round(shown * 3)}deg)`, opacity: Math.min(1, shown / PULL_THRESHOLD) }}
         />
       </span>
     </div>

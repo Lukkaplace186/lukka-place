@@ -32,6 +32,8 @@ fs.rmSync(UPLOADS, { recursive: true, force: true });
 
 process.env.DB_PATH = DB;
 process.env.UPLOADS_DIR = UPLOADS;
+// Media retries (services/mediaRetry.js) without the production waits.
+process.env.MEDIA_RETRY_DELAYS_MS = '0,0';
 process.env.PORT = '3200';
 // The webhook's delayed referral announcement must not reach out during the suite (§68 turns it on).
 process.env.REFERRAL_ANNOUNCE_ON_WRITE = 'off';
@@ -67,6 +69,10 @@ process.env.DB_USER = '';
 process.env.DB_PASSWORD = '';
 process.env.DB_NAME = '';
 process.env.DB_DRIVER = '';
+// The description writer makes a model call inside syncListingToPostgres;
+// off for the suite so it never eats a test's canned completion (§145 turns
+// it on with its own client).
+process.env.LISTING_DESCRIPTION_WRITER = 'off';
 // And for the delivery settings a production .env carries. They are read at
 // call time, so a real desk number or an approved template name would change
 // what every alert test sends (seen on the VPS, 2026-10-12: nine viewing tests
@@ -95,11 +101,9 @@ process.env.SUPABASE_STORAGE_BUCKET = '';
 // Short burst window so the suite runs fast; production defaults are 8s / 45s.
 process.env.GROUP_IDLE_MS = '120';
 process.env.GROUP_MAX_WAIT_MS = '1200';
-// A listing's text waits for its photos (20 s in production, §127).
-process.env.GROUP_TEXT_WAIT_MS = '120';
-// Off by default since 2026-11-21 (§127); the older sections check their wording.
-process.env.INTAKE_ACK = 'on';
-process.env.PUBLISH_RECEIPT = 'on';
+// A relay's text waits for its video (60 s / 90 s in production, §133).
+process.env.RELAY_TEXT_WAIT_MS = '120';
+process.env.RELAY_MAX_WAIT_MS = '1200';
 
 let passed = 0;
 let failed = 0;
@@ -138,6 +142,17 @@ function stubPackage(name, exports) {
 
 const openaiCalls = [];
 let nextCompletion = null;
+
+/**
+ * The buyer assistant's reply without the link finaliseBuyerLinks adds when
+ * the model gave none (2026-11-27) — for tests about routing, not wording.
+ */
+function stripFallbackLink(body) {
+  return String(body ?? '').replace(
+    /\n\n(?:Dites-nous ce que vous cherchez, des agences vous contactent :|Recevez sur WhatsApp chaque nouveau bien[^\n]*|Voir toutes les annonces sur Lukka Place :)\nhttps:\/\/\S+$/,
+    '',
+  );
+}
 
 function cannedCompletion(overrides = {}) {
   const payload = {
@@ -224,8 +239,6 @@ stubPackage('openai', FakeOpenAI);
 // ---------------------------------------------------------------------------
 
 const httpCalls = [];
-/** A sent message's text, plain or interactive (the intake card has buttons since §123). */
-const bodyOf = (call) => call?.data?.text?.body ?? call?.data?.interactive?.body?.text ?? '';
 
 // Fake media store — Chakra's real media endpoints (both the by-id /show route
 // and the attachments?mid= proxy) stream bytes back directly, one hop.
@@ -463,6 +476,25 @@ check('normaliseEntryCosts re-derives additive syntax from the agent\'s own word
   assert.strictEqual(twoTerms.advance_months, 1);
   assert.strictEqual(twoTerms.commission_months, null, 'an unstated commission stays NULL, never 0');
 });
+check('§143 a "+1" followed by "mois de commission" is the commission, not an advance (2026-11-30)', () => {
+  // #1887 "1000$×3+1 mois de commission" and #1848 "3+1 anticipatif + 1 mois
+  // de commission" were stored as 3+1 with no commission.
+  const named = openaiService.normaliseEntryCosts(
+    { deposit_months: 3, advance_months: 1, commission_months: null },
+    'Loyer 1000$×3+1 mois de commission',
+  );
+  assert.deepStrictEqual([named.deposit_months, named.advance_months, named.commission_months], [3, null, 1]);
+  const third = openaiService.normaliseEntryCosts(
+    { deposit_months: 3, advance_months: 1, commission_months: null },
+    'GARANTIE 3+1 ANTICIPATIF + 1 MOIS DE COMMISSION',
+  );
+  assert.deepStrictEqual([third.deposit_months, third.advance_months, third.commission_months], [3, 1, 1]);
+  const plain = openaiService.normaliseEntryCosts(
+    { deposit_months: null, advance_months: null, commission_months: null },
+    'Garantie 4+1, belle maison',
+  );
+  assert.deepStrictEqual([plain.deposit_months, plain.advance_months, plain.commission_months], [4, 1, null]);
+});
 check('an unqualified "N mois" becomes (N-1) advance + 1 guarantee', () => {
   const split = openaiService.normaliseEntryCosts(
     { deposit_months: 4, advance_months: null, commission_months: null },
@@ -510,15 +542,10 @@ check('"pas 3+1+1 mais 2+1+1" keeps the model\'s reading, never the first match'
   assert.strictEqual(repeated.deposit_months, 3, 'one expression written twice is still unambiguous');
 });
 check('short approvals publish without a model call; refusals and edits never do', () => {
-  // Widened 2026-11-21 (owner): any short yes publishes, never a correction or plain thanks.
-  for (const yes of ['OK', 'ok merci', 'Oui, merci !', "c'est correct", '👍', '👍🏾', 'oui vous pouvez publier',
-    'Okay', 'bien', 'Bon', 'très bien', "C'est bon", 'parfait', 'validé', 'vas-y', 'Allez-y', 'top', 'nickel',
-    'good', 'all good', 'Looks good', 'well', 'yes', 'done', 'fine', '👌', '✅', '🙏', 'ok 👍', 'tout est bon merci']) {
+  for (const yes of ['OK', 'ok merci', 'Oui, merci !', "c'est correct", '👍', '👍🏾', 'oui vous pouvez publier']) {
     assert.ok(webhookRouter.isAffirmative(yes), `"${yes}" should confirm`);
   }
-  for (const no of ['non', 'pas correct', "c'est pas correct", 'ok mais 3ch', 'ok 570', 'correct?', 'merci',
-    'merci beaucoup', 'thanks', 'oui, change le prix à 900$', 'bonjour', 'bien situé à Gombe', 'pas bon',
-    'bon ok 4 chambres', 'good morning']) {
+  for (const no of ['non', 'pas correct', "c'est pas correct", 'ok mais 3ch', 'ok 570', 'correct?']) {
     assert.ok(!webhookRouter.isAffirmative(no), `"${no}" must not confirm`);
   }
 });
@@ -776,7 +803,38 @@ check('cascadeCommuneChange with no commune yields an empty option list and a nu
 
 console.log('\n2. services/openai.js');
 
+// §144 (2026-12-01, site #1748): Auto-Fill's model wrote "Cette annonce ne
+// contient pas d'informations sur un bien immobilier spécifique." as the
+// description and the agent saved it. The engine drops it; web refuses it at save.
+check('§144 the "no listing here" sentence is recognised, an agent\'s real "ne contient pas de meubles" is not', () => {
+  const re = openaiService.NO_LISTING_DESCRIPTION;
+  assert.ok(re.test("Cette annonce ne contient pas d'informations sur un bien immobilier spécifique."));
+  assert.ok(re.test('Le texte ne contient aucune information sur le bien.'));
+  assert.ok(re.test('Ce message contient uniquement une image.'));
+  assert.ok(!re.test("L'appartement ne contient pas de meubles, il est vide et propre."));
+  assert.ok(!re.test('Terrain de 440 m² à vendre au Golf Plateau 2, Lubumbashi.'));
+});
+check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_DESCRIPTION)', () => {
+  const web = fs.readFileSync(path.join(__dirname, '..', 'web', 'lib', 'moderation.js'), 'utf8');
+  assert.ok(web.includes(`export const NO_LISTING_DESCRIPTION = ${openaiService.NO_LISTING_DESCRIPTION.toString()};`), 'the two copies differ');
+  const actions = fs.readFileSync(path.join(__dirname, '..', 'web', 'app', 'compte', 'agent', 'actions.js'), 'utf8');
+  assert.strictEqual((actions.match(/isExtractionFailureText\(description\)/g) || []).length, 2, 'create and update both refuse it');
+});
+
 (async () => {
+  await checkAsync('§144 Auto-Fill withholds the "no listing here" description and says so', async () => {
+    const body = (description) => ({ model: 'gpt-4o', usage: {}, choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ title_suggestion: 'Morcellement en vente', price: 35, description_fr: description, confidence: 0.4 }) } }] });
+    nextCompletion = body("Cette annonce ne contient pas d'informations sur un bien immobilier spécifique.");
+    const { extracted_data: withheld } = await openaiService.parseListingTextForForm('MORCELLEMENT EN VENTE VILLE DE LUBUMBASHI');
+    assert.strictEqual(withheld.description_fr, null);
+    assert.strictEqual(withheld.description_withheld, true);
+    assert.strictEqual(withheld.price, 35, 'the other fields are kept');
+    nextCompletion = body('Un terrain de 440 m² est à vendre au Golf Plateau 2, à Lubumbashi.');
+    const { extracted_data: kept } = await openaiService.parseListingTextForForm('Terrain 440 m² à vendre Golf Plateau 2');
+    assert.ok(kept.description_fr.startsWith('Un terrain'));
+    assert.ok(!kept.description_withheld);
+  });
+
   console.log('\n0b. Phone challenges and the agent digest (Postgres stubbed, run in sequence)');
   await checkAsync('a phone challenge is matched on the SENDER\'s number AND the code', async () => {
     const pgModule = require('../services/postgres');
@@ -3008,14 +3066,10 @@ console.log('\n2. services/openai.js');
   check('called gpt-4o exactly once', () => assert.strictEqual(openaiCalls.length - aiBefore, 1));
   check('saved exactly one listing', () =>
     assert.strictEqual(dbService.countListings() - rowsBefore, 1));
-  check('sends the "Bien reçu" ack, then the card (§123)', () => {
-    assert.strictEqual(httpCalls.length, 2);
-    assert.strictEqual(bodyOf(httpCalls[0]), webhookRouter.ACK_REPLY);
-  });
-  check('the card goes to the sender, built from the stored row', () => {
-    const card = httpCalls[httpCalls.length - 1];
-    assert.strictEqual(card.data.to, '243840000000');
-    assert.match(bodyOf(card), /Villa/);
+  check('sent exactly one Chakra reply', () => assert.strictEqual(httpCalls.length, 1));
+  check('reply went to the sender with the model-written text', () => {
+    assert.strictEqual(httpCalls[0].data.to, '243840000000');
+    assert.ok(httpCalls[0].data.text.body.includes('Annonce reçue'));
   });
   check('stored row is linked to the inbound wamid', () => {
     const found = dbService.findByWamid('wamid.E2E');
@@ -3322,7 +3376,7 @@ console.log('\n2. services/openai.js');
     const posts = httpCalls.filter((c) => c.method === 'post');
     assert.strictEqual(posts.length, 2, 'expected an immediate ack plus the real listing reply');
     assert.strictEqual(posts[0].data.to, '243850000000');
-    assert.strictEqual(bodyOf(posts[0]), webhookRouter.ACK_REPLY, 'first post should be the burst-start ack');
+    assert.ok(posts[0].data.text.body.includes('Message reçu'), 'first post should be the burst-start ack');
     assert.strictEqual(posts[1].data.to, '243850000000');
   });
 
@@ -3415,8 +3469,8 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(openaiCalls.length - aiBeforeImg, 1));
   check('4 photos become ONE database row', () =>
     assert.strictEqual(dbService.countListings() - rowsBeforeImg, 1));
-  check('4 photos get ONE card (after at most one "Bien reçu")', () =>
-    assert.strictEqual(httpCalls.filter((c) => c.method === 'post' && bodyOf(c) !== webhookRouter.ACK_REPLY).length, 1));
+  check('4 photos get ONE reply', () =>
+    assert.strictEqual(httpCalls.filter((c) => c.method === 'post').length, 1));
   check('all 4 images are sent to the vision model together', () => {
     const parts = lastUserParts();
     assert.strictEqual(parts.filter((p) => p.type === 'image_url').length, 4);
@@ -3581,7 +3635,7 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(row.agent_name, 'Agent Chakra');
   });
   check('reply is addressed to the msisdn', () => {
-    const posts = httpCalls.filter((c) => c.method === 'post' && bodyOf(c) !== webhookRouter.ACK_REPLY);
+    const posts = httpCalls.filter((c) => c.method === 'post');
     assert.strictEqual(posts.length, 1);
     assert.strictEqual(posts[0].data.to, '243860000000');
   });
@@ -3592,8 +3646,10 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(openaiCalls.length - before, 0);
   });
 
-  // Real image event: id AND a signed lookaside URL. The URL (proxied through
-  // Chakra by its `mid`) should be used, not the two-hop by-id route.
+  // Real image event: id AND a signed lookaside URL. With MEDIA_DIRECT_URL=on
+  // the URL (proxied through Chakra by its `mid`) is used first; off by
+  // default since 2026-11-26 (it 404'd on every try — §136).
+  process.env.MEDIA_DIRECT_URL = 'on';
   const LOOKASIDE_URL = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=2565531760616440';
   rowsBeforeImg = dbService.countListings();
   aiBeforeImg = openaiCalls.length;
@@ -3610,7 +3666,7 @@ console.log('\n2. services/openai.js');
   );
   await settle(700);
 
-  check('the direct media URL is fetched in ONE authenticated hop', () => {
+  check('with MEDIA_DIRECT_URL=on the direct media URL is fetched in ONE authenticated hop', () => {
     const gets = httpCalls.filter((c) => c.method === 'get');
     assert.strictEqual(gets.length, 1, 'should not use the media-id route');
     assert.strictEqual(gets[0].url, chakra.mediaAttachmentUrl('2565531760616440'));
@@ -3651,6 +3707,7 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(parts.filter((p) => p.type === 'image_url').length, 1);
   });
   mediaDownloadError = savedDownloadError;
+  delete process.env.MEDIA_DIRECT_URL;
 
   // -------------------------------------------------------------------------
   // 6e. Conversational edit loop, end to end
@@ -3737,10 +3794,13 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(dbService.countListings(), rowsBeforeEdit);
     assert.strictEqual(dbService.getListing(e2eDraft.id).price, 1100);
   });
+  // Since 2026-11-26 a reading that changes a fact shows the card (buttons)
+  // even without the correction flag; read the text from either shape.
+  const replyBodyLoop = (d) => d.text?.body || d.interactive?.body?.text || JSON.stringify(d);
   check('the agent gets the re-rendered summary, NOT the "send me a listing" rejection', () => {
     assert.strictEqual(httpCalls.length, 1);
-    const body = httpCalls[0].data.text.body;
-    assert.ok(body.includes('1100'), 'the reply must show the corrected value back');
+    const body = replyBodyLoop(httpCalls[0].data);
+    assert.match(body, /1[\s  .,]?100/, 'the reply must show the corrected value back (the card writes "1 100 $")');
     assert.ok(
       !/envoyez l'annonce avec le type de bien/i.test(body),
       'this is the regression: a working correction answered as if the message were junk',
@@ -3765,7 +3825,7 @@ console.log('\n2. services/openai.js');
   });
   check('the agent gets the updated card back, not a publication notice', () => {
     assert.strictEqual(httpCalls.length, 1);
-    assert.doesNotMatch(httpCalls[0].data.text.body, /^✅ \*Annonce bien reçue et en cours de modération !\*\n• /);
+    assert.doesNotMatch(replyBodyLoop(httpCalls[0].data), /^✅ \*Annonce bien reçue et en cours de modération !\*\n• /);
   });
 
   // Turn 4 — conversational approval. The model fallback publishes.
@@ -3942,13 +4002,10 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(bldDraft.parsed_json.units.length, 4);
   });
   check('the agent gets an itemised recap, not a single collapsed listing', () => {
-    const recap = httpCalls.filter((c) => bodyOf(c) !== webhookRouter.ACK_REPLY).pop();
-    const body = bodyOf(recap);
-    for (const needle of ['4 typologies', '1500$', '900$', '700$', '600$']) {
+    const body = httpCalls[0].data.text.body;
+    for (const needle of ['4 typologies', '1500$', '900$', '700$', '600$', '4 annonces liées']) {
       assert.ok(body.includes(needle), `recap missing "${needle}"`);
     }
-    // §123: one tap publishes all four; the model's own "Répondez OK" line gives way.
-    assert.deepStrictEqual(recap.data.interactive.action.buttons.map((b) => b.reply.title), ['Tout publier', 'Corriger']);
   });
 
   attachPhoto(bldDraft.id, 'building');
@@ -4377,7 +4434,7 @@ console.log('\n2. services/openai.js');
 
   await checkAsync('matchProperties never throws when the database is unconfigured', async () => {
     const result = await propertyMatching.matchProperties({ commune: 'Gombe', bedsMin: 2 });
-    assert.deepStrictEqual(result, { data: [], total: 0, widened: false, error: true });
+    assert.deepStrictEqual(result, { data: [], total: 0, widened: false, widenedTo: null, error: true });
   });
 
   // -------------------------------------------------------------------------
@@ -4390,11 +4447,11 @@ console.log('\n2. services/openai.js');
 
   console.log('\n13. services/openai.js buyer assistant (tool-calling)');
 
-  check('BUYER_TOOLS defines exactly the six product-spec tools', () => {
+  check('BUYER_TOOLS defines exactly the six product-spec tools, plus get_site_link (2026-11-27)', () => {
     const names = openaiService.BUYER_TOOLS.map((t) => t.function.name);
     assert.deepStrictEqual(names, [
       'search_properties', 'get_property', 'get_location',
-      'create_enquiry', 'request_viewing', 'handoff_to_agent',
+      'create_enquiry', 'request_viewing', 'handoff_to_agent', 'get_site_link',
     ]);
     for (const tool of openaiService.BUYER_TOOLS) {
       assert.strictEqual(tool.type, 'function');
@@ -4539,7 +4596,7 @@ console.log('\n2. services/openai.js');
     userMessage: 'Je cherche un appartement à Gombe',
   });
   check('a turn with no tool calls returns the model text directly after exactly one API call', () => {
-    assert.strictEqual(simpleTurn.reply, 'Bonjour ! Quel budget souhaitez-vous prévoir ?');
+    assert.strictEqual(stripFallbackLink(simpleTurn.reply), 'Bonjour ! Quel budget souhaitez-vous prévoir ?');
     assert.strictEqual(simpleTurn.iterations, 1);
     assert.deepStrictEqual(simpleTurn.toolCalls, []);
   });
@@ -4568,7 +4625,7 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(toolTurn.iterations, 2);
     assert.strictEqual(toolTurn.toolCalls.length, 1);
     assert.strictEqual(toolTurn.toolCalls[0].name, 'search_properties');
-    assert.strictEqual(toolTurn.reply, 'Rien à Gombe pour le moment, voulez-vous élargir la recherche ?');
+    assert.strictEqual(stripFallbackLink(toolTurn.reply), 'Rien à Gombe pour le moment, voulez-vous élargir la recherche ?');
   });
   check('the tool result actually reflects the real (unconfigured-DB) search_unavailable outcome, not a guess', () => {
     assert.deepStrictEqual(toolTurn.toolCalls[0].result, { error: 'search_unavailable' });
@@ -4678,7 +4735,7 @@ console.log('\n2. services/openai.js');
   check('sends exactly one WhatsApp reply, and it is the buyer assistant\'s own text — never the generic agent-intake reply', () => {
     assert.strictEqual(httpCalls.length, 1);
     assert.strictEqual(httpCalls[0].data.to, '243920000001');
-    assert.strictEqual(httpCalls[0].data.text.body, 'Je vérifie ce que nous avons à Gombe pour 2 chambres...');
+    assert.strictEqual(stripFallbackLink(httpCalls[0].data.text.body), 'Je vérifie ce que nous avons à Gombe pour 2 chambres...');
     assert.notStrictEqual(httpCalls[0].data.text.body, 'GENERIC_AGENT_REPLY_MUST_NOT_BE_SENT_TO_A_BUYER');
   });
 
@@ -5697,14 +5754,16 @@ console.log('\n2. services/openai.js');
     assert.strictEqual(row.agent_id, 91);
   });
 
-  check('a recognised agent gets the card alone: attributed silently, no account paragraph (§123)', () => {
-    const cards = httpCalls.filter((c) => bodyOf(c) !== webhookRouter.ACK_REPLY);
-    assert.strictEqual(cards.length, 1, 'expected exactly one card');
-    assert.doesNotMatch(bodyOf(cards[0]), /lié à votre compte/);
+  check('the agent is greeted by name and told the listing is on their account', () => {
+    assert.strictEqual(httpCalls.length, 1, 'expected exactly one Chakra reply');
+    const body = httpCalls[0].data.text.body;
+    assert.match(body, /Annonce reçue/);
+    assert.match(body, /Bonjour Sarah/);
+    assert.match(body, /lié à votre compte/);
   });
 
   check('a recognised agent is never also asked to register', () => {
-    assert.ok(httpCalls.every((c) => !/nom de votre agence/.test(bodyOf(c))));
+    assert.doesNotMatch(httpCalls[0].data.text.body, /nom de votre agence/);
   });
 
   httpCalls.length = 0;
@@ -7192,7 +7251,7 @@ console.log('\n2. services/openai.js');
     const names = sched.JOBS.map((j) => j.name);
     assert.deepStrictEqual(names, [
       'search-alerts', 'viewing-contact-check', 'viewing-sla', 'viewing-proposal-followup', 'viewing-checkin', 'viewing-agent-done', 'chat-notify', 'ops-health-alerts', 'listing-stats-rollup', 'draft-auto-submit', 'trusted-auto-approve', 'agent-daily-digest',
-      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'sqlite-backup',
+      'listing-availability-check', 'market-snapshot', 'ops-desk-keepalive', 'sales-commissions', 'pilot-extension', 'growth-daily', 'market-observations', 'move-request-followup', 'listing-auto-pause', 'lead-waves', 'push-fallback', 'visit-reminders', 'favorite-status', 'request-followup', 'instant-alerts', 'search-checkup', 'portal-daily', 'weekly-summary', 'monthly-market', 'unanswered-contacts-digest', 'listing-sync-retry', 'media-retry', 'sqlite-backup',
     ]);
   });
 
@@ -8426,7 +8485,8 @@ console.log('\n2. services/openai.js');
   }
   const noPlaces = fakePlaces({}).placesRequest;
   const BOX_QUERY = 'Lemba, Kinshasa, RD Congo';
-  const cascadeAsked = (google) => google.asked.filter((q) => q !== BOX_QUERY);
+  // Forward queries only: the box lookup and the reverse "is it in the commune" checks (address null) are not the cascade.
+  const cascadeAsked = (google) => google.asked.filter((q) => q !== BOX_QUERY && q !== null);
 
   /** A pg client that answers the coordinate read and records every statement. */
   function fakeCoordinateDb(existing) {
@@ -8466,6 +8526,26 @@ console.log('\n2. services/openai.js');
     const point = await geocoding.geocodeListingRow(geoRow, { apiKey: 'k', request: google.request, placesRequest: noPlaces, ignoreTable: true });
     assert.deepStrictEqual([point.lat, point.lng, point.query], [-4.401, 15.312, 'Righini, Lemba, Kinshasa, RD Congo']);
     assert.strictEqual(cascadeAsked(google).length, 2);
+  });
+  await checkAsync('a cascade answer Google places in another commune is refused (2026-11-27, #366 Limete in Masina)', async () => {
+    const google = fakeGoogle({
+      'Demiap, Righini, Lemba, Kinshasa, RD Congo': { lat: -4.3953, lng: 15.4165 },
+      'Righini, Lemba, Kinshasa, RD Congo': { lat: -4.401, lng: 15.312 },
+    });
+    const request = async (url) => {
+      const latlng = new URL(url).searchParams.get('latlng');
+      if (latlng) {
+        google.asked.push(null);
+        const name = Number(latlng.split(',')[1]) > 15.39 ? 'Masina' : 'Lemba';
+        return { status: 'OK', results: [{ address_components: [{ long_name: name }] }] };
+      }
+      return google.request(url);
+    };
+    const point = await geocoding.geocodeListingRow(geoRow, { apiKey: 'k', request, placesRequest: noPlaces, ignoreTable: true });
+    assert.deepStrictEqual([point.lat, point.lng, point.query], [-4.401, 15.312, 'Righini, Lemba, Kinshasa, RD Congo']);
+    const src = fs.readFileSync(path.join(__dirname, 'backfill-listing-coordinates.js'), 'utf8');
+    assert.match(src, /--clear-outside/);
+    assert.match(src, /SET latitude = NULL, longitude = NULL WHERE id = \$1 AND latitude = \$2 AND longitude = \$3/);
   });
   await checkAsync('a refused key throws instead of cascading to a vaguer query', async () => {
     const google = fakeGoogle({ 'Demiap, Righini, Lemba, Kinshasa, RD Congo': 'DENIED' });
@@ -9152,14 +9232,12 @@ console.log('\n2. services/openai.js');
     assert.ok(sql.includes('pk.number_of_property > 0'));
   });
 
-  check('the publish gate checks the limit after the photo gate and before anything is published', () => {
-    // §123: one gate for every confirmation path (services/draftPublish.js).
-    const source = fs.readFileSync(path.join(__dirname, '..', 'services', 'draftPublish.js'), 'utf8');
-    const photoGate = source.indexOf('hasVisualMedia(draft)');
-    const quotaAt = source.indexOf('checkQuotaForSender(');
-    const resendAt = source.indexOf('gateBeforePublish(');
-    const publishAt = source.indexOf('expandAndPublishListing(draft.id)');
-    assert.ok(photoGate > 0 && quotaAt > photoGate && resendAt > quotaAt && publishAt > resendAt);
+  check('the webhook checks the limit after the photo gate and before anything is published', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
+    const photoGate = source.indexOf('PHOTO_REQUIRED_REPLY, {');
+    const quotaAt = source.indexOf('listingQuota.checkQuotaForSender(from');
+    const publishAt = source.indexOf('expandAndPublishListing(pending.id)');
+    assert.ok(photoGate > 0 && quotaAt > photoGate && publishAt > quotaAt);
   });
 
   check('lead search matches name, number and commune, treats % and _ as text, and filters unassigned', () => {
@@ -11111,7 +11189,7 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(draft47.commune, null);
       assert.strictEqual(draft47.quartier, 'Funa');
       const replies = httpCalls.filter((c) => c.data?.to === AGENT47);
-      assert.ok(replies.some((c) => /existe à Barumbu et à Limete/.test(bodyOf(c))), 'the question was sent');
+      assert.ok(replies.some((c) => /existe à Barumbu et à Limete/.test(c.data.text?.body || '')), 'the question was sent');
     });
 
     httpCalls.length = 0;
@@ -11125,8 +11203,8 @@ console.log('\n2. services/openai.js');
       const after = dbService.getListing(draft47.id);
       assert.strictEqual(after.commune, 'Limete');
       assert.strictEqual(after.quartier, 'Funa', 'the quartier the agent wrote is kept');
-      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map(bodyOf);
-      assert.ok(replies.some((t) => /📍 Funa, Limete/.test(t)));
+      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map((c) => c.data.text?.body || '');
+      assert.ok(replies.some((t) => /\*Commune\* : Limete/.test(t)));
       assert.ok(!replies.some((t) => /existe à/.test(t)));
     });
 
@@ -11138,7 +11216,7 @@ console.log('\n2. services/openai.js');
       const row = dbService.findLatestPendingListing(AGENT47);
       assert.strictEqual(row.commune, 'Ngaliema');
       assert.strictEqual(row.parsed_json.commune_inferred_from, 'GB');
-      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map(bodyOf);
+      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map((c) => c.data.text?.body || '');
       assert.ok(replies.some((t) => /déduite de « GB »/.test(t)));
     });
   }
@@ -11560,8 +11638,8 @@ console.log('\n2. services/openai.js');
     await settle(400);
 
     check('a failed extraction tells the sender to resend instead of leaving them in silence', () => {
-      const replies = httpCalls.filter((c) => c.data?.to === AGENT52).map(bodyOf).filter((t) => t !== webhookRouter.ACK_REPLY);
-      assert.strictEqual(replies.length, 1, `expected one reply after the ack, got ${replies.length}`);
+      const replies = httpCalls.filter((c) => c.data?.to === AGENT52).map((c) => c.data.text?.body || '');
+      assert.strictEqual(replies.length, 1, `expected one reply, got ${replies.length}`);
       assert.match(replies[0], /renvoyer/);
       assert.strictEqual(dbService.countListings(), rowsBefore52, 'nothing is stored from a failed extraction');
     });
@@ -11953,20 +12031,329 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(openaiCalls.length, aiBefore55);
     });
 
+    // Chit-chat (intent "other") keeps the how-to; a real question goes to
+    // the service client since 2026-11-26 (§139 below).
+    const chat55 = () => {
+      const c = notListing55();
+      const body = JSON.parse(c.choices[0].message.content);
+      body.extracted_data.intent = 'other';
+      c.choices[0].message.content = JSON.stringify(body);
+      return c;
+    };
+
     httpCalls.length = 0;
-    nextCompletion = notListing55();
-    await post55('wamid.Q55.1', 'Vous êtes où exactement ?');
+    nextCompletion = chat55();
+    await post55('wamid.Q55.1', 'Je passe juste dire bonne journée à toute l’équipe');
     await settle(400);
     check("a message that is not a listing gets the fixed how-to, never the model's prose", () => {
       assert.deepStrictEqual(replies55(), [quick55.FALLBACK_REPLY]);
     });
 
     httpCalls.length = 0;
-    nextCompletion = notListing55();
-    await post55('wamid.Q55.2', 'Et vous avez un bureau ?');
+    nextCompletion = chat55();
+    await post55('wamid.Q55.2', 'Bonne soirée aussi');
     await settle(400);
     check('the how-to is not sent twice within half an hour', () => {
       assert.strictEqual(replies55().length, 0);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // §139 Questions go to the service client in one tap (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // Placed beside §55 because it drives the same webhook harness. A question
+  // sent to the intake number used to get "notre équipe : +243 846 962 654"
+  // to type by hand, or — with a draft open — was applied as a correction.
+  console.log('\n§139 a question goes to the service client as a wa.me link with its words pre-typed; a draft is left alone');
+  {
+    const sh139 = require('../services/supportHandoff');
+    const quick139 = require('../services/quickReplies');
+    sh139._resetForTests();
+    const AGENT139 = '243970013900';
+    const post139 = (id, body) => post('/webhook', {
+      object: 'whatsapp_business_account',
+      entry: [{ id: '1', changes: [{ field: 'messages', value: {
+        metadata: { phone_number_id: '987654321' },
+        contacts: [{ wa_id: AGENT139, profile: { name: 'Agent 139' } }],
+        messages: [{ from: AGENT139, id, timestamp: '1', type: 'text', text: { body } }],
+      } }] }],
+    });
+    const replies139 = () => httpCalls.filter((c) => c.data?.to === AGENT139).map((c) => c.data.text?.body || '');
+    // A question read: no listing facts unless the case gives some (a real
+    // read either leaves them empty or echoes the draft's own values).
+    const question139 = (extra = {}) => {
+      const extracted = {
+        ...JSON.parse(cannedCompletion().choices[0].message.content).extracted_data,
+        ...Object.fromEntries(sh139.DRAFT_FACT_FIELDS.map((f) => [f, null])),
+        is_listing: false, intent: 'question', is_correction: false, is_confirmed: false, ...extra,
+      };
+      return {
+        model: 'gpt-4o-2024-08-06',
+        usage: { total_tokens: 10 },
+        choices: [{ finish_reason: 'stop', message: { refusal: null, content: JSON.stringify({ extracted_data: extracted, whatsapp_reply: 'Je transmets.' }) } }],
+      };
+    };
+    const linkText139 = (body) => {
+      const m = /https:\/\/wa\.me\/(\d+)\?text=([^\s]+)/.exec(body);
+      return m ? { number: m[1], text: decodeURIComponent(m[2]) } : null;
+    };
+
+    check('the link opens the service-client number with the question typed in', () => {
+      const l = linkText139(sh139.supportLink('Mes liens ne marchent pas'));
+      assert.strictEqual(l.number, '243846962654');
+      assert.strictEqual(l.text, "Bonjour Lukka Place, j'ai une question :\nMes liens ne marchent pas");
+      const long = sh139.supportLink(`${'mot '.repeat(300)}fin`);
+      assert.ok(decodeURIComponent(long.split('text=')[1]).length < 560, 'a long message is cut near 500 characters');
+      assert.match(decodeURIComponent(long.split('text=')[1]), /…$/);
+    });
+    check('SUPPORT_WHATSAPP_NUMBER is read at call time; a bad value keeps the default', () => {
+      const saved = process.env.SUPPORT_WHATSAPP_NUMBER;
+      try {
+        process.env.SUPPORT_WHATSAPP_NUMBER = '+243 811 222 333';
+        assert.strictEqual(sh139.supportNumber(), '243811222333');
+        process.env.SUPPORT_WHATSAPP_NUMBER = 'abc';
+        assert.strictEqual(sh139.supportNumber(), '243846962654');
+      } finally {
+        if (saved === undefined) delete process.env.SUPPORT_WHATSAPP_NUMBER; else process.env.SUPPORT_WHATSAPP_NUMBER = saved;
+      }
+    });
+    check('only intent "question" with no listing, correction, OK or photos counts', () => {
+      const q = { intent: 'question', is_listing: false, is_correction: false, is_confirmed: false };
+      assert.strictEqual(sh139.isSupportQuestion(q), true);
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'other' }), false, 'chit-chat keeps the how-to');
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'listing', is_correction: true }), false, 'a correction');
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, is_confirmed: true }), false);
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, is_listing: true }), false);
+      assert.strictEqual(sh139.isSupportQuestion(q, { hasMedia: true }), false, 'photos belong to a listing');
+      assert.strictEqual(sh139.isSupportQuestion(q, { hasText: false }), false);
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'other' }, { knownAgent: true }), true,
+        "an agent's problem written as a statement goes too");
+      assert.strictEqual(sh139.isSupportQuestion({ ...q, intent: 'greeting' }, { knownAgent: true }), false);
+    });
+    check('draftChanges: a correction asked as a question changes a fact; an echo of the draft changes nothing', () => {
+      const draft = { property_type: 'appartement', commune: 'Kintambo', quartier: 'Jamaïque', price: 600, bedrooms: 2, furnished: 0 };
+      assert.deepStrictEqual(sh139.draftChanges({ bedrooms: 3 }, draft), ['bedrooms']);
+      assert.deepStrictEqual(sh139.draftChanges({ price: '1200' }, draft), ['price']);
+      assert.deepStrictEqual(sh139.draftChanges({ furnished: true }, draft), ['furnished']);
+      assert.deepStrictEqual(sh139.draftChanges({ commune: 'kintambo', quartier: 'Jamaique', price: 600, bedrooms: null }, draft), [],
+        'case, accents and empty fields are not changes');
+      assert.deepStrictEqual(sh139.draftChanges({ summary_fr: 'Autre texte', features: ['x'] }, draft), [], 'wording is not a fact');
+    });
+    check('the fixed how-to and signup replies carry a tap link, not a number to type', () => {
+      for (const reply of [quick139.FALLBACK_REPLY, quick139.SIGNUP_REPLY]) {
+        assert.ok(linkText139(reply), reply);
+        assert.strictEqual(linkText139(reply).number, '243846962654');
+      }
+    });
+
+    check('the desk copy says who asked, what, and the draft it left alone', () => {
+      const t = sh139.deskCopyText({ from: '243970013900', question: 'Le lien   ne s’ouvre pas', agent: { id: 42, first_name: 'Joël', agency_name: 'JLB' }, pendingId: 7 });
+      assert.match(t, /^❓ Question transmise au service client\n/);
+      assert.match(t, /De : Joël · JLB \(agent #42\), \+243970013900/);
+      assert.match(t, /Message : « Le lien ne s’ouvre pas »/);
+      assert.match(t, /brouillon #7 \(inchangé\)/);
+      assert.match(t, /admin\/agents\/42/);
+      assert.match(sh139.deskCopyText({ from: '243900000001', question: 'x', profileName: 'Marie' }), /De : Marie, \+243900000001/);
+      assert.doesNotMatch(sh139.deskCopyText({ from: '243900000001', question: 'x' }), /admin\/agents/);
+    });
+
+    const savedDesk139 = process.env.OPS_WHATSAPP_NUMBER;
+    process.env.OPS_WHATSAPP_NUMBER = '243811000139';
+    httpCalls.length = 0;
+    nextCompletion = question139();
+    await post139('wamid.Q139.1', 'Vous êtes où exactement ?');
+    await settle(400);
+    check('a question with nothing pending gets the service-client link with its words', () => {
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(r[0], /service client/);
+      assert.match(linkText139(r[0]).text, /Vous êtes où exactement \?/);
+      assert.doesNotMatch(r[0], /Je transmets/, "never the model's prose");
+    });
+    check('the desk gets a copy of the question, with the number to reach the sender', () => {
+      const desk = httpCalls.filter((c) => c.data?.to === '243811000139').map((c) => JSON.stringify(c.data));
+      assert.strictEqual(desk.length, 1);
+      assert.match(desk[0], /Question transmise au service client/);
+      assert.match(desk[0], /Vous êtes où exactement/);
+      assert.match(desk[0], /\+243970013900/);
+    });
+    await sh139.copyToDesk({ from: '243000000139', question: 'demo' });
+    check('a demo number is never copied to the desk', () => {
+      assert.strictEqual(httpCalls.filter((c) => c.data?.to === '243811000139').length, 1);
+    });
+    if (savedDesk139 === undefined) delete process.env.OPS_WHATSAPP_NUMBER; else process.env.OPS_WHATSAPP_NUMBER = savedDesk139;
+
+    httpCalls.length = 0;
+    nextCompletion = question139();
+    await post139('wamid.Q139.2', 'Et vous avez un bureau ?');
+    await settle(400);
+    check('a second question within half an hour gets the short form, with its own words', () => {
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(r[0], /^Pour cette question aussi/);
+      assert.match(linkText139(r[0]).text, /Et vous avez un bureau \?/);
+    });
+
+    sh139._resetForTests();
+    const draft139 = dbService.insertListing(
+      { intent: 'listing', transaction_type: 'location', property_type: 'appartement', commune: 'Kintambo', price: 600, currency: 'USD', missing_fields: [], confidence: 0.8 },
+      AGENT139,
+      { wamid: 'wamid.DRAFT139' },
+    );
+    httpCalls.length = 0;
+    // As gpt-4o read the real complaint: the draft's own values echoed back.
+    nextCompletion = question139({ property_type: 'appartement', price: 600, commune: 'Kintambo', currency: 'USD' });
+    await post139('wamid.Q139.3', 'Essayez de voir les liens que vous m’envoyez pour répondre aux clients, ils ne marchent pas');
+    await settle(400);
+    check('with a draft open, a complaint is not applied as a correction and goes to the service client', () => {
+      const row = dbService.getListing(draft139.id);
+      assert.strictEqual(Number(row.price), 600, 'the draft keeps its price');
+      assert.strictEqual(row.commune, 'Kintambo');
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(linkText139(r[0]).text, /liens que vous m’envoyez/);
+      assert.match(r[0], /annonce en attente n’a pas changé/);
+    });
+
+    // ---------------------------------------------------------------------
+    // §140 A customer's follow-up stays with the assistant; searches link to
+    //      the site (2026-11-26, G.v.k: "chambre + salon à Matete", then
+    //      "Limete salongo vers saut de mouton…" got the agents' how-to)
+    // ---------------------------------------------------------------------
+    console.log('\n§140 a follow-up in a recent search goes back to the assistant; search results link to the site');
+    {
+      const ai140 = openaiService;
+      check('search_url carries only the filters the customer gave, in the site\'s names', () => {
+        const u = new URL(ai140.searchResultsUrl({ transaction_type: 'location', quartier: 'Salongo', property_type: 'appartement', bedrooms: 1, price_max: 300 }, 'Limete'));
+        assert.strictEqual(u.origin + u.pathname, 'https://lukkaplace.com/listings');
+        assert.deepStrictEqual(Object.fromEntries(u.searchParams), {
+          transaction_type: 'location', commune: 'Limete', quartier: 'Salongo', property_type: 'appartement',
+          price_max: '300', beds_min: '1', utm_source: 'whatsapp_assistant',
+        });
+        const v = new URL(ai140.searchResultsUrl({ property_type: 'studio', quartier: 'Salongo', price_max: 0 }, null));
+        assert.deepStrictEqual(Object.fromEntries(v.searchParams), { utm_source: 'whatsapp_assistant' },
+          'no site category for studio, no quartier without its commune, no zero price');
+      });
+      check('the assistant may send the links the search returns, and ends a search with search_url', () => {
+        assert.match(ai140.BUYER_SYSTEM_PROMPT || '', /search_url/);
+        assert.match(ai140.BUYER_SYSTEM_PROMPT || '', /total = 0 ou widened=true\), ajoute aussi l'alert_url/);
+      });
+      check('alert_url is the site\'s sign-up → alert round trip, carrying only the search filters', () => {
+        const u = new URL(ai140.alertSignupUrl({ transaction_type: 'location', quartier: 'Salongo', bedrooms: 1 }, 'Limete'));
+        assert.strictEqual(u.origin + u.pathname, 'https://lukkaplace.com/compte/inscription');
+        assert.deepStrictEqual([u.searchParams.get('entree'), u.searchParams.get('from')], ['alert', 'save']);
+        const back = new URL(u.searchParams.get('next'), 'https://lukkaplace.com');
+        assert.strictEqual(back.pathname, '/listings');
+        assert.deepStrictEqual(Object.fromEntries(back.searchParams), {
+          transaction_type: 'location', commune: 'Limete', quartier: 'Salongo', beds_min: '1', lkp_auth_return: 'alert',
+        }, 'no utm_source: the saved alert copies this query');
+        assert.ok(u.searchParams.get('next').startsWith('/listings?'), 'a same-site path the sign-up accepts');
+      });
+      check('get_site_link: a fixed page per purpose, prefilled from what the customer said, never repeated within 30 min', () => {
+        ai140._resetSiteLinksForTests();
+        const ctx = { conversationId: 9140, requirements: { transaction_type: 'location', commune: 'limete', price_max: 300, bedrooms: 2, property_type: 'appartement' } };
+        const find = ai140.executeGetSiteLink({ purpose: 'trouver_pour_moi' }, ctx);
+        const fu = new URL(find.url);
+        assert.strictEqual(fu.pathname, '/trouver-pour-moi');
+        assert.deepStrictEqual(Object.fromEntries(fu.searchParams), {
+          transaction_type: 'location', commune: 'Limete', property_type: 'appartement', price_max: '300', beds_min: '2', utm_source: 'whatsapp_assistant',
+        }, 'the request page reads the same names as a /listings search');
+        assert.strictEqual(find.already_sent, false);
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'trouver_pour_moi' }, ctx).already_sent, true, 'the same link twice in 30 min is flagged');
+        assert.match(ai140.executeGetSiteLink({ purpose: 'alerte' }, ctx).url, /^https:\/\/lukkaplace\.com\/compte\/inscription\?next=%2Flistings/);
+        const empty = ai140.executeGetSiteLink({ purpose: 'alerte' }, { conversationId: 9141, requirements: {} });
+        assert.strictEqual(empty.purpose, 'trouver_pour_moi', 'nothing to watch: the request page asks instead');
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'toutes_les_annonces' }, { conversationId: 9142 }).url, 'https://lukkaplace.com/listings?ville=toutes&utm_source=whatsapp_assistant');
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'guides' }, { conversationId: 9142 }).url, 'https://lukkaplace.com/guides?utm_source=whatsapp_assistant');
+        assert.strictEqual(ai140.executeGetSiteLink({ purpose: 'prix' }, { conversationId: 9142 }).url, 'https://lukkaplace.com/combien-coute?utm_source=whatsapp_assistant');
+        assert.deepStrictEqual(ai140.executeGetSiteLink({ purpose: 'https://evil.example' }, {}), { error: 'unknown_purpose' });
+        assert.match(ai140.BUYER_SYSTEM_PROMPT, /12\. Une réponse SANS recherche/);
+      });
+      check('finaliseBuyerLinks: plain links only, invented ones dropped, one added when none is left', () => {
+        ai140._resetSiteLinksForTests();
+        const guide = 'https://lukkaplace.com/guides?utm_source=whatsapp_assistant';
+        const calls = [{ name: 'get_site_link', result: { purpose: 'guides', url: guide, already_sent: false } }];
+        const a = ai140.finaliseBuyerLinks({ reply: `Voir nos guides ici : [Consultez nos guides](${guide}).`, toolCalls: calls, userMessage: 'La visite est gratuite ?', context: { conversationId: 'f1' } });
+        assert.strictEqual(a, `Voir nos guides ici : ${guide}.`, 'markdown becomes the link alone; nothing added');
+
+        const b = ai140.finaliseBuyerLinks({
+          reply: "Je suis l'assistant de Lukka Place.\n\nPour découvrir nos annonces : [Lukka Place](https://www.lukkaplace.com)",
+          userMessage: "À qui j'ai l'honneur ?", context: { conversationId: 'f2', requirements: {} },
+        });
+        assert.doesNotMatch(b, /www\.lukkaplace\.com/, 'an invented link is dropped');
+        assert.match(b, /Dites-nous ce que vous cherchez, des agences vous contactent :\nhttps:\/\/lukkaplace\.com\/trouver-pour-moi\?utm_source=whatsapp_assistant$/);
+
+        const c = ai140.finaliseBuyerLinks({ reply: 'Bonjour !', userMessage: 'Bonjour', context: { conversationId: 'f3', requirements: { commune: 'Limete', price_max: 300 } } });
+        assert.match(c, /Recevez sur WhatsApp chaque nouveau bien[^\n]*\nhttps:\/\/lukkaplace\.com\/compte\/inscription\?next=/, 'criteria known → the alert link');
+
+        assert.strictEqual(ai140.finaliseBuyerLinks({ reply: 'Avec plaisir !', userMessage: 'merci', context: { conversationId: 'f4' } }), 'Avec plaisir !', 'nothing after a bare thanks');
+        assert.strictEqual(ai140.finaliseBuyerLinks({ reply: 'Un agent vous répond.', toolCalls: [{ name: 'handoff_to_agent', result: { handed_off: true } }], userMessage: 'je veux parler à quelqu\'un', context: { conversationId: 'f5' } }), 'Un agent vous répond.', 'nothing once a person takes over');
+
+        const earlier = 'https://lukkaplace.com/listings/1522';
+        assert.strictEqual(ai140.finaliseBuyerLinks({ reply: `Le voici : ${earlier}`, history: [{ direction: 'outbound', text: `1. Parcelle ${earlier}` }], userMessage: 'le premier ?', context: { conversationId: 'f6' } }), `Le voici : ${earlier}`, 'a link sent earlier in the conversation may be repeated');
+
+        // The same fallback again within 30 min moves to the next page, then stops.
+        const d1 = ai140.finaliseBuyerLinks({ reply: 'Bonjour !', userMessage: 'Bonjour', context: { conversationId: 'f7', requirements: {} } });
+        const d2 = ai140.finaliseBuyerLinks({ reply: 'Re-bonjour !', userMessage: 'Bonjour', context: { conversationId: 'f7', requirements: {} } });
+        const d3 = ai140.finaliseBuyerLinks({ reply: 'Encore là !', userMessage: 'Bonjour', context: { conversationId: 'f7', requirements: {} } });
+        assert.match(d1, /trouver-pour-moi/);
+        assert.match(d2, /listings\?ville=toutes/);
+        assert.strictEqual(d3, 'Encore là !');
+      });
+
+      const CUST140 = '243970014000';
+      const conv140 = dbService.createConversation(CUST140);
+      const post140 = (id, body) => post('/webhook', {
+        object: 'whatsapp_business_account',
+        entry: [{ id: '1', changes: [{ field: 'messages', value: {
+          metadata: { phone_number_id: '987654321' },
+          contacts: [{ wa_id: CUST140, profile: { name: 'G.v.k' } }],
+          messages: [{ from: CUST140, id, timestamp: '1', type: 'text', text: { body } }],
+        } }] }],
+      });
+      httpCalls.length = 0;
+      completionQueue.push(question139({ intent: 'other' }));
+      completionQueue.push({
+        model: 'gpt-4o-2024-08-06', usage: { total_tokens: 10 },
+        choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Je regarde à Limete, Salongo.' } }],
+      });
+      await post140('wamid.F140.1', 'Limete salongo vers saud de mouton debonhomme ou poids lourd');
+      await settle(600);
+      check('a follow-up from someone the assistant spoke with recently goes back to the assistant, not the how-to', () => {
+        const sent = httpCalls.filter((c) => c.data?.to === CUST140).map((c) => c.data.text?.body || '');
+        assert.ok(!sent.includes(quick139.FALLBACK_REPLY), 'never the agents\' how-to');
+        assert.ok(!sent.some((b) => b.includes('wa.me/243846962654')), 'not handed to the service client either');
+        assert.ok(sent.some((b) => /Limete, Salongo/.test(b)), `the assistant answered: ${JSON.stringify(sent)}`);
+      });
+      completionQueue.length = 0;
+      void conv140;
+    }
+
+    // §142 (2026-11-28): a "correction" flag on a question that changes no
+    // fact does not keep it from the service client.
+    sh139._resetForTests();
+    httpCalls.length = 0;
+    nextCompletion = question139({ is_correction: true, property_type: 'appartement', price: 600, commune: 'Kintambo', currency: 'USD' });
+    await post139('wamid.Q142.1', 'Bonjour, mon lien d’activation Lukka Place a expiré. Pouvez-vous m’en envoyer un nouveau ?');
+    await settle(400);
+    check('§142 a question flagged as a correction that changes nothing still goes to the service client, draft kept', () => {
+      assert.strictEqual(Number(dbService.getListing(draft139.id).price), 600);
+      const r = replies139();
+      assert.strictEqual(r.length, 1);
+      assert.match(linkText139(r[0]).text, /lien d’activation/);
+    });
+
+    // §139 continued: a correction asked as a question with the draft open.
+    httpCalls.length = 0;
+    nextCompletion = question139({ price: 1200 });
+    await post139('wamid.Q139.4', 'on peut mettre 1200$ ?');
+    await settle(400);
+    check('with a draft open, a correction asked as a question is applied and the card is shown, never a link', () => {
+      assert.strictEqual(Number(dbService.getListing(draft139.id).price), 1200);
+      const sent = httpCalls.filter((c) => c.data?.to === AGENT139);
+      assert.ok(sent.length >= 1, 'a reply went out');
+      assert.ok(sent.every((c) => !JSON.stringify(c.data).includes('wa.me/243846962654')), 'no service-client link');
+      assert.ok(sent.some((c) => /1[\s ,.]?200/.test(JSON.stringify(c.data))), 'the updated card shows the new price');
     });
   }
 
@@ -12189,6 +12576,37 @@ console.log('\n2. services/openai.js');
       }
     });
 
+    // §140 (2026-11-26): one step at a time — the quartier first.
+    await checkAsync('§140 nothing in the quartier widens to the rest of the commune before the city', async () => {
+      const saved = repo55.searchProperties;
+      const calls = [];
+      repo55.searchProperties = async (criteria) => {
+        calls.push(criteria);
+        if (criteria.quartier) return { total: 0, data: [], error: false };
+        return criteria.commune === 'Limete'
+          ? { total: 68, data: [{ id: 1522, price: 180 }], error: false }
+          : { total: 600, data: [{ id: 9, price: 2000 }], error: false };
+      };
+      try {
+        const r = await matching55.matchProperties({ commune: 'Limete', quartier: 'Salongo', bedsMin: 1 });
+        assert.deepStrictEqual([r.widened, r.widenedTo, r.total, r.data[0].id], [true, 'commune', 68, 1522]);
+        assert.deepStrictEqual([calls[1].commune, calls[1].quartier], ['Limete', undefined]);
+        assert.strictEqual(calls.length, 2, 'the city is not searched when the commune has matches');
+        calls.length = 0;
+        repo55.searchProperties = async (criteria) => {
+          calls.push(criteria);
+          return criteria.commune ? { total: 0, data: [], error: false } : { total: 600, data: [{ id: 9, price: 2000 }], error: false };
+        };
+        const c = await matching55.matchProperties({ commune: 'Limete', quartier: 'Salongo' });
+        assert.deepStrictEqual([c.widened, c.widenedTo], [true, 'city']);
+        assert.strictEqual(calls.length, 3, 'quartier, then commune, then city');
+        const exact = await matching55.matchProperties({ city: 'Kinshasa' });
+        assert.deepStrictEqual([exact.widened, exact.widenedTo], [false, null]);
+      } finally {
+        repo55.searchProperties = saved;
+      }
+    });
+
     check('the SQLite listing row stores the city, and a correction can change it', () => {
       const { id } = dbService.saveListing(
         { is_listing: true, transaction_type: 'location', property_type: 'appartement', commune: 'Kampemba', city: 'Lubumbashi', price: 450 },
@@ -12322,6 +12740,16 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(boundary61.newListingReason({ text: 'Villa Ngaliema 1200$ voici les photos', photoCount: 3, context: draft61 }), null);
       assert.strictEqual(boundary61.newListingReason({ text: 'voici les photos, le prix est 1200$', photoCount: 3, context: draft61 }), null, 'names no property');
     });
+    // §143 (2026-11-30, #1876): a draft holding several properties has no price
+    // of its own; a full listing with photos in the same commune was read
+    // against it and took the draft's 160 $ house. Unknown is not agreement.
+    check('§143 photos + a listing of its own against a draft with no price → new listing, even in the same commune', () => {
+      const multi = { property_type: 'appartement', commune: 'Limete', price: null };
+      const text = 'APPARTEMENT À LOUER - LIMETE 18ÈME RUE INDUSTRIEL, 3 chambres, double salon, prix mensuel : 1.200 $, garantie 3+1';
+      assert.strictEqual(boundary61.newListingReason({ text, photoCount: 13, context: multi }).reason, 'photos-and-own-listing');
+      assert.strictEqual(boundary61.newListingReason({ text, photoCount: 13, context: { ...multi, commune: null } }).reason, 'photos-and-own-listing');
+      assert.strictEqual(boundary61.newListingReason({ text, photoCount: 13, context: { ...multi, price: 1200 } }), null, 'same price, same commune: the same property re-sent');
+    });
     check('text only: a differing price, type or commune makes a new listing only when long and called a listing', () => {
       const r = boundary61.newListingReason({ text: OFFER61, photoCount: 0, intent: 'listing', context: draft61 });
       assert.strictEqual(r.reason, 'core-fields-differ');
@@ -12370,10 +12798,10 @@ console.log('\n2. services/openai.js');
     );
     const rows61 = dbService.countListings();
     const calls61 = openaiCalls.length;
-    // Since 2026-11-23 (§129) the boundary is decided from the text before the
-    // read: ONE read, without the draft in context (the in-context read that
-    // used to be thrown away is no longer made).
     completionQueue.push(
+      // Correction mode: the model folds the new property into the draft…
+      intakeCompletion({ is_listing: false, is_correction: true, commune: 'Limete', price: 1500 }, 'Mise à jour ✅'),
+      // …and the re-read without the draft sees it for what it is.
       intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Limete', quartier: null, price: 1500, bedrooms: 3 }, 'Voici votre annonce.'),
     );
     await post('/webhook', inboundImage('wamid.S61A', 'media_61a', OFFER61, S61));
@@ -12394,8 +12822,8 @@ console.log('\n2. services/openai.js');
       assert.deepStrictEqual(old.photos, ['/uploads/listings/s61seed.jpg']);
       assert.ok(!old.raw_text.includes('OFFRE DE LOCATION'));
     });
-    check('one read, made WITHOUT the draft in context (§129: no duplicate read)', () => {
-      assert.strictEqual(openaiCalls.length - calls61, 1);
+    check('the re-read is made WITHOUT the draft in context', () => {
+      assert.strictEqual(openaiCalls.length - calls61, 2);
       const reread = openaiCalls[openaiCalls.length - 1];
       assert.ok(!reread.messages.some((m) => m.role === 'system' && m.content.includes('annonce déjà enregistrée')));
     });
@@ -12504,18 +12932,6 @@ console.log('\n2. services/openai.js');
     process.env.GROUP_CAPTURE_PUBLISH = 'on';
     const sendsTo = (to) => httpCalls.filter((c) => c.method === 'post' && c.data?.to === to);
     const textOf = (call) => call.data?.text?.body || '';
-    // The price-only read's answer (marketPaste.parseGroupPostPrices), §109.
-    const pricesCompletion62 = (adverts) => ({
-      model: 'gpt-4o-2024-08-06',
-      usage: { prompt_tokens: 1100, completion_tokens: 120, total_tokens: 1220 },
-      choices: [{ finish_reason: 'stop', message: { refusal: null, content: JSON.stringify({
-        adverts: adverts.map((a) => ({
-          purpose: null, property_kind: null, beds: null, price: null, price_text: null, currency: null,
-          price_period: null, furnished: null, commune: null, quartier: null, contact_name: null,
-          agency_name: null, contact_phone: null, posted_hint: null, title: 'Annonce', ...a,
-        })),
-      }) } }],
-    });
 
     try {
       check('relay numbers are read in any written form', () => {
@@ -12668,7 +13084,7 @@ console.log('\n2. services/openai.js');
       // The default since 2026-11-05 (owner): group posts feed the prices only.
       delete process.env.GROUP_CAPTURE_PUBLISH;
       httpCalls.length = 0;
-      completionQueue.push(pricesCompletion62([{ purpose: 'rent', property_kind: 'appartement', commune: 'Lemba', price: 400, price_text: '400$', beds: 2 }]));
+      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Lemba', quartier: null, price: 400, bedrooms: 2 }, '…'));
       const pricesOnly62 = await adminRequest('POST', '/internal/group-posts', {
         ...readerBody,
         text: 'Appartement à louer à Lemba, 2 chambres, salon, cuisine, loyer 400$ par mois, garantie 3 mois.',
@@ -12711,7 +13127,7 @@ console.log('\n2. services/openai.js');
           text: 'Appartement à louer à Limete 7e rue, 1 chambre, salon, cuisine, loyer 250$ par mois, garantie 5+1.',
           wamids: ['grpmsg-62-listed'],
         });
-        completionQueue.push(pricesCompletion62([{ purpose: 'rent', property_kind: 'appartement', commune: 'Kalamu', price: 300, price_text: '300$', beds: 1 }]));
+        completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Kalamu', quartier: null, price: 300, bedrooms: 1 }, '…'));
         const unlisted62 = await adminRequest('POST', '/internal/group-posts', {
           ...readerBody,
           groupJid: '120363000000000063@g.us',
@@ -12730,96 +13146,6 @@ console.log('\n2. services/openai.js');
       } finally {
         if (savedGroups62 === undefined) delete process.env.GROUP_CAPTURE_PUBLISH_GROUPS;
         else process.env.GROUP_CAPTURE_PUBLISH_GROUPS = savedGroups62;
-      }
-
-      // §109 Price-only read for groups we do not publish (2026-11-11)
-      // -----------------------------------------------------------------------
-      // Owner: Prince immo and Joker Agency are published; the other groups
-      // are data only. Their posts used to get the ~13k-token listing read
-      // (~2.6 ¢, 85% of the OpenAI bill); now a short price read, no photos.
-      console.log('\n§109 group posts we do not publish get the short price-only read');
-      {
-        const whatsappGroup109 = require('../services/marketSources/whatsappGroup');
-        const OTHER109 = { ...readerBody, groupJid: '120363000000000109@g.us', groupName: 'Groupe données' };
-        fs.writeFileSync(path.join(UPLOADS, 'listings', 'grp_test109-0.jpg'), REAL_JPEG_BYTES);
-        const calls109 = openaiCalls.length;
-        completionQueue.push(pricesCompletion62([
-          { purpose: 'rent', property_kind: 'appartement', commune: 'Lemba', quartier: 'Salongo', price: 350, price_text: '350$', beds: 2 },
-          { purpose: 'rent', property_kind: 'commercial', commune: 'Gombe', price: 1500, price_text: '1.500$' },
-          { purpose: 'rent', property_kind: 'studio', commune: 'Lemba', price: 999, price_text: '999$', beds: 0 },
-        ]));
-        const two109 = await adminRequest('POST', '/internal/group-posts', {
-          ...OTHER109,
-          text: 'Appartement 2 chambres à louer à Lemba Salongo, 350$ le mois. Aussi une boutique à Gombe, 1.500$.',
-          photos: ['/uploads/listings/grp_test109-0.jpg'],
-          wamids: ['grpmsg-109-two'],
-        });
-        const call109 = openaiCalls[calls109];
-        check('one short price-only call: the paste prompt, gpt-4o, no photo, not the listing read', () => {
-          assert.strictEqual(openaiCalls.length - calls109, 1);
-          assert.strictEqual(call109.model, 'gpt-4o');
-          assert.strictEqual(call109.prompt_cache_key, 'lukka-group-prices');
-          assert.match(call109.messages[0].content, /^Tu lis un texte/);
-          assert.ok(call109.messages[0].content.length < 4000, 'a short prompt');
-          assert.strictEqual(typeof call109.messages[1].content, 'string', 'text only — no image parts');
-          assert.match(call109.messages[1].content, /MESSAGE D'UN GROUPE WHATSAPP/);
-        });
-        const rows109 = (two109.body.ids || []).map((id) => dbService.getListing(id));
-        check('each priced advert is its own draft; a price not in the text is never stored', () => {
-          assert.strictEqual(two109.body.outcome, 'stored');
-          assert.strictEqual(two109.body.pricesOnly, true);
-          assert.strictEqual(rows109.length, 2, '999$ is not in the post');
-          assert.deepStrictEqual(rows109.map((r) => r.status), ['pending_confirmation', 'pending_confirmation']);
-          assert.deepStrictEqual(rows109.map((r) => r.price), [350, 1500]);
-          assert.deepStrictEqual(rows109.map((r) => r.commune), ['Lemba', 'Gombe']);
-          assert.strictEqual(rows109[0].transaction_type, 'location');
-          assert.strictEqual(rows109[0].bedrooms, 2);
-          assert.ok(rows109.every((r) => r.parsed_json.price_only === true && r.parsed_json.source === 'whatsapp-group'));
-          assert.ok(rows109.every((r) => r.parsed_json.group_jid === OTHER109.groupJid));
-          assert.deepStrictEqual(rows109[0].photos, ['/uploads/listings/grp_test109-0.jpg']);
-          assert.deepStrictEqual(rows109[1].photos, []);
-        });
-        check('the price collector reads them like any capture (commercial included)', () => {
-          const obs = rows109.map((r) => whatsappGroup109.toObservation({ ...r, furnished: null }));
-          assert.deepStrictEqual(obs.map((o) => [o.purpose, o.property_kind, o.price, o.commune_key]),
-            [['rent', 'appartement', 350, 'Lemba'], ['rent', 'commercial', 1500, 'Gombe']]);
-          assert.strictEqual(whatsappGroup109.kindOf({ property_type: 'commercial' }), 'commercial');
-        });
-        const again109 = await adminRequest('POST', '/internal/group-posts', { ...OTHER109,
-          text: 'Appartement 2 chambres à louer à Lemba Salongo, 350$ le mois. Aussi une boutique à Gombe, 1.500$.',
-          photos: [], wamids: ['grpmsg-109-again'] });
-        check('the same post again is a duplicate with no model call', () => {
-          assert.strictEqual(again109.body.outcome, 'duplicate');
-          assert.strictEqual(openaiCalls.length - calls109, 1);
-        });
-
-        const rowsBefore109 = dbService.countListings();
-        completionQueue.push(pricesCompletion62([]));
-        const chatter109 = await adminRequest('POST', '/internal/group-posts', { ...OTHER109,
-          text: 'Bonjour à tous, bonne journée et merci pour vos partages dans le groupe.', photos: [], wamids: ['grpmsg-109-chat'] });
-        // A photo never seen before (the one above would be a duplicate).
-        fs.writeFileSync(path.join(UPLOADS, 'listings', 'grp_test109-1.jpg'), Buffer.concat([REAL_JPEG_BYTES, Buffer.from('109')]));
-        const photoOnly109 = await adminRequest('POST', '/internal/group-posts', { ...OTHER109,
-          text: '', photos: ['/uploads/listings/grp_test109-1.jpg'], wamids: ['grpmsg-109-photo'] });
-        check('chatter stores nothing; photos without text make no model call', () => {
-          assert.strictEqual(chatter109.body.outcome, 'not-a-listing');
-          assert.strictEqual(photoOnly109.body.outcome, 'not-a-listing');
-          assert.strictEqual(photoOnly109.body.reason, 'no-text');
-          assert.strictEqual(openaiCalls.length - calls109, 2, 'only the chatter was read');
-          assert.strictEqual(dbService.countListings(), rowsBefore109);
-        });
-
-        const savedModel109 = process.env.GROUP_PRICE_MODEL;
-        process.env.GROUP_PRICE_MODEL = 'gpt-4o-mini';
-        try {
-          completionQueue.push(pricesCompletion62([]));
-          await adminRequest('POST', '/internal/group-posts', { ...OTHER109,
-            text: 'Qui a une maison à louer vers Kintambo pour un client sérieux ?', photos: [], wamids: ['grpmsg-109-model'] });
-          check('GROUP_PRICE_MODEL is read at call time', () => assert.strictEqual(openaiCalls.at(-1).model, 'gpt-4o-mini'));
-        } finally {
-          if (savedModel109 === undefined) delete process.env.GROUP_PRICE_MODEL;
-          else process.env.GROUP_PRICE_MODEL = savedModel109;
-        }
       }
       process.env.GROUP_CAPTURE_PUBLISH = 'on';
 
@@ -12969,9 +13295,9 @@ console.log('\n2. services/openai.js');
         assert.ok(!JSON.stringify(userContent).includes('video'), 'the video is never sent to the model');
       });
       check('the card the agent reads counts the video and asks for no photo', () => {
-        const reply = bodyOf(sendsTo(FROM63).filter((c) => /vidéo/.test(bodyOf(c)))[0]);
-        assert.match(reply, /📸 1 vidéo/);
-        assert.ok(!/Aucune photo/.test(reply));
+        const reply = textOf(sendsTo(FROM63).filter((c) => /Vidéos/.test(textOf(c)))[0]);
+        assert.match(reply, /\*Vidéos\* : 1/);
+        assert.ok(!reply.includes('aucune'));
       });
 
       httpCalls.length = 0;
@@ -12980,7 +13306,7 @@ console.log('\n2. services/openai.js');
       check('a captionless video joins the draft awaiting OK, with no model call', () => {
         assert.strictEqual(dbService.getListing(row.id).videos.length, 2);
         assert.strictEqual(openaiCalls.length - calls63, 1);
-        assert.ok(sendsTo(FROM63).some((c) => /Vidéo ajoutée/.test(bodyOf(c))));
+        assert.ok(sendsTo(FROM63).some((c) => /Vidéo ajoutée/.test(textOf(c))));
       });
 
       httpCalls.length = 0;
@@ -15892,13 +16218,13 @@ console.log('\n2. services/openai.js');
       assert.ok(set instanceof Set);
       assert.strictEqual(set.size, 0);
     });
-    check('the freshness SQL: public gate, not closed, stamp read through to_jsonb, NULL counts as stale', () => {
+    check('the freshness SQL: public gate, not closed, plain columns (never the whole row), NULL counts as stale', () => {
       const sql = ranking92.UP_TO_DATE_AGENTS_SQL;
       assert.match(sql, /p\.status = 1 AND p\.approve_status = 1/);
       assert.match(sql, /p\.listing_status IS DISTINCT FROM 'closed'/);
-      assert.match(sql, /to_jsonb\(p\) ->> 'availability_confirmed_at'/);
-      assert.match(sql, /to_jsonb\(p\) ->> 'moderated_at'/);
-      assert.doesNotMatch(sql, /p\.availability_confirmed_at/, 'a plain column reference raises 42703 before the migration');
+      assert.match(sql, /p\.availability_confirmed_at/);
+      assert.match(sql, /COALESCE\(p\.moderated_at, p\.created_at\)/);
+      assert.doesNotMatch(sql, /to_jsonb\(p\)/, 'whole-row to_jsonb serialises the embedding vector (2026-11-24)');
       assert.match(sql, /IS NOT TRUE\) = 0/);
       assert.match(sql, /HAVING COUNT\(\*\) > 0/);
     });
@@ -15907,7 +16233,7 @@ console.log('\n2. services/openai.js');
       const web = fs.readFileSync(path.join(__dirname, '..', 'web', 'lib', 'listingAvailability.js'), 'utf8');
       assert.match(web, /export const CONFIRM_AFTER_DAYS = 14;/);
       const webListings = fs.readFileSync(path.join(__dirname, '..', 'web', 'lib', 'listings.js'), 'utf8');
-      assert.match(webListings, /export const UP_TO_DATE_SQL = `\(COALESCE\(NULLIF\(to_jsonb\(p\) ->> 'availability_confirmed_at', ''\)::timestamptz, \$\{PUBLISHED_AT_EXPR\}\)/);
+      assert.match(webListings, /export const UP_TO_DATE_SQL = `\(COALESCE\(p\.availability_confirmed_at, \$\{PUBLISHED_AT_EXPR\}\)/);
     });
     check('the shared agent gate is untouched by the boost', () => {
       const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'agentRanking.js'), 'utf8');
@@ -15993,9 +16319,6 @@ console.log('\n2. services/openai.js');
         assert.match(sql, /NOT EXISTS \( SELECT 1 FROM agent_status_requests r WHERE r\.agent_id = a\.id AND r\.created_at > NOW\(\) - \(\$1/);
         assert.match(sql, /p\.approve_status = 1/);
         assert.strictEqual(statusCheck.REQUEST_INTERVAL_DAYS, 14);
-        // Owner 2026-11-12: every listing 14+ days old (the NEWEST), not just the oldest.
-        assert.match(sql, /HAVING MAX\(COALESCE\(NULLIF\(to_jsonb\(p\) ->> 'availability_confirmed_at'/);
-        assert.doesNotMatch(sql, /HAVING MIN\(/);
         assert.match(statusCheck.STAMP_ALL_SQL.replace(/\s+/g, ' '), /WHERE p\.agent_id = \$1 AND p\.status = 1 AND p\.approve_status = 1/, 'one tap never reactivates a hidden listing');
       });
 
@@ -16594,8 +16917,8 @@ console.log('\n2. services/openai.js');
     const source96 = require('../services/listingSource');
     const Database96 = require('better-sqlite3');
     const mem96 = new Database96(':memory:');
-    mem96.exec(`CREATE TABLE listings (id INTEGER PRIMARY KEY, wa_id TEXT, raw_text TEXT, remote_property_id INTEGER, created_at TEXT);
-      CREATE TABLE whatsapp_message_log (id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT, wa_id TEXT, kind TEXT, body TEXT, media_count INTEGER, created_at TEXT);`);
+    mem96.exec(`CREATE TABLE listings (id INTEGER PRIMARY KEY, wa_id TEXT, raw_text TEXT, remote_property_id INTEGER, created_at TEXT, wamid TEXT, group_wamids TEXT);
+      CREATE TABLE whatsapp_message_log (id INTEGER PRIMARY KEY AUTOINCREMENT, direction TEXT, wa_id TEXT, kind TEXT, body TEXT, media_count INTEGER, created_at TEXT, wamid TEXT);`);
     // #806 on 2026-11-10: a customer's enquiry, a screenshot, then a sentence taken for a name.
     mem96.prepare('INSERT INTO listings (id, wa_id, raw_text, remote_property_id, created_at) VALUES (826, ?, NULL, 806, ?)').run('243800000096', '2026-11-10 10:06:08');
     const log96 = mem96.prepare('INSERT INTO whatsapp_message_log (direction, wa_id, kind, body, media_count, created_at) VALUES (?, ?, ?, ?, ?, ?)');
@@ -16619,6 +16942,21 @@ console.log('\n2. services/openai.js');
       assert.strictEqual(out[806].messages[0].at, '2026-11-10T10:04:31.777Z');
     });
 
+    // §143 (2026-11-30): a busy agent sends two listings minutes apart; each
+    // shows its OWN messages (by the wamids it was built from), not the other's.
+    check('§143 a listing that recorded its wamids shows exactly its own messages, not a neighbour\'s in the window', () => {
+      const ins = mem96.prepare('INSERT INTO whatsapp_message_log (direction, wa_id, kind, body, media_count, created_at, wamid) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      ins.run('in', '243800000143', 'text', 'APPARTEMENT 2 CHAMBRE LOYER 400$ ITAGA', null, '2026-11-30T05:50:00.000Z', 'w.A1');
+      ins.run('in', '243800000143', 'media', null, 1, '2026-11-30T05:50:05.000Z', 'w.A2');
+      ins.run('in', '243800000143', 'text', 'Appartement à Mbudi Ref Espace Séoul 550$', null, '2026-11-30T05:52:40.000Z', 'w.B1');
+      ins.run('in', '243800000143', 'media', null, 1, '2026-11-30T05:52:45.000Z', 'w.B2');
+      mem96.prepare('INSERT INTO listings (id, wa_id, raw_text, remote_property_id, created_at, wamid, group_wamids) VALUES (1886, ?, ?, 1669, ?, ?, ?)')
+        .run('243800000143', 'Appartement à Mbudi Ref Espace Séoul 550$', '2026-11-30 05:53:01', 'w.B1', JSON.stringify(['w.B1', 'w.B2']));
+      const out = source96.getListingSources([1669], mem96)[1669];
+      assert.deepStrictEqual(out.messages.map((m) => [m.kind, m.body]), [
+        ['text', 'Appartement à Mbudi Ref Espace Séoul 550$'], ['media', null],
+      ]);
+    });
     check('a listing made on the web form has no WhatsApp source; ids are parsed, capped and deduplicated', () => {
       assert.deepStrictEqual(source96.getListingSources([999], mem96)[999], { propertyId: 999, channel: 'web', rawText: null, messages: [] });
       assert.deepStrictEqual(source96.parseIds('806, 806,abc,-1,812'), [806, 812]);
@@ -16747,7 +17085,7 @@ console.log('\n2. services/openai.js');
       await settle(600);
       check('1 — "je contacte parce que j\'ai vu…" goes to the customer assistant, never becomes a name', () => {
         assert.strictEqual(sent96(C1).length, 1);
-        assert.strictEqual(sent96(C1)[0].data.text.body, 'ASSISTANT_96_C1');
+        assert.strictEqual(stripFallbackLink(sent96(C1)[0].data.text.body), 'ASSISTANT_96_C1');
         assert.ok(!onboarding.getSession(C1), 'no onboarding session');
         assert.strictEqual(rows96(C1), 0);
         assert.strictEqual(openaiCalls.length, calls1 + 1, 'only the assistant turn, no extraction');
@@ -16779,7 +17117,7 @@ console.log('\n2. services/openai.js');
         await settle(600);
       }
       check('2 — a customer with a confirmed visit: every question answered by the customer assistant', () => {
-        const bodies = sent96(C2).map((c) => c.data.text?.body);
+        const bodies = sent96(C2).map((c) => stripFallbackLink(c.data.text?.body));
         assert.deepStrictEqual(bodies, [
           'ASSISTANT_96_wamid.C96_21',
           'ASSISTANT_96_wamid.C96_22',
@@ -16854,7 +17192,7 @@ console.log('\n2. services/openai.js');
         assert.strictEqual(dbService.getListing(draft6.id).status, 'customer_message');
         assert.ok(!dbService.findLatestPendingListing(C6));
         assert.ok(!onboarding.getSession(C6));
-        assert.deepStrictEqual(sent96(C6).map((c) => c.data.text?.body), ['ASSISTANT_96_C6']);
+        assert.deepStrictEqual(sent96(C6).map((c) => stripFallbackLink(c.data.text?.body)), ['ASSISTANT_96_C6']);
       });
 
       // --- An agent's draft with text: a sentence is asked again, nothing is closed.
@@ -16902,7 +17240,7 @@ console.log('\n2. services/openai.js');
       await post('/webhook', inboundImage('wamid.C96_82', 'media_c96_82', null, C8));
       await settle(600);
       check('…and its photo still gets the listing ack', () => {
-        assert.ok(sent96(C8).some((c) => bodyOf(c) === webhookRouter.ACK_REPLY));
+        assert.ok(sent96(C8).some((c) => /un instant pendant que nous traitons votre annonce/.test(c.data.text?.body || '')));
       });
       completionQueue.length = 0;
 
@@ -18432,38 +18770,143 @@ console.log('\n2. services/openai.js');
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // §111 Partner agencies (2026-11-13)
-  // ---------------------------------------------------------------------------
-  console.log('\n§111 partner agencies: a console-only table, idempotent, closed to the anon key');
-  check('migrations/20261113_partner_agencies.sql creates partner_agencies once, with RLS and no anon grants', () => {
-    const sql111 = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261113_partner_agencies.sql'), 'utf8');
-    assert.ok(/CREATE TABLE IF NOT EXISTS partner_agencies/.test(sql111));
-    assert.ok(/vendor_id\s+bigint PRIMARY KEY/.test(sql111), 'one row per agency');
-    assert.ok(/ENABLE ROW LEVEL SECURITY/.test(sql111));
-    assert.ok(/REVOKE ALL ON partner_agencies FROM anon, authenticated/.test(sql111));
-    assert.ok(!/ALTER TABLE vendors/.test(sql111), 'vendors (Laravel\'s) is never altered');
-  });
 
   // ---------------------------------------------------------------------------
-  // §112 A contact CSV joins the one agent-prospect list (2026-11-13)
+  // §111 Fiche pratique — nothing asked after "OK"; old buttons still save (2026-11-12)
   // ---------------------------------------------------------------------------
-  console.log('\n§112 import-prospects-csv: one row per number, DRC mobiles only, nothing guessed');
-  check('readContacts merges a number written twice and keeps the first name', () => {
-    const { readContacts } = require('./import-prospects-csv');
-    const csv = 'Phone Number,Customer Name\r\n+243812304479,Congo immo\r\n+243 812 304 479,Congo Immo bis\r\n0899161536,Junior\r\n';
-    const { entries, skipped } = readContacts(csv);
-    assert.strictEqual(entries.length, 2);
-    assert.deepStrictEqual(entries[0], { phone: '243812304479', name: 'Congo immo', names: ['Congo immo', 'Congo Immo bis'] });
-    assert.strictEqual(entries[1].phone, '243899161536', 'a local 08… number becomes 243…');
-    assert.strictEqual(skipped.length, 0);
-  });
-  check('readContacts skips what is not a DRC mobile instead of correcting it', () => {
-    const { readContacts } = require('./import-prospects-csv');
-    const { entries, skipped } = readContacts('Phone Number,Customer Name\n+,Facebook agents\n+242830581941,A\n+243085990055,B\n+248316663134,C\n');
-    assert.strictEqual(entries.length, 0);
-    assert.deepStrictEqual(skipped.map((s) => s.written), ['+', '+242830581941', '+243085990055', '+248316663134']);
-  });
+  // services/practicalFacts.js: the power / water / access / visit-fee
+  // questions were sent after the publish receipt for a few hours on
+  // 2026-11-12, then removed by the owner. After "OK" the agent gets the
+  // receipt only. A tap on a button already in a chat is saved (only from the
+  // sender), adds the matching utility codes, and is thanked once — no next
+  // question. NULL stays "not stated".
+  console.log('\n§111 Fiche pratique — no questions after OK, old buttons still saved');
+  {
+    const practical = require('../services/practicalFacts');
+    const pgService = require('../services/postgres');
+    const AGENT = '243810000777';
+    const sentButtons = [];
+    const sentTexts = [];
+    const savedFiche = { buttons: chakra.sendInteractiveButtons, text: chakra.sendWhatsAppMessage };
+    chakra.sendInteractiveButtons = async (to, body, buttons) => { sentButtons.push({ to, body, buttons }); return {}; };
+    chakra.sendWhatsAppMessage = async (to, body) => { sentTexts.push({ to, body }); return {}; };
+    const listingFiche = (type, wamid) => dbService.insertListing({ ...data, property_type: type, parcelle_subtype: null }, AGENT, { wamid, rawText: 'Appartement à louer' }).id;
+    try {
+      check('nothing is asked after OK: no askAfterPublish, no question list, the webhook sends the receipt only', () => {
+        assert.equal(practical.askAfterPublish, undefined);
+        assert.equal(practical.QUESTIONS, undefined);
+        const webhook = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
+        assert.ok(!/askAfterPublish/.test(webhook), 'no question after either OK path');
+        assert.ok(!/sendInteractiveButtons/.test(fs.readFileSync(path.join(__dirname, '..', 'services', 'practicalFacts.js'), 'utf8')));
+      });
+
+      check('an old button id names the listing, the question and a known answer — anything else is not ours', () => {
+        assert.deepEqual(practical.parseButtonId('fiche:42:c:snel_groupe'), { listingId: 42, field: 'power_supply', value: 'snel_groupe' });
+        assert.deepEqual(practical.parseButtonId('fiche:42:f:non'), { listingId: 42, field: 'visit_fee', value: 'non' });
+        assert.equal(practical.parseButtonId('fiche:42:c:groupe'), null, 'not one of the courant answers');
+        assert.equal(practical.parseButtonId('fiche:42:f:peut_etre'), null);
+        assert.equal(practical.parseButtonId('fiche:42:x:snel'), null);
+        assert.equal(practical.parseButtonId('lead:42:take'), null);
+      });
+
+      check('answers imply utility codes and ticks, never a removal; "SNEL seulement" implies nothing', () => {
+        assert.deepEqual(practical.impliedFacts('power_supply', 'snel'), { utilities: [], has_generator: null, has_solar: null });
+        assert.deepEqual(practical.impliedFacts('power_supply', 'snel_groupe'), { utilities: ['groupe'], has_generator: true, has_solar: null });
+        assert.deepEqual(practical.impliedFacts('water_supply', 'regideso_citerne').utilities, ['regideso', 'citerne']);
+        assert.deepEqual(practical.impliedFacts('rainy_access', 'bon').utilities, ['acces_facile']);
+        assert.deepEqual(practical.impliedFacts('rainy_access', 'inonde').utilities, []);
+      });
+
+      await checkAsync('only the sender may answer; a tap saves, adds the codes, thanks once and asks nothing more', async () => {
+        const id = listingFiche('appartement', 'wamid.FICHE4');
+        sentButtons.length = 0;
+        sentTexts.length = 0;
+        const stranger = await practical.handlePracticalButtonReply({ from: '243899999999', replyId: `fiche:${id}:c:snel_groupe` });
+        assert.equal(stranger.ignored, 'not-sender');
+        assert.equal(dbService.getListing(id).power_supply, null);
+        assert.equal(sentTexts.length, 0);
+
+        const tap = await practical.handlePracticalButtonReply({ from: `+${AGENT}`, replyId: `fiche:${id}:c:snel_groupe` });
+        assert.equal(tap.action, 'saved');
+        const row = dbService.getListing(id);
+        assert.equal(row.power_supply, 'snel_groupe');
+        assert.ok(row.utilities.includes('groupe'));
+        assert.equal(row.has_generator, 1);
+        assert.ok(row.practical_answered_at);
+        assert.equal(row.water_supply, null, 'not answered: still NULL');
+        assert.equal(sentButtons.length, 0, 'no next question');
+        assert.deepEqual(sentTexts.map((m) => m.body), [practical.THANKS_TEXT]);
+
+        await practical.handlePracticalButtonReply({ from: AGENT, replyId: `fiche:${id}:f:non` });
+        assert.equal(practical.factsOf(dbService.getListing(id)).visit_fee, false);
+        assert.equal(sentButtons.length, 0);
+      });
+
+      await checkAsync('a building pasted as units: a tap on one unit is written to every unit', async () => {
+        const a = listingFiche('appartement', 'wamid.FICHE6');
+        const b = listingFiche('appartement', 'wamid.FICHE7');
+        dbService.db.prepare('UPDATE listings SET parent_building_id = ? WHERE id IN (?, ?)').run('bldg-107', a, b);
+        await practical.handlePracticalButtonReply({ from: AGENT, replyId: `fiche:${a}:e:forage` });
+        assert.equal(dbService.getListing(b).water_supply, 'forage');
+        assert.ok(dbService.getListing(b).utilities.includes('forage'));
+      });
+
+      check('the Postgres write never clears a value and adds the implied codes; nothing answered writes nothing', () => {
+        assert.equal(pgService.practicalFactsValues({ id: 1 }), null);
+        const values = pgService.practicalFactsValues({ power_supply: 'snel_solaire', rainy_access: 'bon', visit_fee: 1, practical_answered_at: '2026-11-12T10:00:00.000Z' });
+        assert.deepEqual(values, ['snel_solaire', null, 'bon', true, '2026-11-12T10:00:00.000Z', ['solaire', 'acces_facile'], false, true]);
+        assert.match(pgService.PRACTICAL_FACTS_SQL, /power_supply = COALESCE\(\$1, power_supply\)/);
+        assert.match(pgService.PRACTICAL_FACTS_SQL, /has_solar = CASE WHEN \$8::boolean THEN TRUE ELSE has_solar END/);
+      });
+
+      check('the webhook still routes old fiche taps; the migration is idempotent', () => {
+        const webhook = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
+        assert.match(webhook, /practicalFacts\.handlePracticalButtonReply\(\{ from, replyId: buttonReplyId \}\)/);
+        const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations/20261112_listing_practical_facts.sql'), 'utf8');
+        for (const col of ['power_supply text', 'water_supply text', 'rainy_access text', 'visit_fee boolean', 'practical_answered_at timestamptz']) {
+          assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS ${col}`));
+        }
+      });
+    } finally {
+      chakra.sendInteractiveButtons = savedFiche.buttons;
+      chakra.sendWhatsAppMessage = savedFiche.text;
+    }
+  }
+
+  // §112 Video visits — the request remembers how the customer wants to see the home (2026-11-13)
+  // ---------------------------------------------------------------------------
+  // The app's booking screen offers "Sur place / En vidéo". A video visit is
+  // an ordinary viewing request with visit_mode = 'video': the agent calls the
+  // customer on WhatsApp video at the agreed time. The web action also writes
+  // "(appel vidéo WhatsApp)" into requested_time, which every alert already
+  // prints, so the agent reads it on the first message. NULL = on site.
+  console.log('\n§112 Video visits — visit_mode on the viewing request');
+  {
+    const videoLead = dbService.createLead({ wa_id: '243900000112', source: 'listing-visit-request', requirements_summary: 'Demande de visite en vidéo' });
+    check('a request stores visit_mode "video"; nothing stated stays NULL (on site)', () => {
+      const video = dbService.createViewingRequest({ leadId: videoLead.id, requestedTime: 'vendredi 13 novembre à 14h (appel vidéo WhatsApp)', visitMode: 'video' });
+      assert.equal(video.visit_mode, 'video');
+      assert.match(video.requested_time, /appel vidéo WhatsApp/, 'the phrase every alert prints carries it');
+      const onSite = dbService.createViewingRequest({ leadId: videoLead.id, requestedTime: 'samedi à 10h' });
+      assert.equal(onSite.visit_mode, null);
+    });
+    check('an unknown mode is never stored: NULL, not a guess', () => {
+      for (const odd of ['zoom', 'VIDEO ', '', 1, null, undefined]) {
+        const row = dbService.createViewingRequest({ leadId: videoLead.id, requestedTime: 'lundi', visitMode: odd });
+        assert.equal(row.visit_mode, dbService.normalizeVisitMode(odd));
+      }
+      assert.equal(dbService.normalizeVisitMode('zoom'), null);
+      assert.equal(dbService.normalizeVisitMode('VIDEO '), 'video');
+      assert.deepEqual([...dbService.VISIT_MODES], ['video']);
+    });
+    check('the column is in the idempotent ALTER list, and POST /admin/viewing-requests passes it through', () => {
+      const dbSource = fs.readFileSync(path.join(__dirname, '..', 'services', 'db.js'), 'utf8');
+      assert.match(dbSource, /VIEWING_REQUESTS_EXTENDED_COLUMNS = \[[\s\S]{0,400}\['visit_mode', 'TEXT'\]/);
+      const admin = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
+      assert.match(admin, /visit_mode: visitMode,/);
+      assert.match(admin, /db\.createViewingRequest\(\{ leadId: numericLeadId, propertyId, requestedTime, preferredSlotAt, visitMode \}\)/);
+    });
+  }
 
   // §113 Listings typed on the web are placed too; streets and "référence" read (2026-11-14)
   // ---------------------------------------------------------------------------
@@ -19235,88 +19678,6 @@ console.log('\n2. services/openai.js');
     assert.match(view, /months <= MAX_ENTRY_MONTHS/);
   });
 
-  // §121 A relay number that stands for one group (2026-11-19)
-  // The annonces SIM was lost; the owner forwards JOKER AGENCY's posts from
-  // their own number (an agent account of its own) until a new SIM is linked.
-  // Those forwards must publish like the group's own posts and be filed under
-  // Joker's agent, never under the relay's account or an unverified number.
-  console.log('\n§121 a forward from a relay that stands for a group is that group\'s post, filed under its agent');
-  {
-    const relay121 = require('../services/groupRelay');
-    const RELAY121 = '447900121121';
-    const AGENT121 = '243824121121';
-    const JID121 = '120363000000000121@g.us';
-    const keys121 = ['RELAY_NUMBERS', 'RELAY_SOURCES', 'GROUP_CAPTURE_PUBLISH', 'GROUP_CAPTURE_PUBLISH_GROUPS'];
-    const saved121 = Object.fromEntries(keys121.map((k) => [k, process.env[k]]));
-    process.env.RELAY_NUMBERS = `+${RELAY121}`;
-    const PRINCE_JID121 = '120363000000000122@g.us';
-    process.env.RELAY_SOURCES = `${RELAY121}|${JID121}|0824121121|JOKER AGENCY; ${RELAY121}|${PRINCE_JID121}|0999121121|Prince Immo Tout Kin`;
-    delete process.env.GROUP_CAPTURE_PUBLISH;
-    process.env.GROUP_CAPTURE_PUBLISH_GROUPS = `${JID121},${PRINCE_JID121}`;
-    const lastListing121 = () => dbService.getListing(dbService.db.prepare('SELECT MAX(id) AS id FROM listings').get().id);
-    try {
-      check('RELAY_SOURCES names the group and its agent; another relay stands for none', () => {
-        assert.deepStrictEqual(relay121.relaySource(RELAY121), { groupJid: JID121, groupName: 'JOKER AGENCY', agentNumber: AGENT121 });
-        assert.strictEqual(relay121.relaySource('243850006201'), null);
-      });
-      check('with several groups: the "Agent : …" number, else the group named in the text, else the first', () => {
-        assert.strictEqual(relay121.relaySource(RELAY121, '0999121121').groupJid, PRINCE_JID121);
-        assert.strictEqual(relay121.relaySource(RELAY121, null, 'PRINCE IMMO TOUT KIN vous suggère 1 appartement à Limete').groupJid, PRINCE_JID121);
-        assert.strictEqual(relay121.relaySource(RELAY121, null, 'Appartement à Limete, loyer 400$').groupJid, JID121);
-        assert.strictEqual(relay121.relaySource(RELAY121, '243897000000', 'Prince immo tout kin').groupJid, PRINCE_JID121, 'an unknown agent number falls through to the text');
-      });
-
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Gombe', price: 1500, bedrooms: 2 }, '…'));
-      await post('/webhook', inbound('wamid.R121A', 'Appartement à louer à Gombe, 2 chambres, salon, cuisine, loyer 1500$ par mois, garantie 3+1. Contact : 0815 121 121', RELAY121));
-      await post('/webhook', inboundImage('wamid.R121A1', 'media_121a', null, RELAY121));
-      await settle(1200);
-      const first121 = lastListing121();
-      check('the forward is published as the group\'s post (the group is published), named in its record', () => {
-        assert.strictEqual(first121.status, 'published');
-        assert.strictEqual(first121.parsed_json.source_via, 'relay');
-        assert.strictEqual(first121.parsed_json.group_jid, JID121);
-        assert.strictEqual(first121.parsed_json.group_name, 'JOKER AGENCY');
-        assert.strictEqual(first121.parsed_json.relay_from, RELAY121);
-      });
-      check('it is filed under the group\'s agent, not the number in the text nor the relay', () => {
-        assert.strictEqual(first121.wa_id, AGENT121);
-        assert.strictEqual(first121.parsed_json.poster_phone, AGENT121);
-      });
-      check('the receipt names the group each listing was filed for', () => {
-        const receipt = httpCalls.filter((c) => c.method === 'post' && c.data?.to === RELAY121).map((c) => c.data?.text?.body || '').pop() || '';
-        assert.ok(receipt.includes(`n° ${first121.id}) · JOKER AGENCY`), receipt);
-      });
-
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Limete', price: 400, bedrooms: 2 }, '…'));
-      await post('/webhook', inbound('wamid.R121P', 'PRINCE IMMO TOUT KIN vous suggère 1 appartement mis en location à Limete 1ère rue industrielle, 2 chambres, 1 salon, loyer 400$ garantie 3+1', RELAY121));
-      await post('/webhook', inboundImage('wamid.R121P1', 'media_121p', null, RELAY121));
-      await settle(1200);
-      check('a Prince post forwarded with no agent line is Prince\'s group, filed under Prince', () => {
-        const prince121 = lastListing121();
-        assert.strictEqual(prince121.status, 'published');
-        assert.strictEqual(prince121.parsed_json.group_jid, PRINCE_JID121);
-        assert.strictEqual(prince121.wa_id, '243999121121');
-      });
-
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'parcelle', commune: 'Limete', price: 600, bedrooms: 3 }, '…'));
-      await post('/webhook', inbound('wamid.R121B0', 'Agent : 0897 121 121', RELAY121));
-      await post('/webhook', inbound('wamid.R121B', 'Maison à louer à Limete 9e rue, 3 chambres, 2 salles de bain, grande cour, loyer 600$ par mois, garantie 4+1.', RELAY121));
-      await post('/webhook', inboundImage('wamid.R121B1', 'media_121b', null, RELAY121));
-      await settle(1200);
-      check('an "Agent : …" line still names another poster', () => {
-        const second121 = lastListing121();
-        assert.notStrictEqual(second121.id, first121.id);
-        assert.strictEqual(second121.wa_id, '243897121121');
-        assert.strictEqual(second121.parsed_json.group_name, 'JOKER AGENCY');
-      });
-    } finally {
-      for (const k of keys121) {
-        if (saved121[k] === undefined) delete process.env[k];
-        else process.env[k] = saved121[k];
-      }
-    }
-  }
-
   // §122 Direct contacts become visits and outcomes (2026-11-20)
   // ---------------------------------------------------------------------------
   // Since WhatsApp goes straight to the agent, a visit agreed there never
@@ -19520,782 +19881,1467 @@ console.log('\n2. services/openai.js');
     }
   }
 
-  // §123 One short card with buttons; one publish gate (2026-11-21)
+  // §128 page_views.query — the landing query string (2026-11-21)
   // ---------------------------------------------------------------------------
-  // A third of WhatsApp listings (71/220 in two weeks) went out without the
-  // agent answering the long card. Owner: one message, the commune filled in
-  // when the place names one, asked with buttons only when it names several;
-  // Publier / Corriger / Ajouter des photos. Every confirmation path goes
-  // through services/draftPublish.js.
-  console.log('\n§123 the intake card: short, with buttons; one publish gate for every path');
+  console.log('\n§128 page_views.query: idempotent migration, whitelisted keys only');
   {
-    const card123 = require('../services/listingCard');
-    const draftPublish123 = require('../services/draftPublish');
-    const quota123 = require('../services/listingQuota');
-    const base123 = {
-      id: 91230, transaction_type: 'location', property_type: 'appartement', bedrooms: 2, bathrooms: 3,
-      furnished: false, commune: 'Gombe', quartier: null, reference: 'PANORAMIQUE', price: 3000, currency: 'USD',
-      price_period: 'mois', deposit_months: 4, advance_months: null, commission_months: 1,
-      amenities: ['piscine', 'salle de sport'], photos: ['/uploads/a.jpg', '/uploads/b.jpg'], videos: [],
-      parsed_json: { commune_inferred_from: 'Gare Centrale' },
+    const migration128 = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261121_page_views_query.sql'), 'utf8');
+    check('the migration adds a nullable query column idempotently, with a length CHECK that skips the table scan', () => {
+      assert.match(migration128, /ALTER TABLE page_views ADD COLUMN IF NOT EXISTS query text;/);
+      assert.match(migration128, /IF NOT EXISTS \(\s*SELECT 1 FROM pg_constraint\s+WHERE conname = 'page_views_query_length'/);
+      assert.match(migration128, /CHECK \(query IS NULL OR char_length\(query\) <= 400\) NOT VALID/);
+      assert.doesNotMatch(migration128, /UPDATE page_views|DROP /i, 'nothing backfilled or dropped');
+    });
+    const landing128 = fs.readFileSync(path.join(__dirname, '..', 'web', 'lib', 'landingQuery.js'), 'utf8');
+    check('the web stores only whitelisted keys, none that carries a person (web lib/landingQuery.js)', () => {
+      const keys = landing128.slice(landing128.indexOf('LANDING_QUERY_KEYS'), landing128.indexOf(']);'));
+      for (const personal of ['phone', 'name', 'token', 'code', "'q'", 'email', 'fbclid']) {
+        assert.ok(!keys.includes(`'${personal.replace(/'/g, '')}'`), `${personal} must not be whitelisted`);
+      }
+      assert.match(landing128, /export const LANDING_QUERY_MAX = 400;/, 'same cap as the CHECK');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // §129 Agent reply rate and the desk's morning « Clients sans réponse » (2026-11-21)
+  // ---------------------------------------------------------------------------
+  // Production 2026-11-21: 109 "Un client vous contacte" alerts since 11-09,
+  // 31 answered, 13 "Rien reçu", 65 never answered. The rate counts the
+  // agent's own answer to our alert; the desk hears every morning about the
+  // contacts still unanswered.
+  console.log('\n§129 reply rate per agent (the agent\'s word to our alert) and the desk\'s morning list of unanswered contacts');
+  {
+    const unanswered128 = require('../services/unansweredContacts');
+    const saved128 = {
+      desk: process.env.OPS_WHATSAPP_NUMBER,
+      flag: process.env.UNANSWERED_CONTACTS_DIGEST,
+      after: process.env.UNANSWERED_CONTACTS_AFTER_HOURS,
+      hour: process.env.UNANSWERED_CONTACTS_HOUR,
     };
-
-    check('the card is five short lines: what, where, price and entry costs, rooms, media', () => {
-      const lines = card123.renderShortCard(base123).split('\n');
-      assert.strictEqual(lines.length, 5);
-      assert.strictEqual(lines[0], '*Appartement 2 ch. à louer*');
-      assert.match(lines[1], /^📍 Gombe _\(commune déduite de « Gare Centrale »\)_ · réf\. PANORAMIQUE$/);
-      assert.match(lines[2], /^💰 3\s000 \$.*mois · garantie 4 · commission 1$/);
-      assert.strictEqual(lines[3], '🏠 3 sdb · non meublé · piscine, salle de sport');
-      assert.strictEqual(lines[4], '📸 2 photos');
-    });
-    check('"sans commission" for a stated zero; nothing invented for an unstated one', () => {
-      assert.match(card123.renderShortCard({ ...base123, commission_months: 0 }), /sans commission/);
-      assert.doesNotMatch(card123.renderShortCard({ ...base123, commission_months: null }), /commission/);
-    });
-    check('a complete draft: Publier / Corriger / Ajouter des photos, each id naming the draft', () => {
-      const msg = card123.composeIntakeMessage(base123);
-      assert.deepStrictEqual(msg.buttons.map((b) => b.title), ['Publier', 'Corriger', 'Ajouter des photos']);
-      assert.deepStrictEqual(msg.buttons.map((b) => b.id), ['draft_pub:91230', 'draft_fix:91230', 'draft_pic:91230']);
-      assert.ok(msg.text.length <= 1024);
-      assert.match(msg.fallbackText, /Répondez \*OK\* pour publier/);
-      assert.doesNotMatch(msg.text, /Répondez/);
-    });
-    check('no photo yet: Ajouter des photos / Corriger, never Publier', () => {
-      const msg = card123.composeIntakeMessage({ ...base123, photos: [] });
-      assert.deepStrictEqual(msg.buttons.map((b) => b.title), ['Ajouter des photos', 'Corriger']);
-      assert.match(msg.text, /Aucune photo/);
-    });
-    check('a place in two communes: one button per commune, then "Autre commune"', () => {
-      const msg = card123.composeIntakeMessage({ ...base123, commune: null, quartier: 'Funa', reference: null, parsed_json: {} });
-      assert.deepStrictEqual(msg.buttons.map((b) => b.title), ['Barumbu', 'Limete', 'Autre commune']);
-      assert.deepStrictEqual(msg.buttons.map((b) => b.id), ['draft_com:91230:Barumbu', 'draft_com:91230:Limete', 'draft_com:91230:*']);
-      assert.match(msg.text, /« Funa » existe à Barumbu et à Limete/);
-      assert.match(msg.fallbackText, /Répondez simplement avec le nom de la commune/);
-    });
-    check('no commune and no place we know: the one typed question, no buttons', () => {
-      const msg = card123.composeIntakeMessage({ ...base123, commune: null, quartier: null, reference: 'Chez Mama Lola', parsed_json: {} });
-      assert.strictEqual(msg.buttons, null);
-      assert.match(msg.text, /Dans quelle commune se trouve le bien \?/);
-    });
-    check('parseDraftButton reads our ids back and leaves every other button alone', () => {
-      assert.deepStrictEqual(card123.parseDraftButton('draft_pub:12'), { action: 'publish', listingId: 12, commune: null });
-      assert.deepStrictEqual(card123.parseDraftButton('draft_com:12:Limete'), { action: 'commune', listingId: 12, commune: 'Limete' });
-      assert.strictEqual(card123.parseDraftButton('viewing_accept:12'), null);
-    });
-    check('places: a numbered street names no place ("1ère rue Funa" asks Barumbu/Limete); "avenue Kalamu" is still a street', () => {
-      const loc123 = require('../services/locations');
-      assert.deepStrictEqual(loc123.inferCommune('1ère Rue Funa').communes, ['Barumbu', 'Limete']);
-      assert.strictEqual(loc123.inferCommune('7ème rue Limete').commune, 'Limete');
-      assert.strictEqual(loc123.inferCommune('avenue Kalamu').status, 'unknown');
-    });
-    check('places: a text opening with its commune names it ("Limite Salongo", "Lemba Righini"), never the city', () => {
-      const loc123 = require('../services/locations');
-      assert.strictEqual(loc123.inferCommune('Limite Salongo').commune, 'Limete');
-      assert.strictEqual(loc123.inferCommune('limite industrielle').commune, 'Limete');
-      assert.strictEqual(loc123.inferCommune('Lemba Righini').commune, 'Lemba');
-      assert.notStrictEqual(loc123.inferCommune('Kinshasa Gombe').commune, 'Kinshasa');
-    });
-    check('places: "Gare Centrale" is Gombe, quartier Gare (owner, 2026-11-21), and stays the reference', () => {
-      const located = require('../services/locations').inferListingLocation({ commune: null, quartier: null, reference: 'Gare Centrale', city: null });
-      assert.strictEqual(located.commune, 'Gombe');
-      assert.strictEqual(located.communeInferredFrom, 'Gare Centrale');
-      assert.strictEqual(located.reference, 'Gare Centrale');
-    });
-    check('a corrected published listing never claims to be "déjà en ligne"', () => {
-      const msg = card123.composeIntakeMessage(base123, { mode: 'published' });
-      assert.doesNotMatch(msg.text, /en ligne/);
-      assert.strictEqual(msg.buttons, null);
-    });
-
-    // Through the webhook.
-    const AG123 = '243850012301';
-    const savedIdentity123 = onboarding.identifySender;
-    onboarding.identifySender = async () => ({ registered: true, agentId: 123, firstName: 'Test', agent: null });
-    const savedButtons123 = process.env.INTAKE_BUTTONS;
-    const to123 = (number) => httpCalls.filter((c) => c.method === 'post' && c.data?.to === number);
+    // Far from every other section's rows, so the 48 h window holds only these.
+    const now128 = Date.parse('2027-03-10T07:35:00.000Z'); // 08:35 Kinshasa
+    const ago = (h) => new Date(now128 - h * 3600_000).toISOString();
+    const mk = (hoursAgo, extra = {}) => {
+      const id = dbService.createContactTapAlert({
+        propertyId: 12801, agentId: 1281, agentWa: '243812800001', kind: 'whatsapp', intent: 'availability', at: ago(hoursAgo), ...extra,
+      });
+      dbService.markContactTapAlertSent(id, extra.notSent ? null : 'buttons');
+      return id;
+    };
     try {
-      httpCalls.length = 0;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Gombe', quartier: null, price: 800, bedrooms: 2 }, 'Merci !'));
-      await post('/webhook', inboundImage('wamid.F123A', 'media_f123a', 'Appartement 2 chambres à louer Gombe 800$', AG123));
-      await settle(900);
-      const draft123 = dbService.findLatestPendingListing(AG123);
-      check('a photo listing: "Bien reçu", then ONE card with the three buttons', () => {
-        assert.ok(draft123, 'a draft was stored');
-        const sent = to123(AG123);
-        assert.strictEqual(bodyOf(sent[0]), webhookRouter.ACK_REPLY);
-        assert.strictEqual(sent.length, 2);
-        assert.strictEqual(sent[1].data.type, 'interactive');
-        assert.deepStrictEqual(sent[1].data.interactive.action.buttons.map((b) => b.reply.id),
-          [`draft_pub:${draft123.id}`, `draft_fix:${draft123.id}`, `draft_pic:${draft123.id}`]);
+      process.env.OPS_WHATSAPP_NUMBER = '243846962654';
+      delete process.env.UNANSWERED_CONTACTS_DIGEST;
+      delete process.env.UNANSWERED_CONTACTS_AFTER_HOURS;
+      delete process.env.UNANSWERED_CONTACTS_HOUR;
+
+      const waiting = mk(10);
+      const replied = mk(11);
+      dbService.answerContactTapAlert(replied, 'REPLIED', ago(10));
+      const nothing = mk(12);
+      dbService.answerContactTapAlert(nothing, 'NOTHING', ago(11));
+      const pointed = mk(13);
+      dbService.recordContactTapOutcome(pointed, 'TALKING', 'POINT', ago(12));
+      const fresh = mk(2);
+      const old = mk(60);
+      const call = mk(9, { kind: 'call', intent: null, propertyId: 12802, agentId: 1282, agentWa: '243812800002' });
+      const failedSend = mk(8, { propertyId: 12803, agentId: 1282, agentWa: '243812800002', notSent: true });
+      const demoAgent = mk(10, { propertyId: 12804, agentId: 1283, agentWa: '243000010001' });
+      const demoCustomer = mk(10, {
+        intent: 'visit', customerName: 'Démo', customerPhone: '243000020001', propertyId: 12805,
       });
-      check('the card opens on a personal thank-you, with the first name when we know it', () => {
-        assert.match(bodyOf(to123(AG123)[1]), /^Merci Test ! Voici la fiche de votre annonce :\n\n\*Appartement/);
-        assert.strictEqual(card123.thankYouIntro(null), 'Merci ! Voici la fiche de votre annonce :');
+      const withNumber = mk(7, { intent: 'visit', customerName: 'Kera', customerPhone: '243899112233', propertyId: 12806 });
+
+      check('replied = « J\'ai répondu » / « Visite fixée » / an outcome; « Rien reçu » apart; unsent alerts and demo agents not counted', () => {
+        const rates = dbService.contactTapReplyRates({ since: ago(100), agentIds: [1281, 1282, 1283] });
+        const a = rates.find((r) => r.agent_id === 1281);
+        // waiting, replied, nothing, pointed, fresh, old, demoCustomer, withNumber = 8 sent
+        assert.deepStrictEqual(a, { agent_id: 1281, alerted: 8, replied: 2, nothing: 1 });
+        const b = rates.find((r) => r.agent_id === 1282);
+        assert.deepStrictEqual(b, { agent_id: 1282, alerted: 1, replied: 0, nothing: 0 }, 'the alert that never left is not counted');
+        assert.ok(!rates.some((r) => r.agent_id === 1283), 'a demo agent has no rate');
+        assert.deepStrictEqual(dbService.contactTapReplyRates({ since: ago(100), agentIds: [] }), []);
+        assert.deepStrictEqual(dbService.contactTapReplyRates({}), []);
       });
 
-      httpCalls.length = 0;
-      await post('/webhook', inboundButton('wamid.F123X', `draft_pub:${draft123.id}`, '243850012399'));
-      await settle(300);
-      check('a tap from another number publishes nothing and answers nothing', () => {
-        assert.strictEqual(dbService.getListing(draft123.id).status, 'pending_confirmation');
-        assert.strictEqual(to123('243850012399').length, 0);
+      check('GET /admin/contact-taps/reply-rates is a read route that refuses a missing date', () => {
+        const routes = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
+        assert.match(routes, /router\.get\('\/contact-taps\/reply-rates'[\s\S]{0,300}since must be an ISO date[\s\S]{0,700}db\.contactTapReplyRates/);
       });
 
-      httpCalls.length = 0;
-      await post('/webhook', inboundButton('wamid.F123B', `draft_fix:${draft123.id}`, AG123));
-      await settle(300);
-      check('Corriger asks for the correction in words, at once (no 8 s buffer, no model call)', () => {
-        assert.deepStrictEqual(to123(AG123).map(bodyOf), [webhookRouter.FIX_PROMPT_REPLY]);
-        assert.strictEqual(dbService.getListing(draft123.id).status, 'pending_confirmation');
+      check('due: 4 h to 48 h old, no answer, no outcome, never listed, no demo agent or customer', () => {
+        const ids = unanswered128.dueContacts(now128).map((r) => r.id);
+        for (const id of [waiting, call, failedSend, withNumber]) assert.ok(ids.includes(id), `alert #${id} is due`);
+        for (const id of [replied, nothing, pointed, fresh, old, demoAgent, demoCustomer]) assert.ok(!ids.includes(id), `alert #${id} is not due`);
       });
 
-      httpCalls.length = 0;
-      const calls123 = openaiCalls.length;
-      await post('/webhook', inboundButton('wamid.F123C', `draft_pub:${draft123.id}`, AG123));
-      await settle(300);
-      check('Publier sends the draft to moderation through the gate, with the receipt, no model call', () => {
-        assert.strictEqual(dbService.getListing(draft123.id).status, 'published');
-        assert.match(bodyOf(to123(AG123).pop()), /^✅ \*Annonce bien reçue et en cours de modération !\*/);
-        assert.strictEqual(openaiCalls.length, calls123);
-      });
-
-      httpCalls.length = 0;
-      await post('/webhook', inboundButton('wamid.F123D', `draft_pub:${draft123.id}`, AG123));
-      await settle(300);
-      check('a second tap on the old card is never published twice, and gets no second reply (§127)', () => {
-        assert.deepStrictEqual(to123(AG123).map(bodyOf), []);
-      });
-
-      // A place in two communes, with a photo: the commune tap IS the confirmation.
-      const AG123B = '243850012302';
-      httpCalls.length = 0;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: null, quartier: 'Funa', price: 600, bedrooms: 2 }, 'Merci !'));
-      await post('/webhook', inboundImage('wamid.F123E', 'media_f123e', 'Appartement 2 chambres à louer, Funa, 600$', AG123B));
-      await settle(900);
-      const funa123 = dbService.findLatestPendingListing(AG123B);
-      check('"Funa": the card offers Barumbu / Limete / Autre commune', () => {
-        const card = to123(AG123B).filter((c) => c.data.type === 'interactive').pop();
-        assert.deepStrictEqual(card.data.interactive.action.buttons.map((b) => b.reply.title), ['Barumbu', 'Limete', 'Autre commune']);
-      });
-      httpCalls.length = 0;
-      await post('/webhook', inboundButton('wamid.F123F', `draft_com:${funa123.id}:Limete`, AG123B));
-      await settle(300);
-      check('tapping Limete sets the commune and publishes in the same step', () => {
-        const row = dbService.getListing(funa123.id);
-        assert.strictEqual(row.commune, 'Limete');
-        assert.strictEqual(row.quartier, 'Funa');
-        assert.strictEqual(row.status, 'published');
-      });
-
-      // Buttons off, or the interactive send failing: the same card as text.
-      const AG123C = '243850012303';
-      process.env.INTAKE_BUTTONS = 'off';
-      httpCalls.length = 0;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', quartier: null, price: 300, bedrooms: 1 }, 'Merci !'));
-      await post('/webhook', inboundImage('wamid.F123G', 'media_f123g', 'Studio à louer Kintambo 300$', AG123C));
-      await settle(900);
-      check('INTAKE_BUTTONS=off: the card goes as text ending on "Répondez *OK*"', () => {
-        const card = to123(AG123C).pop();
-        assert.strictEqual(card.data.type, 'text');
-        assert.match(bodyOf(card), /Répondez \*OK\* pour publier/);
-      });
-      delete process.env.INTAKE_BUTTONS;
-
-      const AG123D = '243850012304';
-      const savedInteractive123 = chakra.sendInteractiveButtons;
-      chakra.sendInteractiveButtons = async () => { throw new Error('interactive refused in §123'); };
-      try {
-        httpCalls.length = 0;
-        completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', quartier: null, price: 350, bedrooms: 1 }, 'Merci !'));
-        await post('/webhook', inboundImage('wamid.F123H', 'media_f123h', 'Studio à louer Kintambo 350$', AG123D));
-        await settle(900);
-        check('an interactive send that fails falls back to the text card — the agent always gets it', () => {
-          assert.match(bodyOf(to123(AG123D).pop()), /Répondez \*OK\* pour publier/);
+      await checkAsync('ONE desk message lists them (listing, agent, what the customer asked, the number they left), then they are stamped', async () => {
+        const sent = [];
+        const lookup = async () => ({
+          listings: new Map([[12801, { title: 'Appartement 2 chambres', commune: 'Limete', agent_id: 1281, agent_name: 'Agence Test', agent_phone: '243812800001' }]]),
+          agents: new Map([[1281, { name: 'Agence Test', phone: '243812800001' }]]),
         });
-      } finally {
-        chakra.sendInteractiveButtons = savedInteractive123;
-      }
-
-      // "C'est loué" before the draft was ever sent.
-      httpCalls.length = 0;
-      const draftD123 = dbService.findLatestPendingListing(AG123D);
-      completionQueue.push(intakeCompletion({ is_listing: false, intent: 'other', listing_status_update: 'loue' }, "C'est noté"));
-      await post('/webhook', inbound('wamid.F123I', "c'est déjà loué", AG123D));
-      await settle(500);
-      check('"c\'est loué" on an unsent draft withdraws it: no "retiré des recherches", no price question, no auto-submit', () => {
-        assert.strictEqual(dbService.getListing(draftD123.id).status, 'withdrawn');
-        assert.deepStrictEqual(to123(AG123D).map(bodyOf), [webhookRouter.DRAFT_WITHDRAWN_REPLY]);
-        assert.strictEqual(dbService.findLatestPendingListing(AG123D), undefined);
-      });
-
-      // The gate itself: the plan limit now applies on every path.
-      const AG123E = '243850012305';
-      const gateDraft = dbService.insertListing({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 200 }, AG123E, {
-        wamid: 'wamid.F123J', rawText: 'Studio Kintambo 200$', photos: ['/uploads/listings/f123j.jpg'],
-      });
-      const savedQuota123 = quota123.checkQuotaForSender;
-      quota123.checkQuotaForSender = async () => ({ blocked: true, used: 5, limit: 5, plan: 'free' });
-      try {
-        await checkAsync('publishDraft refuses over the plan limit and leaves the draft pending', async () => {
-          const result = await draftPublish123.publishDraft(gateDraft.id, { sender: AG123E });
-          assert.strictEqual(result.outcome, 'quota');
-          assert.ok(result.reply);
-          assert.strictEqual(dbService.getListing(gateDraft.id).status, 'pending_confirmation');
+        const r = await unanswered128.runUnansweredContactsDigest({
+          now: now128, lookup, send: async (to, text) => { sent.push({ to, text }); return 'template'; },
         });
-      } finally {
-        quota123.checkQuotaForSender = savedQuota123;
-      }
-      check('the onboarding answer publishes through the same gate (quota, re-send, multi-unit split)', () => {
-        const source = fs.readFileSync(path.join(__dirname, '..', 'services', 'agentOnboarding.js'), 'utf8');
-        assert.ok(source.includes("require('./draftPublish').publishDraft(pendingListingId"));
-        assert.ok(!source.includes('db.publishListing(pendingListingId)'));
+        assert.strictEqual(sent.length, 1);
+        assert.strictEqual(sent[0].to, '243846962654');
+        assert.strictEqual(r.due, 4);
+        const { text } = sent[0];
+        assert.match(text, /Clients sans réponse d'agent : 4/);
+        assert.match(text, /n° 12801 Appartement 2 chambres, Limete · Agence Test \+243812800001 · client demande si disponible/);
+        assert.match(text, /client a appuyé sur Appeler/);
+        assert.match(text, /l'alerte n'est pas partie/);
+        assert.match(text, /veut visiter \(Kera \+243899112233\)/);
+        assert.match(text, /nous ne voyons pas leur WhatsApp/);
+        assert.match(text, /\/admin\/contacts\?reponse=sans/);
+        assert.doesNotMatch(text, /243000/, 'no demo number anywhere');
+        assert.ok(require('../services/deskAlert').deskAlertParams(text)[1].length < 700, 'fits the desk template unclipped');
+        assert.strictEqual(unanswered128.dueContacts(now128).length, 0, 'stamped: never listed twice');
+      });
+
+      await checkAsync('an empty morning sends nothing', async () => {
+        const r = await unanswered128.runUnansweredContactsDigest({
+          now: now128, lookup: async () => ({}), send: async () => { throw new Error('must not send'); },
+        });
+        assert.strictEqual(r.reason, 'none');
+      });
+
+      await checkAsync('a failed desk send throws and stamps nothing; off sends nothing', async () => {
+        const later = mk(5, { propertyId: 12807 });
+        await assert.rejects(unanswered128.runUnansweredContactsDigest({
+          now: now128, lookup: async () => ({}), send: async () => { throw new Error('chakra down'); },
+        }), /chakra down/);
+        assert.ok(unanswered128.dueContacts(now128).some((r) => r.id === later), 'still due after a failure');
+        process.env.UNANSWERED_CONTACTS_DIGEST = 'off';
+        const r = await unanswered128.runUnansweredContactsDigest({
+          now: now128, lookup: async () => ({}), send: async () => { throw new Error('must not send'); },
+        });
+        assert.strictEqual(r.reason, 'off');
+        assert.strictEqual(unanswered128.due(new Date('2027-03-10T07:31:00Z')), false);
+        delete process.env.UNANSWERED_CONTACTS_DIGEST;
+        process.env.UNANSWERED_CONTACTS_AFTER_HOURS = '6';
+        assert.ok(!unanswered128.dueContacts(now128).some((r) => r.id === later), 'the delay is read at call time');
+      });
+
+      check('many contacts: at most what fits the template, the rest counted and linked', () => {
+        const rows = Array.from({ length: 30 }, (_, i) => ({
+          id: i + 1, property_id: 900 + i, agent_id: 5, kind: 'whatsapp', intent: 'question', created_at: ago(5), sent_via: 'buttons',
+        }));
+        const { text, listed } = unanswered128.digestText(rows, {}, { hours: 4 });
+        assert.ok(listed >= 1 && listed <= unanswered128.MAX_LISTED);
+        assert.match(text, new RegExp(`\\+ ${30 - listed} autres sur la liste`));
+        assert.ok(require('../services/deskAlert').deskAlertParams(text)[1].length < 700);
+      });
+
+      check('the job fires once in the 8:30 Kinshasa hour, and the scheduler registers it before the backup', () => {
+        assert.strictEqual(unanswered128.due(new Date('2027-03-10T07:29:00Z')), false, 'before :30');
+        assert.strictEqual(unanswered128.due(new Date('2027-03-10T08:35:00Z')), false, 'another hour');
+        const names = require('../services/scheduler').JOBS.map((j) => j.name);
+        assert.ok(names.indexOf('unanswered-contacts-digest') === names.indexOf('sqlite-backup') - 1);
+      });
+      check('Kinshasa time is UTC+1', () => {
+        assert.strictEqual(unanswered128.kinshasaShort('2027-03-09T17:42:00.000Z'), '09/03 18:42');
       });
     } finally {
-      onboarding.identifySender = savedIdentity123;
-      if (savedButtons123 === undefined) delete process.env.INTAKE_BUTTONS;
-      else process.env.INTAKE_BUTTONS = savedButtons123;
-    }
-  }
-
-  // §125 The text decides, whichever model read it (2026-11-21)
-  // ---------------------------------------------------------------------------
-  // gpt-4o and Claude Sonnet 5.5 read four things differently on real
-  // listings; the owner decided each and the code now applies it after the
-  // model: "N mois+M", two prices, the shared-parcelle house, one whole sale.
-  console.log('\n§125 entry-cost blocks, two prices, shared parcelles and whole sales are decided by the text');
-  {
-    const ai125 = openaiService;
-    const months125 = (text, start = { deposit_months: 4, advance_months: 1, commission_months: null }) => {
-      const r = ai125.normaliseEntryCosts({ ...start }, text);
-      return [r.deposit_months, r.advance_months, r.commission_months];
-    };
-    check('"500$ 4 mois+1" is 3 months advance + 1 guarantee + 1 commission (owner)', () => {
-      assert.deepStrictEqual(months125('Prix :500$ 4 mois+1'), [1, 3, 1]);
-      assert.deepStrictEqual(months125('apartment 500$ 4 moi+1'), [1, 3, 1]);
-    });
-    check('…while "4+1", "3+1+1" and a named "garantie 4 mois + 1" keep their meaning', () => {
-      assert.deepStrictEqual(months125('500$ 4+1'), [4, 1, null]);
-      assert.deepStrictEqual(months125('loyer 600$ 3+1+1', {}), [3, 1, 1]);
-      assert.deepStrictEqual(months125('Garantie 4 mois + 1'), [4, 1, null]);
-    });
-
-    check('two prices: the asking price is published, the lower one kept as negotiable', () => {
-      const a = ai125.normaliseNegotiablePrice({ price: 650, negotiable_price: 700 }, '700$ ata 650$');
-      assert.deepStrictEqual([a.price, a.negotiable_price], [700, 650], 'swapped back when the model inverted them');
-      const b = ai125.normaliseNegotiablePrice({ price: 700, negotiable_price: 600 }, '700$ à discuter');
-      assert.strictEqual(b.negotiable_price, null, 'a figure the agent never wrote is dropped');
-      assert.ok(ai125.RESPONSE_FORMAT.json_schema.schema.properties.extracted_data.required.includes('negotiable_price'));
-    });
-    check('the card and the public description say how low the price can go', () => {
-      const row = {
-        id: 1, transaction_type: 'location', property_type: 'appartement', price: 700, currency: 'USD',
-        price_period: 'mois', photos: ['/a.jpg'], videos: [], summary_fr: 'Appartement 2 chambres à Ngaliema, Mont Fleury.',
-        parsed_json: { negotiable_price: 650 },
-      };
-      assert.match(require('../services/listingCard').renderShortCard(row), /💰 700 \$ \/ mois \(négociable jusqu'à 650 \$\)/);
-      assert.strictEqual(postgresService.buildDescription(row), "Appartement 2 chambres à Ngaliema, Mont Fleury. Prix négociable : jusqu'à 650 $ / mois.");
-      assert.doesNotMatch(postgresService.buildDescription({ ...row, parsed_json: {} }), /négociable/);
-    });
-
-    check('"maison basse … 2 familles" and "immeuble type locataire" are Parcelle → Maison Type Locataire', () => {
-      const a = ai125.normaliseParcelleClassification({ property_type: 'maison', parcelle_subtype: null, units_count: null },
-        'Jolie maison basse mis en location, juste 2 familles dans la parcelle');
-      assert.deepStrictEqual([a.property_type, a.parcelle_subtype, a.units_count], ['parcelle', 'maison_type_locataire', 2]);
-      const b = ai125.normaliseParcelleClassification({ property_type: 'immeuble', parcelle_subtype: null }, 'Immeuble R+2 types locataire mis en vente');
-      assert.strictEqual(b.parcelle_subtype, 'maison_type_locataire');
-    });
-    check('an appartement in a two-family parcelle, or a plain house, is left alone', () => {
-      assert.strictEqual(ai125.normaliseParcelleClassification({ property_type: 'appartement' }, 'Appartement, juste 2 familles dans la parcelle').property_type, 'appartement');
-      assert.strictEqual(ai125.normaliseParcelleClassification({ property_type: 'maison' }, 'Belle maison 3 chambres à louer').property_type, 'maison');
-    });
-
-    check('a whole building for sale is one listing, its doors counted', () => {
-      const r = ai125.normaliseWholeSale({
-        transaction_type: 'vente', property_type: 'immeuble', is_multi_unit: true, units_count: null,
-        units: [{ bedrooms: 2, quantity: 5 }, { bedrooms: 3, quantity: 1 }],
-      }, 'Immeuble R+3 à vendre, 6 appartements');
-      assert.deepStrictEqual([r.is_multi_unit, r.units.length, r.units_count], [false, 0, 6]);
-    });
-    check('"une seule annonce" is believed; apartments let or sold separately still split', () => {
-      const one = ai125.normaliseWholeSale({ is_multi_property: true, price: null, units: [{ price: 400000 }, { price: 150000 }] },
-        "c'est une seule annonce avec 4 modalités");
-      assert.deepStrictEqual([one.is_multi_property, one.units.length, one.price], [false, 0, 400000]);
-      const split = ai125.normaliseWholeSale({ transaction_type: 'vente', property_type: 'appartement', is_multi_unit: true, units: [{}, {}] }, 'Appartements à vendre');
-      assert.strictEqual(split.units.length, 2);
-    });
-  }
-
-  // §126 Claude Sonnet 5.5 reads first, gpt-4o is the backup; the trial runs in the background (2026-11-21)
-  // ---------------------------------------------------------------------------
-  // INTAKE_PROVIDER=claude: Claude answers, and any failure (error, refusal,
-  // output that is not the schema's JSON) hands the same request to gpt-4o.
-  // INTAKE_SHADOW=claude: gpt-4o answers; Claude reads in the background and
-  // only the comparison is stored (services/claudeIntake.js).
-  console.log('\n§126 Claude Sonnet 5.5 first with gpt-4o as backup, and the background trial');
-  {
-    const claude126 = require('../services/claudeIntake');
-    const saved126 = { provider: process.env.INTAKE_PROVIDER, shadow: process.env.INTAKE_SHADOW, key: process.env.ANTHROPIC_API_KEY };
-    const claudeCalls = [];
-    let claudeNext = null;
-    const claudeAnswer = (extracted, reply = 'Merci ! Voici la fiche de votre annonce :') => ({
-      model: 'claude-sonnet-5-5',
-      stop_reason: 'end_turn',
-      usage: { input_tokens: 120, cache_read_input_tokens: 20000, cache_creation_input_tokens: 0, output_tokens: 600 },
-      content: [{ type: 'text', text: JSON.stringify({ extracted_data: extracted, whatsapp_reply: reply }) }],
-    });
-    claude126.setClientForTests({
-      messages: {
-        create: async (params) => {
-          claudeCalls.push(params);
-          const next = claudeNext;
-          if (next instanceof Error) throw next;
-          return next;
-        },
-      },
-    });
-    const minimal = {
-      is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'studio',
-      commune: 'Kintambo', price: 500, currency: 'USD', price_period: 'mois',
-    };
-    try {
-      check('a key the model left out is filled from the schema (null, [], false), never invented', () => {
-        const filled = claude126.fillFromSchema({ extracted_data: { is_listing: true }, whatsapp_reply: 'x' }, openaiService.RESPONSE_FORMAT.json_schema.schema);
-        assert.strictEqual(filled.extracted_data.price, null);
-        assert.deepStrictEqual(filled.extracted_data.amenities, []);
-        assert.strictEqual(filled.extracted_data.is_multi_unit, false);
-        assert.ok(Object.keys(openaiService.RESPONSE_FORMAT.json_schema.schema.properties.extracted_data.properties)
-          .every((key) => key in filled.extracted_data));
-      });
-
-      process.env.INTAKE_PROVIDER = 'claude';
-      delete process.env.INTAKE_SHADOW;
-      let before = openaiCalls.length;
-      claudeNext = claudeAnswer(minimal);
-      const read = await openaiService.parseMessage('Studio à louer Kintambo 500$ 4 mois+1', {
-        draft: { commune: 'Kintambo' }, history: [], images: [{ data: Buffer.from('img').toString('base64'), mimeType: 'image/jpeg' }],
-      });
-      const sent = claudeCalls[claudeCalls.length - 1];
-      check('INTAKE_PROVIDER=claude: Claude reads, gpt-4o is not called', () => {
-        assert.strictEqual(openaiCalls.length, before);
-        assert.strictEqual(read._meta.model, 'claude-sonnet-5-5');
-        assert.strictEqual(read.extracted_data.commune, 'Kintambo');
-        assert.strictEqual(read.whatsapp_reply, 'Merci ! Voici la fiche de votre annonce :');
-      });
-      check('…and the same normalisers run on its answer ("4 mois+1" → 1 / 3 / 1)', () => {
-        assert.deepStrictEqual([read.extracted_data.deposit_months, read.extracted_data.advance_months, read.extracted_data.commission_months], [1, 3, 1]);
-      });
-      check('the request: the prompt + schema cached for an hour, the draft as a second system block, the photo as an image', () => {
-        assert.strictEqual(sent.model, 'claude-sonnet-5-5');
-        assert.deepStrictEqual(sent.system[0].cache_control, { type: 'ephemeral', ttl: '1h' });
-        assert.ok(sent.system[0].text.startsWith(openaiService.SYSTEM_PROMPT));
-        assert.match(sent.system[0].text, /FORMAT DE SORTIE/);
-        assert.match(sent.system[1].text, /BROUILLON EN COURS/);
-        assert.ok(sent.messages.at(-1).content.some((p) => p.type === 'image' && p.source.type === 'base64'));
-        assert.strictEqual(sent.temperature, undefined, 'no sampling parameters on Claude');
-      });
-
-      for (const [label, failure] of [
-        ['an API error', new Error('529 overloaded')],
-        ['an answer that is not JSON', { ...claudeAnswer(minimal), content: [{ type: 'text', text: 'Voici la fiche…' }] }],
-        ['a refusal', { ...claudeAnswer(minimal), stop_reason: 'refusal' }],
+      for (const [name, value] of [
+        ['OPS_WHATSAPP_NUMBER', saved128.desk], ['UNANSWERED_CONTACTS_DIGEST', saved128.flag],
+        ['UNANSWERED_CONTACTS_AFTER_HOURS', saved128.after], ['UNANSWERED_CONTACTS_HOUR', saved128.hour],
       ]) {
-        before = openaiCalls.length;
-        claudeNext = failure;
-        completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Gombe', price: 900 }, 'Merci !'));
-        // eslint-disable-next-line no-await-in-loop
-        const fallback = await openaiService.parseMessage('Appartement à louer Gombe 900$');
-        check(`${label} from Claude: gpt-4o reads the same message, the agent still gets a card`, () => {
-          assert.strictEqual(openaiCalls.length, before + 1);
-          assert.strictEqual(fallback.extracted_data.commune, 'Gombe');
-        });
-      }
-
-      claude126.setClientForTests(null);
-      delete process.env.ANTHROPIC_API_KEY;
-      before = openaiCalls.length;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Gombe', price: 900 }, 'Merci !'));
-      await openaiService.parseMessage('Appartement à louer Gombe 900$');
-      check('no ANTHROPIC_API_KEY: Claude is skipped quietly, gpt-4o reads', () => assert.strictEqual(openaiCalls.length, before + 1));
-      claude126.setClientForTests({ messages: { create: async (params) => { claudeCalls.push(params); const n = claudeNext; if (n instanceof Error) throw n; return n; } } });
-
-      // The trial: gpt-4o answers, Claude in the background.
-      process.env.INTAKE_PROVIDER = 'openai';
-      process.env.INTAKE_SHADOW = 'claude';
-      dbService.db.prepare('DELETE FROM intake_shadow').run();
-      claudeNext = claudeAnswer({ ...minimal, commune: 'Ngaliema' });
-      before = openaiCalls.length;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 500 }, 'Merci !'));
-      const trial = await openaiService.parseMessage('Studio à louer Kintambo 500$');
-      await settle(200);
-      check('INTAKE_SHADOW=claude: the agent gets gpt-4o\'s reading; Claude\'s only goes to intake_shadow', () => {
-        assert.strictEqual(openaiCalls.length, before + 1);
-        assert.strictEqual(trial.extracted_data.commune, 'Kintambo');
-        const row = dbService.db.prepare('SELECT * FROM intake_shadow ORDER BY id DESC LIMIT 1').get();
-        assert.strictEqual(row.agree, 0);
-        assert.ok(JSON.parse(row.diff_fields).includes('commune'));
-        assert.strictEqual(JSON.parse(row.shadow).commune, 'Ngaliema');
-        assert.ok(row.cost_usd > 0);
-      });
-      claudeNext = new Error('timeout');
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 500 }, 'Merci !'));
-      await openaiService.parseMessage('Studio à louer Kintambo 500$');
-      await settle(200);
-      check('a failed background read is recorded, never felt by the agent', () => {
-        const row = dbService.db.prepare('SELECT * FROM intake_shadow ORDER BY id DESC LIMIT 1').get();
-        assert.match(row.error, /timeout/);
-      });
-    } finally {
-      claude126.setClientForTests(null);
-      for (const [name, value] of [['INTAKE_PROVIDER', saved126.provider], ['INTAKE_SHADOW', saved126.shadow], ['ANTHROPIC_API_KEY', saved126.key]]) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
     }
   }
 
-  // §127 One card per listing, no filler (2026-11-21)
+  // §131 Listing queries read columns, not to_jsonb(p) (2026-11-24)
   // ---------------------------------------------------------------------------
-  // Josué, 2026-11-21: text at 10:18:24, nine photos from 10:18:34 — the 8 s
-  // window read the text alone ("Aucune photo" card), then the photos (a second
-  // card), with two "Bien reçu" before, and both his "Ok" and his Publier tap
-  // answered. Owner: wait for the photos, one card, no ack, no receipt.
-  console.log('\n§127 a listing\'s text waits for its photos; no ack, no receipt, no reply to a second confirmation');
+  // properties.embedding (vector(1536)) is 90% of each row; to_jsonb(p) ->> 'x'
+  // serialised it per call per row (97 ms vs 0.7 ms over all listings on
+  // production). The web half is web/tests/unit/no-whole-row-jsonb.test.js.
+  console.log('\n§131 services and scripts that query properties as p never serialise the whole row');
   {
-    const saved127 = {
-      wait: process.env.GROUP_TEXT_WAIT_MS, ack: process.env.INTAKE_ACK, receipt: process.env.PUBLISH_RECEIPT,
-    };
-    const A127 = '243850012701';
-    const to127 = (number) => httpCalls.filter((c) => c.method === 'post' && c.data?.to === number);
-    try {
-      process.env.GROUP_TEXT_WAIT_MS = '700';
-      delete process.env.INTAKE_ACK;
-      delete process.env.PUBLISH_RECEIPT;
-      httpCalls.length = 0;
-      const calls127 = openaiCalls.length;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Ngaliema', quartier: null, price: 550, bedrooms: 3 }, 'Merci !'));
-      await post('/webhook', inbound('wamid.L127T', 'Location appartement 3 chambres Ngaliema, loyer 550 USD, garantie 4 mois', A127));
-      await settle(350);
-      check('the text alone is not read yet: it waits for its photos', () => {
-        assert.strictEqual(openaiCalls.length, calls127);
-        assert.strictEqual(to127(A127).length, 0, 'and no "Bien reçu" (INTAKE_ACK is off by default)');
-      });
-      await post('/webhook', inboundImage('wamid.L127P1', 'media_l127p1', null, A127));
-      await post('/webhook', inboundImage('wamid.L127P2', 'media_l127p2', null, A127));
-      await settle(1200);
-      const draft127 = dbService.findLatestPendingListing(A127);
-      check('text + photos are read ONCE, and the agent gets ONE card, with the photos', () => {
-        assert.strictEqual(openaiCalls.length - calls127, 1);
-        assert.strictEqual(to127(A127).length, 1);
-        assert.match(bodyOf(to127(A127)[0]), /📸 2 photos/);
-        assert.doesNotMatch(bodyOf(to127(A127)[0]), /Aucune photo/);
-        assert.strictEqual(draft127.photos.length, 2);
-      });
-
-      httpCalls.length = 0;
-      await post('/webhook', inbound('wamid.L127OK', 'Ok', A127));
-      await settle(300);
-      await post('/webhook', inboundButton('wamid.L127PUB', `draft_pub:${draft127.id}`, A127));
-      await settle(300);
-      check('"Ok" then Publier: published once, and no receipt or "déjà envoyée" reply', () => {
-        assert.strictEqual(dbService.getListing(draft127.id).status, 'published');
-        assert.strictEqual(to127(A127).length, 0);
-      });
-    } finally {
-      for (const [name, value] of [['GROUP_TEXT_WAIT_MS', saved127.wait], ['INTAKE_ACK', saved127.ack], ['PUBLISH_RECEIPT', saved127.receipt]]) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
+    const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1').replace(/^\s*--.*$/gm, '');
+    const offenders = [];
+    for (const dir of ['services', 'scripts']) {
+      for (const name of fs.readdirSync(path.join(__dirname, '..', dir))) {
+        if (!name.endsWith('.js') || name === 'verify-pipeline.js') continue;
+        const src = fs.readFileSync(path.join(__dirname, '..', dir, name), 'utf8');
+        if (!/\bproperties\s+p\b/.test(src)) continue;
+        if (/to_jsonb\(\s*p\s*\)/.test(strip(src))) offenders.push(`${dir}/${name}`);
       }
     }
-  }
-
-  // §128 A new property is never merged into the previous one (2026-11-21)
-  // ---------------------------------------------------------------------------
-  // Production, 2026-11-23 09:53: "Fiston immo met à votre disposition une
-  // chambre salon … Prix : 150$, garantie 4+1, Limete" two minutes after the
-  // agent's 300$ commercial house in Kinshasa commune was merged into it as a
-  // correction and never stored: no property or offer word the boundary knew,
-  // and the model gave no "listing" intent. Found by the Claude trial review.
-  console.log('\n§128 a different property sent after a listing is its own listing, not a correction');
-  {
-    const boundary128 = require('../services/listingBoundary');
-    const prefilter128 = require('../group-reader/lib/prefilter');
-    const TEXT128 = 'Fiston immo business toujours met à vôtre dispositions une chambre salon cuisine et salle des bains Prix :150$ '
-      + 'garantie locative de 4+1 ref école mbandeko sur forgerons Limete industrielle NB libération dans deux semaines';
-    const previous128 = { property_type: 'boutique', transaction_type: 'location', commune: 'Kinshasa', price: 300 };
-    check('Kinshasa offer wording reads as a listing: chambre salon, à votre disposition, vous propose, garantie', () => {
-      assert.ok(boundary128.standsAloneAsListing(TEXT128));
-      assert.ok(boundary128.standsAloneAsListing('Agence Lumière vous propose un studio, loyer 200$ garantie 3 mois à Lemba'));
-      assert.ok(prefilter128.standsAloneAsListing(TEXT128), 'the group reader\'s copy agrees');
-    });
-    check('a different price AND commune or kind is a new listing, whatever intent the model gave', () => {
-      const reason = boundary128.newListingReason({ text: TEXT128, photoCount: 0, intent: 'other', context: previous128 });
-      assert.strictEqual(reason?.reason, 'core-fields-differ');
-      assert.ok(reason.differences.includes('price') && reason.differences.includes('commune'));
-    });
-    check('real corrections stay corrections: one fact changed, or written as a correction', () => {
-      for (const text of ["le prix c'est 250$ maintenant pas 300", "non c'est 350$", 'le loyer est passé à 280$ garantie 3 mois',
-        "c'est à Limete, prix 300$", 'ok merci']) {
-        assert.strictEqual(boundary128.newListingReason({ text, photoCount: 0, intent: 'other', context: previous128 }), null, text);
-      }
+    check('no whole-row to_jsonb(p) where p is properties', () => assert.deepStrictEqual(offenders, []));
+    check('the scan is not vacuous', () => {
+      assert.match(strip("SELECT to_jsonb(p) ->> 'x' FROM properties p"), /to_jsonb\(\s*p\s*\)/);
+      assert.doesNotMatch(strip('// never to_jsonb(p)\n'), /to_jsonb\(\s*p\s*\)/);
     });
   }
 
-  // §129 No duplicate read: a new property decided from the text is read once (2026-11-23)
+  // §132 A dropped Postgres connection is logged, never a crash (2026-11-24)
   // ---------------------------------------------------------------------------
-  // 40 of 467 production gpt-4o reads (2026-11-14 → 23) were thrown away: the
-  // message was read with the agent's previous listing in context, then the
-  // boundary decided it was a new property and read it again without it.
-  // When the text alone decides it, only the second read is made.
-  console.log('\n§129 a new property the text alone identifies is read once, without the previous listing');
+  // The Nano → Micro restart cut the pool's idle connections; node-pg emitted
+  // 'error' with no listener and the engine exited. Reproduced against
+  // Supabase session mode with pg_terminate_backend: crash without the
+  // handler, logged + fresh backend with it (services/pgPoolErrors.js).
+  console.log('\n§132 a dropped Postgres connection is logged, never a crash');
   {
-    const A129 = '243850012901';
-    const draftCtx = 'annonce déjà enregistrée';
-    dbService.insertListing(
-      { is_listing: true, transaction_type: 'location', property_type: 'boutique', commune: 'Kinshasa', price: 300, currency: 'USD' },
-      A129,
-      { wamid: 'wamid.S129SEED', rawText: 'Maison commerciale 300$ Kinshasa', photos: ['/uploads/listings/s129seed.jpg'] },
-    );
-    const calls129 = openaiCalls.length;
-    const rows129 = dbService.countListings();
-    completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'chambre_salon', commune: 'Limete', quartier: null, price: 150 }, 'Merci !'));
-    await post('/webhook', inbound('wamid.S129A',
-      'Fiston immo met à votre disposition une chambre salon cuisine et salle de bains, Prix : 150$, garantie 4+1, ref école Mbandeko, Limete industrielle', A129));
-    await settle(700);
-    check('one read, without the previous listing in context, and the property stored as its own listing', () => {
-      assert.strictEqual(openaiCalls.length - calls129, 1);
-      const read = openaiCalls[openaiCalls.length - 1];
-      assert.ok(!read.messages.some((m) => m.role === 'system' && String(m.content).includes(draftCtx)));
-      assert.strictEqual(dbService.countListings(), rows129 + 1);
-      assert.strictEqual(dbService.findLatestPendingListing(A129).price, 150);
-    });
-
-    const callsEdit129 = openaiCalls.length;
-    completionQueue.push(intakeCompletion({ is_listing: false, is_correction: true, property_type: 'chambre_salon', commune: 'Limete', price: 170 }, "C'est noté"));
-    await post('/webhook', inbound('wamid.S129B', "non c'est 170$", A129));
-    await settle(600);
-    check('a plain correction still gets its single read WITH the listing in context', () => {
-      assert.strictEqual(openaiCalls.length - callsEdit129, 1);
-      const read = openaiCalls[openaiCalls.length - 1];
-      assert.ok(read.messages.some((m) => m.role === 'system' && String(m.content).includes(draftCtx)));
-      assert.strictEqual(dbService.findLatestPendingListing(A129).price, 170);
-    });
-  }
-
-  // §130 The background trial can read with gpt-4.1, for a set number of days (2026-11-23)
-  // ---------------------------------------------------------------------------
-  // Owner: stop the Sonnet trial, run gpt-4.1 in the background for 3 days.
-  // INTAKE_SHADOW=gpt-4.1 + INTAKE_SHADOW_UNTIL; gpt-4.1 asks for the 24 h
-  // prompt cache (gpt-4o ignores it, measured).
-  console.log('\n§130 the trial reads with gpt-4.1 until INTAKE_SHADOW_UNTIL; the agent still gets gpt-4o');
-  {
-    const trial130 = require('../services/claudeIntake');
-    const saved130 = { shadow: process.env.INTAKE_SHADOW, until: process.env.INTAKE_SHADOW_UNTIL };
+    const { EventEmitter } = require('events');
+    const { handleConnectionErrors } = require('../services/pgPoolErrors');
+    const savedError = console.error; const logged = [];
+    console.error = (...a) => logged.push(a.join(' '));
     try {
-      process.env.INTAKE_SHADOW = 'gpt-4.1';
-      process.env.INTAKE_SHADOW_UNTIL = new Date(Date.now() + 3 * 86400000).toISOString();
-      dbService.db.prepare('DELETE FROM intake_shadow').run();
-      const before = openaiCalls.length;
-      completionQueue.push(
-        intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 500 }, 'Merci !'),
-        { ...intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 450 }, 'Merci !'), model: 'gpt-4.1-2025-04-14' },
-      );
-      const read = await openaiService.parseMessage('Studio à louer Kintambo 500$');
-      await settle(200);
-      check('the agent gets gpt-4o\'s reading; gpt-4.1 reads in the background with the 24 h cache', () => {
-        assert.strictEqual(read.extracted_data.price, 500);
-        assert.strictEqual(openaiCalls.length - before, 2);
-        assert.strictEqual(openaiCalls[before].prompt_cache_retention, undefined, 'gpt-4o ignores it: not asked');
-        assert.strictEqual(openaiCalls[before + 1].model, 'gpt-4.1');
-        assert.strictEqual(openaiCalls[before + 1].prompt_cache_retention, '24h');
+      check('without a listener an idle-connection error throws (what crashed the engine)', () => {
+        assert.throws(() => new EventEmitter().emit('error', new Error('terminating connection due to administrator command')));
       });
-      check('the comparison is stored with its model and its cost', () => {
-        const row = dbService.db.prepare('SELECT * FROM intake_shadow ORDER BY id DESC LIMIT 1').get();
-        assert.match(row.model, /^gpt-4\.1/);
-        assert.ok(JSON.parse(row.diff_fields).includes('price'));
-        assert.ok(row.cost_usd > 0);
-        assert.strictEqual(trial130.shadowTarget(), 'gpt-4.1');
+      const pool = handleConnectionErrors(new EventEmitter(), 'test');
+      check('with it, an idle-connection error is logged once and does not throw', () => {
+        logged.length = 0;
+        pool.emit('error', new Error('terminating connection due to administrator command'));
+        assert.strictEqual(logged.length, 1);
+        assert.match(logged[0], /\[test\] idle Postgres connection lost.*administrator command/);
       });
-
-      process.env.INTAKE_SHADOW_UNTIL = new Date(Date.now() - 60000).toISOString();
-      const afterEnd = openaiCalls.length;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 500 }, 'Merci !'));
-      await openaiService.parseMessage('Studio à louer Kintambo 500$');
-      await settle(200);
-      check('after INTAKE_SHADOW_UNTIL the trial stops on its own: one read', () => {
-        assert.strictEqual(openaiCalls.length - afterEnd, 1);
-        assert.strictEqual(trial130.shadowTarget(), null);
+      check('a checked-out connection that drops is logged and does not throw; an idle one is left to the pool', () => {
+        const client = new EventEmitter();
+        pool.emit('connect', client);
+        logged.length = 0;
+        client.emit('error', new Error('idle drop'));
+        assert.strictEqual(logged.length, 0, 'idle: the pool listener reports it');
+        pool.emit('acquire', client);
+        client.emit('error', new Error('Connection terminated unexpectedly'));
+        assert.strictEqual(logged.length, 1);
+        assert.match(logged[0], /while in use.*Connection terminated unexpectedly/);
+        pool.emit('release', undefined, client);
       });
-
-      process.env.INTAKE_SHADOW_UNTIL = new Date(Date.now() + 86400000).toISOString();
-      const named = openaiCalls.length;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'studio', commune: 'Kintambo', price: 500 }, 'Merci !'));
-      await openaiService.parseMessage('Studio à louer Kintambo 500$', { model: 'gpt-4o' });
-      await settle(200);
-      check('a test run naming its model never starts a trial read', () => assert.strictEqual(openaiCalls.length - named, 1));
-    } finally {
-      for (const [name, value] of [['INTAKE_SHADOW', saved130.shadow], ['INTAKE_SHADOW_UNTIL', saved130.until]]) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
-      dbService.db.prepare('DELETE FROM intake_shadow').run();
-    }
-  }
-
-  // §131 Test / demo accounts (2026-11-12)
-  // ---------------------------------------------------------------------------
-  // The team's demo client, agent and admin are used to try features and record
-  // tutorials. A test agent (agents.is_test) never receives a real customer's
-  // request and its listings are never auto-approved; a test customer
-  // (customers.is_test) is a new, idempotent column. Web halves (directory,
-  // profile noindex, sign-up counts) are pinned in web's own tests.
-  console.log('\n§131 Test / demo accounts — no real requests, no auto-approval');
-  check('agent ranking skips test agents; trusted auto-approval skips their listings', () => {
-    const ranking = fs.readFileSync(path.join(__dirname, '..', 'services', 'agentRanking.js'), 'utf8');
-    assert.match(ranking, /AND NOT COALESCE\(\(to_jsonb\(a\) ->> 'is_test'\)::boolean, false\)/);
-    const { CANDIDATES_SQL } = require('../services/trustedAutoApprove');
-    assert.match(CANDIDATES_SQL, /NOT COALESCE\(\(to_jsonb\(a\) ->> 'is_test'\)::boolean, false\)/);
-  });
-  check('the customer test-flag migration is idempotent', () => {
-    const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations/20261112_customer_test_flag.sql'), 'utf8');
-    assert.match(sql, /ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false/);
-  });
-
-  // ---------------------------------------------------------------------------
-  // §132 Fiche pratique — nothing asked after "OK"; old buttons still save (2026-11-12)
-  // ---------------------------------------------------------------------------
-  // services/practicalFacts.js: the power / water / access / visit-fee
-  // questions were sent after the publish receipt for a few hours on
-  // 2026-11-12, then removed by the owner. After "OK" the agent gets the
-  // receipt only. A tap on a button already in a chat is saved (only from the
-  // sender), adds the matching utility codes, and is thanked once — no next
-  // question. NULL stays "not stated".
-  console.log('\n§132 Fiche pratique — no questions after OK, old buttons still saved');
-  {
-    const practical = require('../services/practicalFacts');
-    const pgService = require('../services/postgres');
-    const AGENT = '243810000777';
-    const sentButtons = [];
-    const sentTexts = [];
-    const savedFiche = { buttons: chakra.sendInteractiveButtons, text: chakra.sendWhatsAppMessage };
-    chakra.sendInteractiveButtons = async (to, body, buttons) => { sentButtons.push({ to, body, buttons }); return {}; };
-    chakra.sendWhatsAppMessage = async (to, body) => { sentTexts.push({ to, body }); return {}; };
-    const listingFiche = (type, wamid) => dbService.insertListing({ ...data, property_type: type, parcelle_subtype: null }, AGENT, { wamid, rawText: 'Appartement à louer' }).id;
-    try {
-      check('nothing is asked after OK: no askAfterPublish, no question list, the webhook sends the receipt only', () => {
-        assert.equal(practical.askAfterPublish, undefined);
-        assert.equal(practical.QUESTIONS, undefined);
-        const webhook = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
-        assert.ok(!/askAfterPublish/.test(webhook), 'no question after either OK path');
-        assert.ok(!/sendInteractiveButtons/.test(fs.readFileSync(path.join(__dirname, '..', 'services', 'practicalFacts.js'), 'utf8')));
+      check('attaching twice adds no second set of listeners', () => {
+        const before = pool.listenerCount('error');
+        handleConnectionErrors(pool, 'test');
+        assert.strictEqual(pool.listenerCount('error'), before);
       });
-
-      check('an old button id names the listing, the question and a known answer — anything else is not ours', () => {
-        assert.deepEqual(practical.parseButtonId('fiche:42:c:snel_groupe'), { listingId: 42, field: 'power_supply', value: 'snel_groupe' });
-        assert.deepEqual(practical.parseButtonId('fiche:42:f:non'), { listingId: 42, field: 'visit_fee', value: 'non' });
-        assert.equal(practical.parseButtonId('fiche:42:c:groupe'), null, 'not one of the courant answers');
-        assert.equal(practical.parseButtonId('fiche:42:f:peut_etre'), null);
-        assert.equal(practical.parseButtonId('fiche:42:x:snel'), null);
-        assert.equal(practical.parseButtonId('lead:42:take'), null);
-      });
-
-      check('answers imply utility codes and ticks, never a removal; "SNEL seulement" implies nothing', () => {
-        assert.deepEqual(practical.impliedFacts('power_supply', 'snel'), { utilities: [], has_generator: null, has_solar: null });
-        assert.deepEqual(practical.impliedFacts('power_supply', 'snel_groupe'), { utilities: ['groupe'], has_generator: true, has_solar: null });
-        assert.deepEqual(practical.impliedFacts('water_supply', 'regideso_citerne').utilities, ['regideso', 'citerne']);
-        assert.deepEqual(practical.impliedFacts('rainy_access', 'bon').utilities, ['acces_facile']);
-        assert.deepEqual(practical.impliedFacts('rainy_access', 'inonde').utilities, []);
-      });
-
-      await checkAsync('only the sender may answer; a tap saves, adds the codes, thanks once and asks nothing more', async () => {
-        const id = listingFiche('appartement', 'wamid.FICHE4');
-        sentButtons.length = 0;
-        sentTexts.length = 0;
-        const stranger = await practical.handlePracticalButtonReply({ from: '243899999999', replyId: `fiche:${id}:c:snel_groupe` });
-        assert.equal(stranger.ignored, 'not-sender');
-        assert.equal(dbService.getListing(id).power_supply, null);
-        assert.equal(sentTexts.length, 0);
-
-        const tap = await practical.handlePracticalButtonReply({ from: `+${AGENT}`, replyId: `fiche:${id}:c:snel_groupe` });
-        assert.equal(tap.action, 'saved');
-        const row = dbService.getListing(id);
-        assert.equal(row.power_supply, 'snel_groupe');
-        assert.ok(row.utilities.includes('groupe'));
-        assert.equal(row.has_generator, 1);
-        assert.ok(row.practical_answered_at);
-        assert.equal(row.water_supply, null, 'not answered: still NULL');
-        assert.equal(sentButtons.length, 0, 'no next question');
-        assert.deepEqual(sentTexts.map((m) => m.body), [practical.THANKS_TEXT]);
-
-        await practical.handlePracticalButtonReply({ from: AGENT, replyId: `fiche:${id}:f:non` });
-        assert.equal(practical.factsOf(dbService.getListing(id)).visit_fee, false);
-        assert.equal(sentButtons.length, 0);
-      });
-
-      await checkAsync('a building pasted as units: a tap on one unit is written to every unit', async () => {
-        const a = listingFiche('appartement', 'wamid.FICHE6');
-        const b = listingFiche('appartement', 'wamid.FICHE7');
-        dbService.db.prepare('UPDATE listings SET parent_building_id = ? WHERE id IN (?, ?)').run('bldg-107', a, b);
-        await practical.handlePracticalButtonReply({ from: AGENT, replyId: `fiche:${a}:e:forage` });
-        assert.equal(dbService.getListing(b).water_supply, 'forage');
-        assert.ok(dbService.getListing(b).utilities.includes('forage'));
-      });
-
-      check('the Postgres write never clears a value and adds the implied codes; nothing answered writes nothing', () => {
-        assert.equal(pgService.practicalFactsValues({ id: 1 }), null);
-        const values = pgService.practicalFactsValues({ power_supply: 'snel_solaire', rainy_access: 'bon', visit_fee: 1, practical_answered_at: '2026-11-12T10:00:00.000Z' });
-        assert.deepEqual(values, ['snel_solaire', null, 'bon', true, '2026-11-12T10:00:00.000Z', ['solaire', 'acces_facile'], false, true]);
-        assert.match(pgService.PRACTICAL_FACTS_SQL, /power_supply = COALESCE\(\$1, power_supply\)/);
-        assert.match(pgService.PRACTICAL_FACTS_SQL, /has_solar = CASE WHEN \$8::boolean THEN TRUE ELSE has_solar END/);
-      });
-
-      check('the webhook still routes old fiche taps; the migration is idempotent', () => {
-        const webhook = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
-        assert.match(webhook, /practicalFacts\.handlePracticalButtonReply\(\{ from, replyId: buttonReplyId \}\)/);
-        const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations/20261112_listing_practical_facts.sql'), 'utf8');
-        for (const col of ['power_supply text', 'water_supply text', 'rainy_access text', 'visit_fee boolean', 'practical_answered_at timestamptz']) {
-          assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS ${col}`));
+      check('both engine pools attach it when they are created', () => {
+        for (const file of ['postgres.js', 'propertyRepository.js']) {
+          const src = fs.readFileSync(path.join(__dirname, '..', 'services', file), 'utf8');
+          assert.match(src, /pool = new Pool\(\{[\s\S]*?\}\);\s*\/\/[^\n]*\n\s*handleConnectionErrors\(pool, '[A-Za-z]+'\);/, file);
         }
       });
     } finally {
-      chakra.sendInteractiveButtons = savedFiche.buttons;
-      chakra.sendWhatsAppMessage = savedFiche.text;
+      console.error = savedError;
     }
   }
 
-  // §133 Video visits — the request remembers how the customer wants to see the home (2026-11-13)
+  // §133 A relay's video sent after its text finds its listing (2026-11-24)
   // ---------------------------------------------------------------------------
-  // The app's booking screen offers "Sur place / En vidéo". A video visit is
-  // an ordinary viewing request with visit_mode = 'video': the agent calls the
-  // customer on WhatsApp video at the agreed time. The web action also writes
-  // "(appel vidéo WhatsApp)" into requested_time, which every alert already
-  // prints, so the agent reads it on the first message. NULL = on site.
-  console.log('\n§133 Video visits — visit_mode on the viewing request');
+  // The owner forwarded a post and its 2 min 13 s video; the video's webhook
+  // came after the text was saved as draft n° 1573, and the video sent again on
+  // its own was dropped ("video-only") with no reply. Now: the relay's text
+  // waits longer, the burst is ordered by send time, a lone video goes to the
+  // quoted draft or the only open one, several drafts get a button question,
+  // and a video that cannot be downloaded is named in the receipt.
+  console.log('\n§133 a relay\'s video sent after its text goes to its draft — the quoted one, the only one, or the one picked');
   {
-    const videoLead = dbService.createLead({ wa_id: '243900000112', source: 'listing-visit-request', requirements_summary: 'Demande de visite en vidéo' });
-    check('a request stores visit_mode "video"; nothing stated stays NULL (on site)', () => {
-      const video = dbService.createViewingRequest({ leadId: videoLead.id, requestedTime: 'vendredi 13 novembre à 14h (appel vidéo WhatsApp)', visitMode: 'video' });
-      assert.equal(video.visit_mode, 'video');
-      assert.match(video.requested_time, /appel vidéo WhatsApp/, 'the phrase every alert prints carries it');
-      const onSite = dbService.createViewingRequest({ leadId: videoLead.id, requestedTime: 'samedi à 10h' });
-      assert.equal(onSite.visit_mode, null);
+    const relay133 = require('../services/groupRelay');
+    const FAKE_MP4_133 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
+    const RELAY133 = '447900133133';
+    const LONELY133 = '447900133134';
+    const JID133 = '120363000000000133@g.us';
+    const keys133 = ['RELAY_NUMBERS', 'RELAY_SOURCES', 'GROUP_CAPTURE_PUBLISH', 'GROUP_CAPTURE_PUBLISH_GROUPS'];
+    const saved133 = Object.fromEntries(keys133.map((k) => [k, process.env[k]]));
+    const savedBinary133 = mediaBinaryResponse;
+    const savedType133 = mediaContentType;
+    process.env.RELAY_NUMBERS = `${RELAY133},${LONELY133}`;
+    process.env.RELAY_SOURCES = `${RELAY133}|${JID133}|0824133133|GROUPE TEST 133; ${LONELY133}|${JID133}|0824133133|GROUPE TEST 133`;
+    delete process.env.GROUP_CAPTURE_PUBLISH;
+    process.env.GROUP_CAPTURE_PUBLISH_GROUPS = JID133;
+    const relayPayload = (from, messages) => ({
+      object: 'whatsapp_business_account',
+      entry: [{ id: '1', changes: [{ field: 'messages', value: {
+        metadata: { phone_number_id: '987654321' },
+        contacts: [{ wa_id: from, profile: { name: 'Relais' } }],
+        messages,
+      } }] }],
     });
-    check('an unknown mode is never stored: NULL, not a guess', () => {
-      for (const odd of ['zoom', 'VIDEO ', '', 1, null, undefined]) {
-        const row = dbService.createViewingRequest({ leadId: videoLead.id, requestedTime: 'lundi', visitMode: odd });
-        assert.equal(row.visit_mode, dbService.normalizeVisitMode(odd));
+    const textMsg = (from, id, body, ts = '1') => ({ from, id, timestamp: ts, type: 'text', text: { body } });
+    const videoMsg = (from, id, mediaId, ts = '1', context = null) => ({
+      from, id, timestamp: ts, type: 'video', video: { id: mediaId, mime_type: 'video/mp4' }, ...(context ? { context: { from, id: context } } : {}),
+    });
+    const tapMsg = (from, id, buttonId) => ({
+      from, id, timestamp: '1', type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: buttonId, title: 'n°' } },
+    });
+    const listingOf = (wamid) => dbService.getListing(dbService.findByWamid(wamid).id);
+    const sendsTo133 = (to) => httpCalls.filter((c) => c.method === 'post' && c.data?.to === to);
+    const lastText133 = (to) => sendsTo133(to).map((c) => c.data?.text?.body || c.data?.interactive?.body?.text || '').pop() || '';
+    const post133 = async (from, messages, wait = 900) => {
+      for (const m of messages) {
+        // eslint-disable-next-line no-await-in-loop
+        await post('/webhook', relayPayload(from, [m]));
       }
-      assert.equal(dbService.normalizeVisitMode('zoom'), null);
-      assert.equal(dbService.normalizeVisitMode('VIDEO '), 'video');
-      assert.deepEqual([...dbService.VISIT_MODES], ['video']);
+      await settle(wait);
+    };
+    const draftText133 = (n) => `Appartement à louer à Kasa-Vubu, ${n} chambres, salon, cuisine équipée, parking, loyer ${n}00$ par mois, garantie 3+1.`;
+    const queueListing133 = (n) => completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Kasa-Vubu', price: n * 100, bedrooms: n }, '…'));
+    mediaBinaryResponse = FAKE_MP4_133;
+    mediaContentType = 'video/mp4';
+    try {
+      check('the burst is put back in send order; ties and missing times keep arrival order', () => {
+        const order = (list) => relay133.orderBySendTime(list).map((m) => m.id).join('');
+        assert.strictEqual(order([{ id: 'a', timestamp: 100 }, { id: 'c', timestamp: 102 }, { id: 'b', timestamp: 101 }]), 'abc');
+        assert.strictEqual(order([{ id: 'a', timestamp: 5 }, { id: 'b', timestamp: 5 }]), 'ab');
+        assert.strictEqual(order([{ id: 'b', timestamp: 9 }, { id: 'a', timestamp: null }]), 'ba');
+      });
+      check('a burst waits for media while its last post has none', () => {
+        const video = [{ id: 'v', mimeType: 'video/mp4' }];
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'Villa à louer' }]), true);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'Villa à louer' }, { media: video }]), false);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'A' }, { media: video }, { text: 'B' }]), true);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'Agent : 0812 345 678' }]), false);
+        assert.strictEqual(relay133.burstAwaitsMedia([{ text: 'A', media: [{ mimeType: 'audio/ogg' }] }]), true, 'a voice note is not the listing\'s media');
+      });
+      check('the webhook keeps the send time and the quoted message', () => {
+        const [m] = webhookRouter.extractInboundMessages(relayPayload(RELAY133, [videoMsg(RELAY133, 'wamid.N133', 'v', '1732431060', 'wamid.Q133')]));
+        assert.strictEqual(m.timestamp, 1732431060);
+        assert.strictEqual(m.contextWamid, 'wamid.Q133');
+      });
+
+      // One draft, then the video alone: attached and sent to moderation.
+      httpCalls.length = 0;
+      queueListing133(2);
+      await post133(RELAY133, [textMsg(RELAY133, 'wamid.R133A', draftText133(2))]);
+      const a133 = listingOf('wamid.R133A');
+      check('a forwarded text with no media is a draft, and the receipt says to send its video', () => {
+        assert.strictEqual(a133.status, 'pending_confirmation');
+        assert.match(lastText133(RELAY133), new RegExp(`brouillon : n° ${a133.id} — envoyez ses photos ou sa vidéo\\.`));
+      });
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133AV', 'vid_133a')]);
+      check('the video sent alone goes to the only open draft, which goes to moderation', () => {
+        const row = dbService.getListing(a133.id);
+        assert.strictEqual(row.videos.length, 1);
+        assert.strictEqual(row.status, 'published');
+        assert.ok(row.group_wamids.includes('wamid.R133AV'));
+        assert.match(lastText133(RELAY133), new RegExp(`Vidéo ajoutée à .*\\(n° ${a133.id}\\) — envoyée en modération · GROUPE TEST 133`));
+      });
+
+      // Two drafts: the video is held and the relay picks one.
+      queueListing133(3);
+      queueListing133(4);
+      await post133(RELAY133, [textMsg(RELAY133, 'wamid.R133B', draftText133(3), '200'), textMsg(RELAY133, 'wamid.R133C', draftText133(4), '201')]);
+      const b133 = listingOf('wamid.R133B');
+      const c133 = listingOf('wamid.R133C');
+      httpCalls.length = 0;
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133BV', 'vid_133b')]);
+      const ask133 = sendsTo133(RELAY133).find((c) => c.data?.type === 'interactive');
+      const buttons133 = ask133?.data?.interactive?.action?.buttons?.map((b) => b.reply.id) || [];
+      check('with two open drafts nothing is guessed: the relay is asked, newest first', () => {
+        assert.ok(ask133, 'an interactive question was sent');
+        assert.match(ask133.data.interactive.body.text, /Vidéo reçue — pour quelle annonce \?/);
+        assert.strictEqual(buttons133.length, 2);
+        assert.match(buttons133[0], new RegExp(`^relay_att:\\d+:${c133.id}$`));
+        assert.strictEqual(dbService.getListing(b133.id).videos.length, 0);
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 0);
+      });
+      const pickB133 = buttons133.find((id) => id.endsWith(`:${b133.id}`));
+      await post133(RELAY133, [tapMsg(RELAY133, 'wamid.R133T1', pickB133)], 400);
+      check('the tap attaches the video to the draft picked, and only to it', () => {
+        assert.strictEqual(dbService.getListing(b133.id).videos.length, 1);
+        assert.strictEqual(dbService.getListing(b133.id).status, 'published');
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 0);
+      });
+      await post133(RELAY133, [tapMsg(RELAY133, 'wamid.R133T2', pickB133)], 400);
+      check('a second tap adds nothing', () => {
+        assert.match(lastText133(RELAY133), new RegExp(`Déjà ajoutée à n° ${b133.id}`));
+        assert.strictEqual(dbService.getListing(b133.id).videos.length, 1);
+      });
+      await post133('243899133133', [tapMsg('243899133133', 'wamid.R133T3', buttons133[0])], 400);
+      check('another number cannot use the relay\'s button', () => {
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 0);
+      });
+
+      // Two drafts again, but the video quotes one: no question.
+      queueListing133(5);
+      await post133(RELAY133, [textMsg(RELAY133, 'wamid.R133D', draftText133(5), '300')]);
+      const d133 = listingOf('wamid.R133D');
+      httpCalls.length = 0;
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133DV', 'vid_133d', '301', 'wamid.R133C')]);
+      check('a video that quotes a listing\'s text goes to that listing, even with other drafts open', () => {
+        assert.strictEqual(dbService.getListing(c133.id).videos.length, 1);
+        assert.strictEqual(dbService.getListing(d133.id).videos.length, 0);
+        assert.ok(!sendsTo133(RELAY133).some((c) => c.data?.type === 'interactive'));
+      });
+      check('the quoted receipt is read too: "n° …" in our reply names the draft', () => {
+        dbService.recordWhatsAppMessage({ direction: 'out', waId: RELAY133, kind: 'text', body: `📷 Sans photo ni vidéo, gardée en brouillon : n° ${d133.id}`, wamid: 'wamid.OUT133' });
+        assert.deepStrictEqual(relay133.openRelayDrafts(RELAY133, { ids: [d133.id] }).map((r) => r.id), [d133.id]);
+      });
+      await post133(RELAY133, [videoMsg(RELAY133, 'wamid.R133DV2', 'vid_133d2', '302', 'wamid.OUT133')]);
+      check('a video quoting our "brouillon n° …" reply goes to that draft', () => {
+        assert.strictEqual(dbService.getListing(d133.id).videos.length, 1);
+        assert.strictEqual(dbService.getListing(d133.id).status, 'published');
+      });
+
+      // A late video webhook inside one burst: ordered by send time.
+      queueListing133(6);
+      queueListing133(7);
+      await post133(RELAY133, [
+        textMsg(RELAY133, 'wamid.R133F', draftText133(6), '400'),
+        textMsg(RELAY133, 'wamid.R133G', draftText133(7), '402'),
+        videoMsg(RELAY133, 'wamid.R133FV', 'vid_133f', '401'),
+      ], 1200);
+      check('a video that arrives after the next post\'s text still goes with its own post', () => {
+        assert.strictEqual(listingOf('wamid.R133F').videos.length, 1);
+        assert.strictEqual(listingOf('wamid.R133G').videos.length, 0);
+      });
+
+      // No open draft: told, not silently dropped.
+      httpCalls.length = 0;
+      await post133(LONELY133, [videoMsg(LONELY133, 'wamid.R133L', 'vid_133l')]);
+      check('a video alone with no draft waiting gets a reply', () => {
+        assert.match(lastText133(LONELY133), /Vidéo reçue sans texte, et aucune annonce n'attend de photo ni de vidéo/);
+      });
+
+      // A video the engine cannot download is named, not called "sans vidéo".
+      mediaBinaryResponse = Buffer.from('<html>trop lourd</html>');
+      queueListing133(8);
+      httpCalls.length = 0;
+      await post133(LONELY133, [textMsg(LONELY133, 'wamid.R133H', draftText133(8)), videoMsg(LONELY133, 'wamid.R133HV', 'vid_133h')]);
+      check('a video that could not be downloaded is named in the receipt', () => {
+        const h = listingOf('wamid.R133H');
+        assert.match(lastText133(LONELY133), new RegExp(`Vidéo non téléchargée .*n° ${h.id}`));
+      });
+    } finally {
+      mediaBinaryResponse = savedBinary133;
+      mediaContentType = savedType133;
+      for (const k of keys133) {
+        if (saved133[k] === undefined) delete process.env[k];
+        else process.env[k] = saved133[k];
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // §134 Agency minimum budget (2026-11-25)
+  // ---------------------------------------------------------------------------
+  // Lead #99 (200–400 $) went to DONYVES, who answered "à partir de 1500 $ ou
+  // plus" — and got the listing-intake fallback. An agency's minimum is kept
+  // (agents.min_rental_budget / min_sale_budget), the waves skip it when the
+  // request's ceiling is under it, and a typed minimum after an alert is
+  // saved, passes the alert on and is confirmed.
+  console.log('\n§134 an agency\'s minimum budget keeps smaller requests away, and typing it after an alert saves it');
+  {
+    const mb134 = require('../services/agentMinBudget');
+    const dispatch134 = require('../services/leadDispatch');
+    const chakra134 = require('../services/chakra');
+    const saved134 = { buttons: chakra134.sendInteractiveButtons, text: chakra134.sendWhatsAppMessage, template: chakra134.sendTemplate, ops: process.env.OPS_WHATSAPP_NUMBER };
+    process.env.OPS_WHATSAPP_NUMBER = '243941309999';
+    const sent134 = [];
+    chakra134.sendInteractiveButtons = async (to, text, buttons) => { sent134.push({ to, text, buttons }); return { ok: true }; };
+    chakra134.sendWhatsAppMessage = async (to, text) => { sent134.push({ to, text }); return { ok: true }; };
+    chakra134.sendTemplate = async () => { throw new Error('no template in tests'); };
+    const neutral134 = async (ids) => new Map(ids.map((id) => [id, { level: 'argent', multiplier: 1 }]));
+    const deskSend134 = async () => 'session';
+    const agents134 = (prefix, n) => Array.from({ length: n }, (_, i) => ({
+      agent_id: prefix + i, phone: `2439413${prefix + i}`, base_score: 60 - i, matching_listings: 0, fitting_listings: 0, display_name: `Agence ${i}`,
+    }));
+    const newLead134 = (extra = {}) => dbService.createLead({
+      wa_id: '243941300001', name: 'Client Budget', source: 'espace-client-request',
+      transaction_type: 'location', commune: 'Ngaliema', bedrooms: 1, price_min: 200, price_max: 400, ...extra,
     });
-    check('the column is in the idempotent ALTER list, and POST /admin/viewing-requests passes it through', () => {
-      const dbSource = fs.readFileSync(path.join(__dirname, '..', 'services', 'db.js'), 'utf8');
-      assert.match(dbSource, /VIEWING_REQUESTS_EXTENDED_COLUMNS = \[[\s\S]{0,400}\['visit_mode', 'TEXT'\]/);
-      const admin = fs.readFileSync(path.join(__dirname, '..', 'routes', 'admin.js'), 'utf8');
-      assert.match(admin, /visit_mode: visitMode,/);
-      assert.match(admin, /db\.createViewingRequest\(\{ leadId: numericLeadId, propertyId, requestedTime, preferredSlotAt, visitMode \}\)/);
+    try {
+      check('the agency\'s own words on lead #99 read as a rental minimum of 1500 $', () => {
+        assert.deepStrictEqual(
+          mb134.parseMinimumBudget("Bonjour merci pour le message l'agence DONYVES travaille le demande de logement a partir de 1500 $ ou plus\n\nBonne compréhension"),
+          { amount: 1500, kind: 'rental' },
+        );
+        assert.deepStrictEqual(mb134.parseMinimumBudget('pas en dessous de 1 000 dollars'), { amount: 1000, kind: 'rental' });
+        assert.deepStrictEqual(mb134.parseMinimumBudget("à partir de 300 000 $ pour l'achat"), { amount: 300000, kind: 'sale' });
+        assert.deepStrictEqual(mb134.parseMinimumBudget('minimum 2000$', { fallbackKind: 'sale' }), { amount: 2000, kind: 'sale' });
+      });
+
+      check('an advert, a number without money, francs or a bare "ok" is never a minimum', () => {
+        for (const t of ['Appartement 2 chambres à partir de 600$', "au moins 30 ans d'expérience", 'minimum 3 visites', 'à partir de 50 000 fc', 'ok merci']) {
+          assert.strictEqual(mb134.parseMinimumBudget(t), null, t);
+        }
+      });
+
+      check('only a stated ceiling under a stated minimum excludes; NULL on either side never does', () => {
+        assert.strictEqual(mb134.belowMinimum({ price_min: 200, price_max: 400 }, { rental: 1500, sale: null }), true);
+        assert.strictEqual(mb134.belowMinimum({ price_min: 2000, price_max: null }, { rental: 1500 }), false, 'a floor alone is not a ceiling');
+        assert.strictEqual(mb134.belowMinimum({ price_max: 400 }, { rental: null, sale: 1000 }), false, 'the sale minimum does not apply to a rental');
+        assert.strictEqual(mb134.belowMinimum({ price_max: 400, transaction_type: 'vente' }, { rental: null, sale: 1000 }), true);
+        assert.strictEqual(mb134.belowMinimum({ price_max: 400 }, null), false);
+      });
+
+      await checkAsync("the wave skips an agency whose minimum is above the request's budget", async () => {
+        const lead = newLead134();
+        const out = await dispatch134.dispatchLead(lead, {
+          rank: async () => agents134(13400, 4), levels: neutral134, deskSend: deskSend134,
+          minBudgets: async () => new Map([[13400, { rental: 1500, sale: null }]]),
+        });
+        assert.strictEqual(out.wave, 1);
+        assert.deepStrictEqual(dbService.getLeadMatches(lead.id).map((m) => m.agent_id), [13401, 13402]);
+      });
+
+      await checkAsync('a commune whose agencies all take bigger budgets reaches the desk, which is told why', async () => {
+        const desk = [];
+        const lead = newLead134({ commune: 'Maluku' });
+        const out = await dispatch134.dispatchLead(lead, {
+          rank: async () => agents134(13410, 2), levels: neutral134,
+          deskSend: async (to, text) => { desk.push(text); return 'session'; },
+          minBudgets: async () => new Map([[13410, { rental: 1500 }], [13411, { rental: 1000 }]]),
+        });
+        assert.strictEqual(out.skipped, 'no-coverage');
+        assert.strictEqual(dbService.getLeadMatches(lead.id).length, 0);
+        assert.match(desk[0] || '', /ne prend ce budget/);
+      });
+
+      await checkAsync('typing a minimum after an alert saves it, passes the alert and says so', async () => {
+        const lead = newLead134();
+        await dispatch134.dispatchLead(lead, { rank: async () => agents134(13420, 4), levels: neutral134, deskSend: deskSend134, minBudgets: async () => new Map() });
+        const [match] = dbService.getLeadMatches(lead.id);
+        const saves = [];
+        sent134.length = 0;
+        const out = await mb134.handleLeadAlertTextReply({
+          from: match.agent_phone,
+          text: "l'agence travaille les demandes de logement à partir de 1500 $ ou plus",
+          save: async (agentId, v) => { saves.push([agentId, v]); return true; },
+        });
+        assert.strictEqual(out.handled, true);
+        assert.strictEqual(out.kind, 'minimum');
+        assert.deepStrictEqual(saves, [[match.agent_id, { amount: 1500, kind: 'rental', source: 'whatsapp' }]]);
+        assert.ok(dbService.getLeadMatchById(match.id).declined_at, 'recorded as "Pas dispo"');
+        assert.strictEqual(dbService.getLeadMatchById(match.id).answer_channel, 'whatsapp_text');
+        const reply = sent134.find((s) => s.to === match.agent_phone);
+        assert.match(reply.text, /à partir de 1 500 \$ par mois/);
+        assert.match(reply.text, /passe à d’autres agences/);
+        assert.match(reply.text, /parametres\?section=requests/);
+      });
+
+      await checkAsync('another short text soon after an unanswered alert gets how to answer it, once; a listing falls through', async () => {
+        const lead = newLead134();
+        await dispatch134.dispatchLead(lead, { rank: async () => agents134(13430, 4), levels: neutral134, deskSend: deskSend134, minBudgets: async () => new Map() });
+        const [match] = dbService.getLeadMatches(lead.id);
+        const advert = await mb134.handleLeadAlertTextReply({ from: match.agent_phone, text: 'Appartement 2 chambres Gombe 800$' });
+        assert.strictEqual(advert.handled, false);
+        sent134.length = 0;
+        const first = await mb134.handleLeadAlertTextReply({ from: match.agent_phone, text: "Bonjour, c'est pour quelle date ?" });
+        assert.deepStrictEqual([first.handled, first.kind], [true, 'hint']);
+        assert.match(sent134[0].text, /Je m’en occupe/);
+        assert.match(sent134[0].text, new RegExp(`lead=${lead.id}`));
+        const second = await mb134.handleLeadAlertTextReply({ from: match.agent_phone, text: "Bonjour, c'est pour quelle date ?" });
+        assert.strictEqual(second.handled, false, 'once per alert');
+      });
+
+      await checkAsync('a number that got no alert in 24 h is not read', async () => {
+        const out = await mb134.handleLeadAlertTextReply({ from: '243941399999', text: 'à partir de 1500 $' });
+        assert.strictEqual(out.handled, false);
+      });
+
+      check('the webhook reads a lead-alert reply before the contact-tap reader and the intake fallback', () => {
+        const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
+        const a = src.indexOf("require('../services/agentMinBudget').handleLeadAlertTextReply");
+        const b = src.indexOf("require('../services/contactTapReplies').handleContactTapTextReply");
+        assert.ok(a > 0 && b > a);
+      });
+
+      check('the migration adds both minimums as nullable, positive-only columns', () => {
+        const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261125_agent_min_budget.sql'), 'utf8');
+        assert.match(sql, /ADD COLUMN IF NOT EXISTS min_rental_budget numeric/);
+        assert.match(sql, /ADD COLUMN IF NOT EXISTS min_sale_budget numeric/);
+        assert.match(sql, /min_rental_budget IS NULL OR min_rental_budget > 0/);
+      });
+    } finally {
+      chakra134.sendInteractiveButtons = saved134.buttons;
+      chakra134.sendWhatsAppMessage = saved134.text;
+      chakra134.sendTemplate = saved134.template;
+      if (saved134.ops === undefined) delete process.env.OPS_WHATSAPP_NUMBER;
+      else process.env.OPS_WHATSAPP_NUMBER = saved134.ops;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // §135 Interrupted publish syncs; pasted properties keep their own reference (2026-11-25)
+  // ---------------------------------------------------------------------------
+  // GOLDEN TOUCH pasted four Limete properties and 20 photos. "Tout publier"
+  // created #1442–1445 on the site, then an engine restart 5 s later stopped
+  // the photo upload, and nothing ever finished it. All four also carried the
+  // first one's reference ("entrée 12eme rue") though three named their own.
+  console.log('\n§135 a publish a restart cut short is synced again, photos included; pasted properties keep their own reference');
+  {
+    const pg135 = require('../services/postgres');
+    const alerts135 = require('../services/moderationAlerts');
+    const saved135 = { sync: pg135.syncListingToPostgres, alert: alerts135.alertForEngineRow, flag: process.env.LISTING_SYNC_RETRY };
+    const alerted135 = [];
+    const backdate135 = (id) => dbService.db.prepare("UPDATE listings SET sync_pending_at = datetime('now', '-20 minutes') WHERE id = ?").run(id);
+    const state135 = (id) => dbService.db.prepare('SELECT remote_property_id, sync_pending_at, sync_pending_first, sync_attempts FROM listings WHERE id = ?').get(id);
+    const listing135 = (wamid, extra = {}) => dbService.insertListing(
+      {
+        is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'appartement',
+        commune: 'Limete', quartier: 'Industriel', price: 400, currency: 'USD', price_period: 'mois', bedrooms: 2,
+        amenities: [], summary_fr: 'Appartement.', missing_fields: [], confidence: 0.9, ...extra,
+      },
+      '243980000135',
+      { wamid, rawText: 'Appartement Limete', photos: ['/uploads/listings/s135a.jpg', '/uploads/listings/s135b.jpg'] },
+    );
+    alerts135.alertForEngineRow = (row, propertyId) => { alerted135.push([row.id, propertyId]); };
+    pg135.syncListingToPostgres = async () => null;
+    try {
+      check('unrelated properties pasted together each keep their own reference, or none', () => {
+        const unit = (price, reference, quartier) => ({
+          bedrooms: 2, bathrooms: 1, price, price_period: 'mois', amenities: [], quantity: null, summary_fr: 'Bien.',
+          transaction_type: 'location', property_type: 'appartement', commune: 'Limete', quartier, reference,
+        });
+        const draft = listing135('wamid.SYNC135MP', {
+          reference: 'entrée 12eme rue', is_multi_unit: false, is_multi_property: true,
+          units: [unit(400, 'entrée 12eme rue', 'Mombele'), unit(300, 'réf OVD', 'Industriel'), unit(300, null, 'Industriel')],
+        });
+        const result = dbService.expandAndPublishListing(draft.id);
+        const refs = result.ids.map((rowId) => dbService.getListing(rowId).reference);
+        assert.deepStrictEqual(refs, ['entrée 12eme rue', 'réf OVD', null]);
+      });
+
+      check('a building\'s reference is still shared by every unit in it', () => {
+        const unit = (price) => ({
+          bedrooms: 2, bathrooms: 1, price, price_period: 'mois', amenities: [], quantity: null, summary_fr: 'Unité.',
+          transaction_type: null, property_type: null, commune: null, quartier: null, reference: null,
+        });
+        const draft = listing135('wamid.SYNC135MU', {
+          reference: 'Résidence du Fleuve', is_multi_unit: true, is_multi_property: false, units: [unit(500), unit(700)],
+        });
+        const result = dbService.expandAndPublishListing(draft.id);
+        for (const rowId of result.ids) assert.strictEqual(dbService.getListing(rowId).reference, 'Résidence du Fleuve');
+      });
+
+      check('the extraction asks each pasted property for its own reference', () => {
+        const item = openaiService.RESPONSE_FORMAT.json_schema.schema.properties.extracted_data.properties.units.items;
+        assert.ok(item.properties.reference, 'units[].reference exists');
+        assert.ok(item.required.includes('reference'), 'and is required (strict schema)');
+        assert.match(fs.readFileSync(path.join(__dirname, '..', 'services', 'openai.js'), 'utf8'), /chacune avec SA propre commune, son quartier, sa référence/);
+      });
+
+      let crashed135;
+      await checkAsync('the property id is stored as soon as its row commits, and the sync stays pending until the photos are up', async () => {
+        // A restart during the upload: the row committed, the rest never ran.
+        pg135.syncListingToPostgres = (row, options) => { options.onCommitted(91350); return new Promise(() => {}); };
+        crashed135 = listing135('wamid.SYNC135CRASH');
+        dbService.publishListing(crashed135.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        const st = state135(crashed135.id);
+        assert.strictEqual(st.remote_property_id, 91350, 'a retry UPDATEs this row instead of inserting a second');
+        assert.ok(st.sync_pending_at);
+        assert.strictEqual(st.sync_pending_first, 1);
+        assert.strictEqual(alerted135.length, 0, 'the moderation alert waits for the finished sync');
+      });
+
+      await checkAsync('the retry finishes it: same property, photos up, pending cleared, the owed first alert sent once', async () => {
+        const calls = [];
+        pg135.syncListingToPostgres = async (row, options) => {
+          calls.push(row.remote_property_id);
+          options.report.photosExpected = 2;
+          options.report.photosUploaded = 2;
+          return row.remote_property_id;
+        };
+        const fresh = listing135('wamid.SYNC135FRESH');
+        dbService.db.prepare("UPDATE listings SET status = 'published', sync_pending_at = datetime('now') WHERE id = ?").run(fresh.id);
+        backdate135(crashed135.id);
+        const retried = await dbService.retryInterruptedSyncs();
+        assert.strictEqual(retried, 1, 'only the sync pending for 10+ minutes');
+        assert.deepStrictEqual(calls, [91350]);
+        const st = state135(crashed135.id);
+        assert.strictEqual(st.sync_pending_at, null);
+        assert.strictEqual(st.sync_attempts, 1);
+        assert.deepStrictEqual(alerted135, [[crashed135.id, 91350]]);
+        assert.ok(state135(fresh.id).sync_pending_at, 'a sync still running is left alone');
+        dbService.db.prepare('UPDATE listings SET sync_pending_at = NULL WHERE id = ?').run(fresh.id);
+      });
+
+      await checkAsync('photos that never reached the site keep it pending, tried at most SYNC_MAX_ATTEMPTS times', async () => {
+        pg135.syncListingToPostgres = async (row, options) => {
+          options.report.photosExpected = 2;
+          options.report.photosUploaded = 0;
+          return 91351;
+        };
+        const failing = listing135('wamid.SYNC135FAIL');
+        dbService.publishListing(failing.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        assert.ok(state135(failing.id).sync_pending_at, 'no photo stored: still pending');
+        for (let i = 0; i < dbService.SYNC_MAX_ATTEMPTS; i += 1) {
+          backdate135(failing.id);
+          assert.strictEqual(await dbService.retryInterruptedSyncs(), 1);
+        }
+        backdate135(failing.id);
+        assert.strictEqual(await dbService.retryInterruptedSyncs(), 0, 'given up after the last attempt');
+        assert.strictEqual(state135(failing.id).sync_attempts, dbService.SYNC_MAX_ATTEMPTS);
+        assert.strictEqual(alerted135.filter(([rowId]) => rowId === failing.id).length, 1, 'the new-listing alert goes once, not once per retry');
+        dbService.db.prepare('UPDATE listings SET sync_pending_at = NULL WHERE id = ?').run(failing.id);
+      });
+
+      await checkAsync('a listing with no photo is finished by its sync alone', async () => {
+        pg135.syncListingToPostgres = async (row, options) => {
+          options.report.photosExpected = 0;
+          options.report.photosUploaded = 0;
+          return 91352;
+        };
+        const bare = dbService.insertListing(
+          { is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'appartement', commune: 'Limete', price: 300, currency: 'USD', amenities: [], missing_fields: [], confidence: 0.9 },
+          '243980000135',
+          { wamid: 'wamid.SYNC135BARE', rawText: 'Appartement', photos: [] },
+        );
+        dbService.publishListing(bare.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        assert.strictEqual(state135(bare.id).sync_pending_at, null);
+      });
+
+      check('the retry job runs every 5 minutes and LISTING_SYNC_RETRY=off stops it', () => {
+        const job = require('../services/scheduler').JOBS.find((j) => j.name === 'listing-sync-retry');
+        assert.ok(job);
+        delete process.env.LISTING_SYNC_RETRY;
+        assert.strictEqual(job.shouldRun(new Date('2026-11-25T05:25:00Z')), true);
+        assert.strictEqual(job.shouldRun(new Date('2026-11-25T05:27:00Z')), false);
+        process.env.LISTING_SYNC_RETRY = 'off';
+        assert.strictEqual(job.shouldRun(new Date('2026-11-25T05:25:00Z')), false);
+      });
+    } finally {
+      pg135.syncListingToPostgres = saved135.sync;
+      alerts135.alertForEngineRow = saved135.alert;
+      if (saved135.flag === undefined) delete process.env.LISTING_SYNC_RETRY;
+      else process.env.LISTING_SYNC_RETRY = saved135.flag;
+    }
+  }
+
+  // §136 Photos Chakra refuses for a moment are retried, then added later (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // 2026-11-25: 12 photos of three bursts (#1683, #1684, #1689) were lost to a
+  // one-off "downloadMedia … failed (404)" and downloaded fine the next day;
+  // the direct-URL route had 404'd on all 362 of its tries.
+  console.log('\n§136 a transient media 404 is retried, a burst downloads 4 at a time, a still-missing photo is added later');
+  {
+    const mr136 = require('../services/mediaRetry');
+    const saved136 = { direct: process.env.MEDIA_DIRECT_URL, job: process.env.MEDIA_RETRY, sync: require('../services/postgres').syncListingToPostgres };
+    const jpeg136 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]).toString('base64');
+    const fake136 = (script) => {
+      const calls = { id: 0, url: 0 };
+      return {
+        calls,
+        downloadMediaByUrl: async () => { calls.url += 1; return { data: jpeg136, mimeType: 'image/jpeg', sizeBytes: 12 }; },
+        downloadMedia: async () => {
+          const step = script[Math.min(calls.id, script.length - 1)];
+          calls.id += 1;
+          if (step instanceof Error) throw step;
+          return { data: jpeg136, mimeType: 'image/jpeg', sizeBytes: 12 };
+        },
+      };
+    };
+    const e404 = new Error('Chakra downloadMedia 1 failed (404): Not Found');
+    try {
+      check('a 404, 429, 5xx or a timeout is transient; a 401 or a non-image is not', () => {
+        assert.strictEqual(mr136.isTransient(e404), true);
+        assert.strictEqual(mr136.isTransient(new Error('Chakra downloadMedia 1 failed (503): x')), true);
+        assert.strictEqual(mr136.isTransient(new Error('Chakra downloadMedia 1 failed: timeout of 30000ms exceeded')), true);
+        assert.strictEqual(mr136.isTransient(new Error('Chakra downloadMedia 1 failed (401): Unauthorized')), false);
+        assert.strictEqual(mr136.isTransient(new Error("Media 1 is 'audio/ogg', not an image")), false);
+      });
+
+      await checkAsync('a photo that 404s twice is downloaded on the third try, by media id only', async () => {
+        delete process.env.MEDIA_DIRECT_URL;
+        const chakra = fake136([e404, e404, 'ok']);
+        const out = await mr136.downloadPhoto({ id: '1', url: 'https://x/?mid=1' }, { chakra, delays: [0, 0] });
+        assert.ok(out.image);
+        assert.deepStrictEqual(chakra.calls, { id: 3, url: 0 });
+      });
+
+      await checkAsync('a 401 is not retried; MEDIA_DIRECT_URL=on tries the URL first', async () => {
+        const chakra = fake136([new Error('Chakra downloadMedia 1 failed (401): no')]);
+        const out = await mr136.downloadPhoto({ id: '1' }, { chakra, delays: [0, 0] });
+        assert.strictEqual(out.image, null);
+        assert.strictEqual(out.transient, false);
+        assert.strictEqual(chakra.calls.id, 1);
+        process.env.MEDIA_DIRECT_URL = 'on';
+        const viaUrl = fake136(['ok']);
+        await mr136.downloadPhoto({ id: '1', url: 'https://x/?mid=1' }, { chakra: viaUrl, delays: [] });
+        assert.deepStrictEqual(viaUrl.calls, { id: 0, url: 1 });
+        delete process.env.MEDIA_DIRECT_URL;
+      });
+
+      await checkAsync('a burst runs at most 4 downloads at once and keeps its order', async () => {
+        let running = 0;
+        let peak = 0;
+        const out = await mr136.mapLimit([...Array(17).keys()], mr136.DOWNLOAD_CONCURRENCY, async (n) => {
+          running += 1; peak = Math.max(peak, running);
+          await new Promise((resolve) => { setTimeout(resolve, 2); });
+          running -= 1;
+          return n * 2;
+        });
+        assert.strictEqual(peak, 4);
+        assert.deepStrictEqual(out, [...Array(17).keys()].map((n) => n * 2));
+      });
+
+      await checkAsync('a photo still missing is added to its published listing later and the listing re-synced', async () => {
+        // Earlier webhook sections leave their own failed downloads queued.
+        dbService.db.prepare('DELETE FROM media_retry').run();
+        const synced = [];
+        require('../services/postgres').syncListingToPostgres = async (row) => { synced.push(row.id); return null; };
+        const row = dbService.insertListing(
+          { is_listing: true, intent: 'listing', transaction_type: 'location', property_type: 'appartement', commune: 'Limete', price: 500, currency: 'USD', amenities: [], missing_fields: [], confidence: 0.9 },
+          '243980000136',
+          { wamid: 'wamid.MR136A', rawText: 'Appartement', photos: ['/uploads/listings/wamid_MR136A-0.jpg'] },
+        );
+        dbService.publishListing(row.id);
+        await new Promise((resolve) => { setImmediate(resolve); });
+        synced.length = 0;
+        dbService.db.prepare('UPDATE listings SET remote_property_id = 9136, sync_pending_at = NULL WHERE id = ?').run(row.id);
+        assert.strictEqual(mr136.recordMissing('wamid.MR136A', [{ id: 'm136a', mimeType: 'image/jpeg' }, { id: 'm136a' }]), 1);
+        const first = await mr136.retryMissingMedia({ chakra: fake136([e404]) });
+        assert.deepStrictEqual(first, { tried: 1, added: 0, gaveUp: 0 });
+        const second = await mr136.retryMissingMedia({ chakra: fake136(['ok']) });
+        assert.deepStrictEqual(second, { tried: 1, added: 1, gaveUp: 0 });
+        const photos = dbService.getListing(row.id).photos;
+        assert.strictEqual(photos.length, 2);
+        assert.ok(photos[0].endsWith('MR136A-0.jpg'), 'the burst photo is not overwritten');
+        assert.ok(/_late_m136a-0\.jpg$/.test(photos[1]), photos[1]);
+        assert.ok(fs.existsSync(path.join(UPLOADS, 'listings', path.basename(photos[1]))));
+        await new Promise((resolve) => { setImmediate(resolve); });
+        assert.deepStrictEqual(synced, [row.id]);
+        const rec = dbService.db.prepare("SELECT outcome, listing_id, attempts FROM media_retry WHERE media_id = 'm136a'").get();
+        assert.deepStrictEqual({ ...rec }, { outcome: 'added', listing_id: row.id, attempts: 1 });
+      });
+
+      await checkAsync('a photo whose burst never became a listing is dropped after 48 hours, not before', async () => {
+        mr136.recordMissing('wamid.MR136NONE', [{ id: 'm136b' }]);
+        assert.deepStrictEqual(await mr136.retryMissingMedia({ chakra: fake136(['ok']) }), { tried: 0, added: 0, gaveUp: 0 });
+        const later = new Date(Date.now() + 49 * 3600e3);
+        assert.deepStrictEqual(await mr136.retryMissingMedia({ chakra: fake136(['ok']), now: later }), { tried: 0, added: 0, gaveUp: 1 });
+        assert.strictEqual(dbService.db.prepare("SELECT outcome FROM media_retry WHERE media_id = 'm136b'").get().outcome, 'no_listing');
+      });
+
+      check('the media-retry job runs every 10 minutes and MEDIA_RETRY=off stops it', () => {
+        const job = require('../services/scheduler').JOBS.find((j) => j.name === 'media-retry');
+        assert.ok(job);
+        delete process.env.MEDIA_RETRY;
+        assert.strictEqual(job.shouldRun(new Date('2026-11-26T09:13:00Z')), true);
+        assert.strictEqual(job.shouldRun(new Date('2026-11-26T09:14:00Z')), false);
+        process.env.MEDIA_RETRY = 'off';
+        assert.strictEqual(job.shouldRun(new Date('2026-11-26T09:13:00Z')), false);
+      });
+    } finally {
+      require('../services/postgres').syncListingToPostgres = saved136.sync;
+      if (saved136.direct === undefined) delete process.env.MEDIA_DIRECT_URL; else process.env.MEDIA_DIRECT_URL = saved136.direct;
+      if (saved136.job === undefined) delete process.env.MEDIA_RETRY; else process.env.MEDIA_RETRY = saved136.job;
+    }
+  }
+
+  // §137 A plot sold whole or in lots is one listing; "toute la parcelle" is a Parcelle (2026-11-26)
+  // ---------------------------------------------------------------------------
+  // The gpt-5.1 comparison made one Limete plot three listings (whole price
+  // and two morcellement prices) and typed "Toute la parcelle à louer" maison.
+  console.log('\n§137 morcellements fold into the whole plot; "toute la parcelle" is a Parcelle');
+  {
+    const ai137 = openaiService;
+    const lot = (commune, quartier, price, extra = {}) => ({
+      transaction_type: 'vente', property_type: 'parcelle', commune, quartier, price, price_period: 'total', quantity: 1, summary_fr: 'x', ...extra,
     });
+    const text137 = 'Vente parcelle Limete industriel 11.50m/13m Prix : 70.000 Meme morcellement. 6m/13 Prix : 38.000 5.50m/13m prix : 35.000 '
+      + 'VENTE PARCELLE À KASA-VUBU PRIX : 160.000$';
+    check('the lots of one plot fold into its whole price; a plot elsewhere stays its own listing', () => {
+      const r = ai137.normaliseMorcellements({
+        is_multi_property: true,
+        units: [lot('Limete', 'Industriel', 38000), lot('Limete', 'Industriel', 70000), lot('Limete', 'Industriel', 35000), lot('Kasa-Vubu', null, 160000)],
+      }, text137);
+      assert.deepStrictEqual(r.units.map((u) => u.price), [70000, 160000]);
+      assert.strictEqual(r.is_multi_property, true);
+    });
+    check('when only the plot is left it becomes the listing itself', () => {
+      const r = ai137.normaliseMorcellements({ is_multi_property: true, price: 38000, commune: null, units: [lot('Limete', 'Industriel', 38000), lot('Limete', 'Industriel', 70000)] },
+        'Parcelle Limete 70.000$, possibilité de morceler : 38.000$');
+      assert.deepStrictEqual([r.is_multi_property, r.units.length, r.price, r.commune, r.quartier], [false, 0, 70000, 'Limete', 'Industriel']);
+      assert.strictEqual(r.quantity, undefined, 'unit-only fields are not copied');
+    });
+    check('without the word morcellement, or for rentals, or with no commune, nothing folds', () => {
+      const units = () => [lot('Limete', 'Industriel', 70000), lot('Limete', 'Industriel', 38000)];
+      assert.strictEqual(ai137.normaliseMorcellements({ units: units() }, 'Deux parcelles à vendre à Limete').units.length, 2);
+      const rent = [lot('Limete', 'Industriel', 700, { transaction_type: 'location' }), lot('Limete', 'Industriel', 500, { transaction_type: 'location' })];
+      assert.strictEqual(ai137.normaliseMorcellements({ units: rent }, 'morcellement').units.length, 2);
+      assert.strictEqual(ai137.normaliseMorcellements({ units: [lot(null, null, 1), lot(null, null, 2)] }, 'morcellement').units.length, 2);
+    });
+    check('on a morcellement post a lot price is not a negotiable price; a stated lower price ("même X peut passer") stays', () => {
+      const lot = ai137.normaliseMorcellements({ price: 110000, negotiable_price: 65000, units: [] },
+        'Morcellement Dimension : 8/16 :110.000$ à discuter 8/10: prix 65 000$ à discuter');
+      assert.deepStrictEqual([lot.price, lot.negotiable_price], [110000, null]);
+      const accepted = ai137.normaliseMorcellements({ price: 110000, negotiable_price: 100000, units: [] },
+        'Parcelle 110.000$ même 100.000$ peut passer, morcellement possible');
+      assert.strictEqual(accepted.negotiable_price, 100000);
+      const plain = ai137.normaliseMorcellements({ price: 110000, negotiable_price: 100000, units: [] }, 'Parcelle 110.000$ à discuter, 100.000$');
+      assert.strictEqual(plain.negotiable_price, 100000, 'no morcellement: untouched');
+    });
+    check('"toute la parcelle" / "TP" typed maison becomes a Parcelle with no guessed sub-type; a plain house stays', () => {
+      const a = ai137.normaliseParcelleClassification({ property_type: 'maison', parcelle_subtype: null }, 'TOUTE LA PARCELLE TYPE ONL DANS LA COMMUNE DE KINTAMBO');
+      assert.deepStrictEqual([a.property_type, a.parcelle_subtype], ['parcelle', null]);
+      assert.strictEqual(ai137.normaliseParcelleClassification({ property_type: 'maison' }, 'Offre disponible Toute la parcelle (TP) mise en Location').property_type, 'parcelle');
+      assert.strictEqual(ai137.normaliseParcelleClassification({ property_type: 'maison' }, 'Belle maison 3 chambres à louer').property_type, 'maison');
+    });
+    check('the prompt says both rules', () => {
+      assert.match(ai137.SYSTEM_PROMPT, /"Toute la parcelle" \/ "TP"/);
+      assert.match(ai137.SYSTEM_PROMPT, /en morcellements .* est UNE SEULE annonce/);
+    });
+    check('INTAKE_SHADOW=gpt-5.1@none is a valid trial target (model@thinking level)', () => {
+      const ci137 = require('../services/claudeIntake');
+      const saved = { shadow: process.env.INTAKE_SHADOW, until: process.env.INTAKE_SHADOW_UNTIL };
+      try {
+        delete process.env.INTAKE_SHADOW_UNTIL;
+        process.env.INTAKE_SHADOW = 'gpt-5.1@none';
+        assert.strictEqual(ci137.shadowTarget(), 'gpt-5.1@none');
+        process.env.INTAKE_SHADOW = 'gpt-5.1@none; rm';
+        assert.strictEqual(ci137.shadowTarget(), null);
+      } finally {
+        for (const [name, value] of [['INTAKE_SHADOW', saved.shadow], ['INTAKE_SHADOW_UNTIL', saved.until]]) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // §141 Everyone on the Pilot plan until 28 February 2027 (2026-11-27)
+  // ---------------------------------------------------------------------------
+  // Owner: extend every membership, including agents who join later, to
+  // 28 Feb. services/pilotExtension.js, hourly job `pilot-extension`.
+  console.log('\n§141 Pilot until PILOT_UNTIL: active Pilots extended, uncovered verified agents granted one per agency');
+  {
+    const pe141 = require('../services/pilotExtension');
+    const savedUntil = process.env.PILOT_UNTIL;
+    check('PILOT_UNTIL defaults to 2027-02-28 and is read at call time', () => {
+      delete process.env.PILOT_UNTIL;
+      assert.strictEqual(pe141.pilotUntil(), '2027-02-28');
+      process.env.PILOT_UNTIL = '2027-03-31';
+      assert.strictEqual(pe141.pilotUntil(), '2027-03-31');
+      process.env.PILOT_UNTIL = 'soon';
+      assert.strictEqual(pe141.pilotUntil(), '2027-02-28');
+      if (savedUntil === undefined) delete process.env.PILOT_UNTIL; else process.env.PILOT_UNTIL = savedUntil;
+    });
+    check('the day is Kinshasa\'s: 23:30 UTC on the 28th is already 1 March', () => {
+      assert.strictEqual(pe141.kinshasaDay(new Date('2027-02-28T23:30:00Z')), '2027-03-01');
+      assert.strictEqual(pe141.kinshasaDay(new Date('2027-02-28T12:00:00Z')), '2027-02-28');
+    });
+    check('only Pilot memberships still active and ending earlier are moved; other plans never', () => {
+      assert.match(pe141.EXTEND_SQL, /package_id = \$1 AND status = 1/);
+      assert.match(pe141.EXTEND_SQL, /expire_date > NOW\(\) AND expire_date < \$2::date/);
+    });
+    check('uncovered = verified, not deleted, not demo/test, agency without ANY active membership', () => {
+      const sql = pe141.UNCOVERED_SQL;
+      assert.match(sql, /phone_verified_at IS NOT NULL/);
+      assert.match(sql, /a\.deleted_at IS NULL/);
+      assert.match(sql, /NOT LIKE '2430000%'/);
+      assert.match(sql, /is_test/);
+      assert.match(sql, /v\.deleted_at IS NULL/);
+      assert.match(sql, /NOT EXISTS \(\s*SELECT 1 FROM memberships m\s*WHERE m\.vendor_id = a\.vendor_id AND m\.status = 1 AND m\.expire_date > NOW\(\)\)/);
+    });
+    await checkAsync('one membership per agency, an agency row for an agent without one, dry run rolls back', async () => {
+      const calls = [];
+      const fakeClient = {
+        query: async (sql, params = []) => {
+          calls.push({ sql, params });
+          if (/FROM packages/.test(sql)) return { rows: [{ id: 34 }] };
+          if (/^\s*UPDATE memberships/.test(sql)) return { rowCount: 2, rows: [] };
+          if (/FROM agents a/.test(sql)) return { rows: [{ id: 1, vendor_id: 500, username: 'a' }, { id: 2, vendor_id: 500, username: 'b' }, { id: 3, vendor_id: null, username: 'c' }] };
+          if (/INSERT INTO vendors/.test(sql)) return { rows: [{ id: 900 }] };
+          return { rows: [], rowCount: 1 };
+        },
+        release: () => {},
+      };
+      const result = await pe141.extendPilot({ dryRun: true, pool: { connect: async () => fakeClient } });
+      assert.deepStrictEqual(
+        { extended: result.extended, granted: result.granted, vendorsCreated: result.vendorsCreated },
+        { extended: 2, granted: 2, vendorsCreated: 1 },
+      );
+      const inserts = calls.filter((c) => /INSERT INTO memberships/.test(c.sql));
+      assert.deepStrictEqual(inserts.map((c) => c.params[1]), [500, 900]);
+      assert.ok(inserts.every((c) => c.params[0] === 34));
+      assert.match(calls.find((c) => /UPDATE agents SET vendor_id/.test(c.sql)).sql, /vendor_id IS NULL/);
+      assert.strictEqual(calls[calls.length - 1].sql, 'ROLLBACK');
+    });
+    check('PILOT_EXTENSION=off stops the job', () => {
+      const saved = process.env.PILOT_EXTENSION;
+      process.env.PILOT_EXTENSION = 'off';
+      assert.strictEqual(pe141.pilotExtensionDue(new Date('2026-12-01T10:00:00Z')), false);
+      if (saved === undefined) delete process.env.PILOT_EXTENSION; else process.env.PILOT_EXTENSION = saved;
+    });
+  }
+
+  // §142 The gpt-5 family gets its own draft section (2026-11-28)
+  // ---------------------------------------------------------------------------
+  // gpt-5.1 followed "le message porte sur ce brouillon" to the letter: full
+  // new listings sent with a draft open were read as corrections of it.
+  console.log('\n§142 gpt-5 reads a draft with an explicit decision; gpt-4o keeps its text');
+  {
+    const ai142 = openaiService;
+    const saved142 = process.env.INTAKE_GPT5_PROMPT;
+    try {
+      delete process.env.INTAKE_GPT5_PROMPT;
+      check('gpt-4o keeps SYSTEM_PROMPT byte for byte; gpt-5.1 and gpt-4.1 get the decision-first text', () => {
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4o'), ai142.SYSTEM_PROMPT);
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-4.1'), ai142.gpt5SystemPrompt(), 'gpt-4.1 showed the same draft errors (2026-11-28)');
+        const p = ai142.intakeSystemPromptFor('gpt-5.1@none');
+        assert.notStrictEqual(p, ai142.SYSTEM_PROMPT);
+        assert.match(p, /DÉCIDE D'ABORD DE QUOI PARLE LE MESSAGE/);
+        assert.match(p, /NOUVELLE ANNONCE[\s\S]*ne reprends AUCUNE valeur du brouillon/);
+        assert.match(p, /LE TEST : si le message nomme pour un champ une valeur DIFFÉRENTE/);
+        assert.doesNotMatch(p, /presque toujours une modification/, 'no sentence leans towards "correction"');
+        assert.doesNotMatch(p, /il porte sur ce brouillon\./);
+        // No pasteable values in the decision section (CLAUDE.md: the model copies them onto listings).
+        const decision = p.slice(p.indexOf("DÉCIDE D'ABORD"), p.indexOf('- Pour une CORRECTION'));
+        assert.doesNotMatch(decision, /\d{3,}\s*\$|\$\s*\d{3,}|\b\d+\s+chambres\b/, 'no prices or room counts as examples');
+      });
+      check('the draft note: gpt-4o\'s is unchanged; gpt-5\'s lists the four possibilities', () => {
+        assert.match(ai142.draftContextNote('gpt-4o', { price: 600 }), /^BROUILLON EN COURS — annonce déjà enregistrée[\s\S]*porte sur ce brouillon/);
+        assert.match(ai142.draftContextNote('gpt-5.1@none', { price: 600 }), /corriger ce brouillon, poser une question, le confirmer, ou être une NOUVELLE annonce/);
+      });
+      check('the background trial rebuilds gpt-4o\'s messages for gpt-5; INTAKE_GPT5_PROMPT=off gives the base text', () => {
+        const msgs = [
+          { role: 'system', content: ai142.SYSTEM_PROMPT },
+          { role: 'system', content: ai142.draftContextNote('gpt-4o', { commune: 'Kintambo', price: 600 }) },
+          { role: 'user', content: [{ type: 'text', text: 'x' }] },
+        ];
+        const adapted = ai142.adaptIntakeMessages('gpt-5.1@none', msgs);
+        assert.strictEqual(adapted[0].content, ai142.gpt5SystemPrompt());
+        assert.match(adapted[1].content, /^CONTEXTE — [\s\S]*"commune":"Kintambo"/);
+        assert.strictEqual(adapted[2], msgs[2]);
+        assert.strictEqual(ai142.adaptIntakeMessages('gpt-4o', msgs), msgs);
+        process.env.INTAKE_GPT5_PROMPT = 'off';
+        assert.strictEqual(ai142.intakeSystemPromptFor('gpt-5.1@none'), ai142.SYSTEM_PROMPT);
+        delete process.env.INTAKE_GPT5_PROMPT;
+      });
+      await checkAsync('the request: gpt-5.1 asks the 24 h cache under its own key, thinking level, no temperature; gpt-4o unchanged', async () => {
+        nextCompletion = cannedCompletion();
+        await ai142.parseMessage('Studio à louer Gombe 400$', { model: 'gpt-5.1@none' });
+        const g5 = openaiCalls.at(-1);
+        assert.deepStrictEqual(
+          [g5.model, g5.reasoning_effort, g5.temperature, g5.prompt_cache_retention, g5.prompt_cache_key],
+          ['gpt-5.1', 'none', undefined, '24h', 'lukka-intake-gpt5'],
+        );
+        assert.strictEqual(g5.messages[0].content, ai142.gpt5SystemPrompt());
+        nextCompletion = cannedCompletion();
+        await ai142.parseMessage('Studio à louer Gombe 400$', { model: 'gpt-4o' });
+        const g4 = openaiCalls.at(-1);
+        assert.deepStrictEqual(
+          [g4.model, g4.reasoning_effort, g4.temperature, g4.prompt_cache_retention, g4.prompt_cache_key],
+          ['gpt-4o', undefined, 0, undefined, 'lukka-intake'],
+        );
+        assert.strictEqual(g4.messages[0].content, ai142.SYSTEM_PROMPT);
+      });
+
+      // The listing reader's own setting and gpt-4o's second read (2026-11-28).
+      const draft142 = { transaction_type: 'location', property_type: 'appartement', commune: 'Kintambo', quartier: 'Jamaïque', price: 600, currency: 'USD', price_period: 'mois', bedrooms: 2, bathrooms: 1 };
+      const read142 = (fields) => ({
+        model: 'gpt-x', usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        choices: [{ finish_reason: 'stop', message: { refusal: null, content: JSON.stringify({
+          // A real reading with a draft open echoes the draft: no other fact filled.
+          extracted_data: {
+            ...JSON.parse(cannedCompletion().choices[0].message.content).extracted_data,
+            ...Object.fromEntries(require('../services/supportHandoff').DRAFT_FACT_FIELDS.map((f) => [f, null])),
+            ...draft142, is_listing: false, is_confirmed: false, is_correction: false, intent: 'question', ...fields,
+          },
+          whatsapp_reply: 'ok',
+        }) } }],
+      });
+      const savedModel142 = process.env.INTAKE_MODEL;
+      try {
+        check('namesCommune / needsSecondRead: a number or a commune with no change asks for a second read; a plain question does not', () => {
+          assert.strictEqual(ai142.namesCommune("c'est pas à Bandal plutôt ?"), true);
+          assert.strictEqual(ai142.namesCommune("c'est quand que ce sera publié ?"), false);
+          const noChange = { ...draft142, is_listing: false, is_confirmed: false };
+          assert.strictEqual(ai142.needsSecondRead(noChange, draft142, "est-ce qu'on peut mettre 2 salles de bain ?"), true);
+          assert.strictEqual(ai142.needsSecondRead(noChange, draft142, 'comment ajouter des photos ?'), false);
+          assert.strictEqual(ai142.needsSecondRead({ ...noChange, bathrooms: 2 }, draft142, '2 salles de bain'), false, 'a change was read');
+          assert.strictEqual(ai142.needsSecondRead({ ...noChange, is_confirmed: true }, draft142, 'ok 2'), false);
+        });
+        process.env.INTAKE_MODEL = 'gpt-5.1@none';
+        await checkAsync('INTAKE_MODEL picks the reader at call time (OPENAI_MODEL untouched)', async () => {
+          completionQueue.push(read142({ is_listing: true, intent: 'listing' }));
+          await ai142.parseMessage('Studio à louer Gombe 400$');
+          assert.strictEqual(openaiCalls.at(-1).model, 'gpt-5.1');
+          assert.strictEqual(openaiCalls.at(-1).messages[0].content, ai142.gpt5SystemPrompt());
+        });
+        await checkAsync('gpt-5.1 sees no change in "2 salles de bain ?" with a draft open: gpt-4o reads it again and its reading is kept', async () => {
+          const before = openaiCalls.length;
+          completionQueue.push(read142({}), read142({ is_correction: true, intent: 'listing', bathrooms: 2 }));
+          const r = await ai142.parseMessage("est-ce qu'on peut mettre 2 salles de bain ?", { draft: draft142, history: [] });
+          assert.deepStrictEqual(openaiCalls.slice(before).map((c) => c.model), ['gpt-5.1', 'gpt-4o']);
+          assert.strictEqual(openaiCalls.at(-1).messages[0].content, ai142.SYSTEM_PROMPT, 'gpt-4o reads with its own text');
+          assert.match(openaiCalls.at(-1).messages[1].content, /^BROUILLON EN COURS — annonce déjà enregistrée/);
+          assert.strictEqual(r.extracted_data.bathrooms, 2);
+        });
+        await checkAsync('no second read for a plain question, nor when gpt-4o is the reader', async () => {
+          let before = openaiCalls.length;
+          completionQueue.push(read142({}));
+          await ai142.parseMessage("c'est quand que ce sera publié ?", { draft: draft142, history: [] });
+          assert.strictEqual(openaiCalls.length - before, 1);
+          process.env.INTAKE_MODEL = 'gpt-4o';
+          before = openaiCalls.length;
+          completionQueue.push(read142({}));
+          await ai142.parseMessage("est-ce qu'on peut mettre 2 salles de bain ?", { draft: draft142, history: [] });
+          assert.strictEqual(openaiCalls.length - before, 1);
+        });
+      } finally {
+        completionQueue.length = 0;
+        if (savedModel142 === undefined) delete process.env.INTAKE_MODEL; else process.env.INTAKE_MODEL = savedModel142;
+      }
+    } finally {
+      if (saved142 === undefined) delete process.env.INTAKE_GPT5_PROMPT; else process.env.INTAKE_GPT5_PROMPT = saved142;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // §145 Estate-agent descriptions for WhatsApp listings (2026-12-02)
+  // ---------------------------------------------------------------------------
+  console.log('\n§145 public descriptions: prose from the facts, every claim backed, written once per set of facts');
+  {
+    const ld = require('../services/listingDescription');
+    const row145 = {
+      id: 145001, property_type: 'appartement', transaction_type: 'location', bedrooms: 2, bathrooms: 2,
+      commune: 'Kalamu', quartier: 'Matonge', reference: 'avenue Kanda-Kanda', price: 550, currency: 'USD',
+      deposit_months: 3, advance_months: 1, commission_months: 1, floor_level: 3,
+      features: ['Nouvelle construction', 'Climatiseur installé', 'Parking disponible'], utilities: ['groupe'],
+      raw_text: 'Appart 2ch 2sdb salon cuisine 3e niveau nouvelle construction clim parking groupe 550$ 3+1+1 tel 0812345678',
+    };
+    const good = "Bel appartement de deux chambres à louer à Matonge, Kalamu, dans une construction neuve.\n\nAu troisième niveau, il comprend un salon, une cuisine et deux salles de bain. La climatisation est installée.\n\nUn groupe électrogène et un parking complètent le confort. Il se trouve avenue Kanda-Kanda ; contactez l'agent pour organiser une visite.";
+    const reply145 = (text) => ({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 200 }, choices: [{ message: { content: JSON.stringify({ description_fr: text }) } }] });
+
+    check('§145 the facts carry no price, entry cost or phone; the source loses its phone number', () => {
+      const facts = ld.listingFacts(row145, { kindLabel: 'Appartement' });
+      const json = JSON.stringify(facts);
+      assert.ok(!/550|deposit|garantie|avance|commission|prix/i.test(json), json);
+      assert.strictEqual(facts.chambres, 2);
+      assert.deepStrictEqual(facts.services, ['groupe électrogène']);
+      assert.ok(!/0812345678/.test(ld.sourceText(row145)));
+    });
+    check('§145 a clean text with evidence passes the net', () => {
+      const facts = ld.listingFacts(row145, { kindLabel: 'Appartement' });
+      assert.deepStrictEqual(ld.checkDescription(good, { facts, source: ld.sourceText(row145) }), []);
+    });
+    check('§145 the net refuses price, phone, brand, caps, entry costs and unbacked claims', () => {
+      const facts = ld.listingFacts(row145, { kindLabel: 'Appartement' });
+      const source = ld.sourceText(row145);
+      const bad = (extra) => ld.checkDescription(`${good} ${extra}`, { facts, source });
+      assert.ok(bad('Loyer 550 $ par mois.').includes('price'));
+      assert.ok(bad('Appelez le 0812345678.').includes('phone'));
+      assert.ok(bad('Sur Lukka Place.').includes('brand'));
+      assert.ok(bad('Garantie de trois mois.').includes('entry_costs'));
+      assert.ok(bad('SUPERBE AFFAIRE.').includes('caps'));
+      assert.ok(bad('Une piscine.').includes('claim:piscine'));
+      assert.ok(bad('Un jardin arboré.').includes('claim:jardin'));
+      assert.ok(bad('Le quartier est calme.').includes('claim:calme'));
+      assert.ok(bad('Proche des commerces et des écoles.').includes('claim:commerces'));
+      assert.ok(bad('Un appartement exceptionnel.').includes('claim:superlatif'));
+      assert.ok(ld.checkDescription('Trop court.', { facts, source }).includes('too_short'));
+    });
+    check('§145 per-listing words to avoid; "portes" are units; a "Découvrez" opener and the word référence are refused', () => {
+      const facts = ld.listingFacts({ ...row145, units_count: 8 }, { kindLabel: 'Appartement' });
+      assert.strictEqual(facts.logements_dans_la_parcelle, 8);
+      assert.strictEqual(facts.lieu, 'Matonge, Kalamu');
+      assert.strictEqual(facts.point_de_localisation, 'avenue Kanda-Kanda');
+      const avoid = ld.unsupportedWords(facts, ld.sourceText(row145)).join(' ; ');
+      assert.match(avoid, /piscine/);
+      assert.doesNotMatch(avoid, /parking/);
+      const source = ld.sourceText(row145);
+      assert.ok(ld.checkDescription(`Découvrez ${good}`, { facts, source }).includes('opener'));
+      assert.ok(ld.checkDescription(`${good} Référence avenue Kanda-Kanda.`, { facts, source }).includes('reference_word'));
+      assert.ok(ld.checkDescription(`${good} Un emplacement idéalement situé dans un quartier en plein essor.`, { facts, source }).includes('claim:localisation'));
+    });
+    check('§145 the prompt states rules, not pasteable sentences (CLAUDE.md)', () => {
+      const quotes = ld.SYSTEM_PROMPT.match(/«[^»]*»|"[^"]*"/g) || [];
+      for (const q of quotes) assert.ok(q.length <= 25 || /^«\s*[a-z_]+\s*»$/.test(q), `example phrase in the prompt: ${q}`);
+    });
+
+    const saved145 = process.env.LISTING_DESCRIPTION_WRITER;
+    try {
+      process.env.LISTING_DESCRIPTION_WRITER = '';
+      await checkAsync('§145 written once, stored with its hash, reused while the facts stay the same', async () => {
+        const calls = [];
+        const client = { chat: { completions: { create: async (p) => { calls.push(p); return reply145(good); } } } };
+        const stored = [];
+        const save = (id, text, hash) => stored.push({ id, text, hash });
+        const first = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save });
+        assert.strictEqual(first.public_description, good);
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(stored.length, 1);
+        assert.ok(!/550|0812345678/.test(calls[0].messages[1].content), 'price and phone never reach the writer');
+        const again = await ld.ensurePublicDescription({ ...row145, price: 600, public_description: good, public_description_hash: stored[0].hash }, { kindLabel: 'Appartement', client, save });
+        assert.strictEqual(again.public_description, good);
+        assert.strictEqual(calls.length, 1, 'a price change does not rewrite the text');
+        await ld.ensurePublicDescription({ ...row145, bedrooms: 3, public_description: good, public_description_hash: stored[0].hash }, { kindLabel: 'Appartement', client, save });
+        assert.strictEqual(calls.length, 2, 'a room-count correction does');
+      });
+      await checkAsync('§145 a refused draft gets a repair turn naming what to remove, and the repaired text is published', async () => {
+        const replies = [reply145(`${good} Le quartier est calme.`), reply145(good)];
+        const seen = [];
+        const client = { chat: { completions: { create: async (p) => { seen.push(p.messages); return replies.shift(); } } } };
+        const result = await ld.writeDescription(row145, { kindLabel: 'Appartement', client });
+        assert.strictEqual(result.text, good);
+        assert.strictEqual(result.attempts, 2);
+        assert.match(seen[1][seen[1].length - 1].content, /calme/);
+        assert.match(seen[0][1].content, /À NE PAS ÉCRIRE/);
+      });
+      await checkAsync('§145 a refused text is neither stored nor published; writer off makes no call; a failure never throws', async () => {
+        let n = 0;
+        const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec piscine.`); } } } };
+        const stored = [];
+        const out = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
+        assert.strictEqual(out.public_description, null);
+        assert.strictEqual(stored.length, 0);
+        process.env.LISTING_DESCRIPTION_WRITER = 'off';
+        const off = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
+        assert.strictEqual(off.public_description, null);
+        assert.strictEqual(n, 3, 'one draft and two repair turns, then the summary stays');
+        process.env.LISTING_DESCRIPTION_WRITER = '';
+        const failing = { chat: { completions: { create: async () => { throw new Error('boom'); } } } };
+        const failed = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: failing, save: () => {} });
+        assert.strictEqual(failed.public_description, null);
+      });
+    } finally {
+      if (saved145 === undefined) delete process.env.LISTING_DESCRIPTION_WRITER; else process.env.LISTING_DESCRIPTION_WRITER = saved145;
+    }
+    check('§145 the sync publishes the prose when there is one, the summary otherwise, négociable kept', () => {
+      const withProse = postgresService.buildDescription({ ...row145, public_description: good, summary_fr: 'Une phrase de résumé ici.', parsed_json: { negotiable_price: 500 } });
+      assert.ok(withProse.startsWith(good));
+      assert.match(withProse, /\n\nPrix négociable : jusqu'à 500 \$ \/ mois\.$/);
+      assert.strictEqual(postgresService.buildDescription({ ...row145, public_description: null, summary_fr: 'Une phrase de résumé ici.' }), 'Une phrase de résumé ici.');
+    });
+    check('§145 the three SQLite columns exist', () => {
+      const cols = dbService.db.prepare('PRAGMA table_info(listings)').all().map((c) => c.name);
+      for (const c of ['public_description', 'public_description_hash', 'public_description_at']) assert.ok(cols.includes(c), c);
+    });
+  }
+  // ---------------------------------------------------------------------------
+  // §146 AI cover choice for WhatsApp listings (2026-12-03) — services/coverPhotoAi.js
+  // ---------------------------------------------------------------------------
+  console.log('\n§146 AI cover choice: off unless COVER_AI_PICK=on, one low-detail call, the agent\'s order otherwise');
+  {
+    const cover = require('../services/coverPhotoAi');
+    const sharp = require('sharp');
+    const os = require('os');
+    const dir146 = fs.mkdtempSync(path.join(os.tmpdir(), 'cover146-'));
+    const files146 = [];
+    const colours146 = [[40, 40, 40], [230, 230, 220], [120, 90, 60]];
+    for (let i = 0; i < colours146.length; i += 1) {
+      const [r, g, b] = colours146[i];
+      const file = path.join(dir146, `p${i}.jpg`);
+      await sharp({ create: { width: 800, height: 600, channels: 3, background: { r, g, b } } }).jpeg().toFile(file);
+      files146.push(file);
+    }
+    const photos146 = ['/uploads/p0.jpg', '/uploads/p1.jpg', '/uploads/p2.jpg'];
+    const resolve146 = (web) => files146[photos146.indexOf(web)];
+    const calls146 = [];
+    const fakeClient = (answer) => ({
+      chat: {
+        completions: {
+          create: async (req) => {
+            calls146.push(req);
+            return { model: 'gpt-4o', choices: [{ message: { content: answer } }], usage: { prompt_tokens: 300, completion_tokens: 5 } };
+          },
+        },
+      },
+    });
+    const quiet = { log() {}, warn() {} };
+    const before146 = process.env.COVER_AI_PICK;
+
+    await checkAsync('§146 off by default: no call, the agent\'s order', async () => {
+      delete process.env.COVER_AI_PICK;
+      calls146.length = 0;
+      const out = await cover.coverFirst(photos146, { client: fakeClient('{"cover":1}'), resolveLocalPath: resolve146, log: quiet });
+      assert.strictEqual(out, photos146);
+      assert.strictEqual(calls146.length, 0);
+    });
+    await checkAsync('§146 on: one call, low-detail thumbnails, the chosen photo first, the rest in order', async () => {
+      process.env.COVER_AI_PICK = 'on';
+      calls146.length = 0;
+      const out = await cover.coverFirst(photos146, { client: fakeClient('{"cover":1}'), resolveLocalPath: resolve146, log: quiet });
+      assert.deepStrictEqual(out, ['/uploads/p1.jpg', '/uploads/p0.jpg', '/uploads/p2.jpg']);
+      assert.strictEqual(calls146.length, 1);
+      const images = calls146[0].messages[0].content.filter((c) => c.type === 'image_url');
+      assert.strictEqual(images.length, 3);
+      assert.ok(images.every((c) => c.image_url.detail === 'low' && c.image_url.url.startsWith('data:image/jpeg;base64,')));
+      assert.strictEqual(calls146[0].model, 'gpt-4o');
+    });
+    await checkAsync('§146 a bad answer, an out-of-range index or an error keeps the agent\'s order', async () => {
+      process.env.COVER_AI_PICK = 'on';
+      for (const answer of ['nope', '{"cover":9}', '{"cover":-1}']) {
+        assert.deepStrictEqual(await cover.coverFirst(photos146, { client: fakeClient(answer), resolveLocalPath: resolve146, log: quiet }), photos146, answer);
+      }
+      const broken = { chat: { completions: { create: async () => { throw new Error('quota'); } } } };
+      assert.deepStrictEqual(await cover.coverFirst(photos146, { client: broken, resolveLocalPath: resolve146, log: quiet }), photos146);
+      assert.deepStrictEqual(await cover.coverFirst(['/one.jpg'], { client: fakeClient('{"cover":0}'), resolveLocalPath: resolve146, log: quiet }), ['/one.jpg']);
+    });
+    check('§146 the sync asks only on a first publish and saves the order on the SQLite row', () => {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'postgres.js'), 'utf8');
+      assert.match(src, /if \(hasPhotos && wasInsert && row\.photos\.length > 1\) \{\s*const ordered = await coverFirst\(row\.photos, \{ resolveLocalPath \}\);/);
+      assert.match(src, /UPDATE listings SET photos = \? WHERE id = \?'\)\.run\(JSON\.stringify\(ordered\), row\.id\)/);
+    });
+    if (before146 === undefined) delete process.env.COVER_AI_PICK;
+    else process.env.COVER_AI_PICK = before146;
+    fs.rmSync(dir146, { recursive: true, force: true });
+  }
+
+
+  // §147 — the agent alerts that were WhatsApp-only go app-first (2026-12-05):
+  // pushFirst with a dashboard path; the WhatsApp send is the no-app fallback.
+  {
+    console.log('\n§147 agent alerts app-first: lead offer, status check, visit update, contact tap, contact check, visit done');
+    const push147 = require('../services/pushNotify');
+    const realPushFirst = push147.pushFirst;
+    let seen147 = [];
+    let answer147 = { pushed: true, notificationId: 1 };
+    push147.pushFirst = async (params) => { seen147.push(params); return answer147; };
+    try {
+      await checkAsync('§147 the open-request offer is pushed, opening the request on the dashboard', async () => {
+        seen147 = [];
+        const via = await require('../services/leadDispatch').notifyAgency(
+          { id: 4711, communes: 'Gombe', bedrooms: 2 }, { agent_id: 31, phone: '243990000147', display_name: 'Test' }, 88, 1,
+        );
+        assert.strictEqual(via, 'push');
+        assert.strictEqual(seen147[0].userType, 'agent');
+        assert.strictEqual(seen147[0].agentId, 31);
+        assert.strictEqual(seen147[0].kind, 'lead_offer');
+        assert.strictEqual(seen147[0].url, '/compte/agent/demandes?lead=4711');
+        assert.strictEqual(typeof seen147[0].sendWhatsApp, 'function');
+      });
+      await checkAsync('§147 "Faites le point" is pushed with the private /point link', async () => {
+        seen147 = [];
+        const via = await require('../services/agentStatusCheck').sendRequest({ agent_id: 32, phone: '+243 990 000 148' }, 'tok147', 9);
+        assert.strictEqual(via, 'push');
+        assert.strictEqual(seen147[0].kind, 'status_check');
+        assert.strictEqual(seen147[0].url, '/point/tok147');
+        assert.strictEqual(seen147[0].phone, '243990000148');
+      });
+      await checkAsync('§147 a visit update is pushed to the agent, and counts as told without the app too', async () => {
+        const viewing147 = require('../services/viewingNotifications');
+        seen147 = [];
+        const told = await viewing147.tellAgentVisitUpdate({
+          phone: '243990000149', listing: { agent_id: 33, title: 'Studio' }, propertyId: 1, requestId: 77,
+          update: 'le client accepte votre créneau', slot: 'lundi 10 h', text: 't', label: 'l',
+        });
+        assert.strictEqual(told, true);
+        assert.strictEqual(seen147[0].kind, 'visit_update');
+        assert.strictEqual(seen147[0].agentId, 33);
+        assert.strictEqual(seen147[0].url, '/compte/agent/demandes?visite=77');
+        answer147 = { pushed: false, whatsapp: 'sent', reason: 'no-device' };
+        assert.strictEqual(await viewing147.tellAgentVisitUpdate({ phone: '243990000149', listing: {}, propertyId: 1, update: 'u', text: 't', label: 'l' }), true);
+        assert.strictEqual(seen147[1].url, '/compte/agent/demandes?tab=visites');
+        answer147 = { pushed: true, notificationId: 1 };
+      });
+      check('§147 contact taps, the contact check and "La visite a eu lieu ?" go through pushFirst', () => {
+        const read147 = (f) => fs.readFileSync(path.join(__dirname, '..', 'services', f), 'utf8');
+        const tap = read147('contactTapAlert.js');
+        assert.match(tap, /pushFirst\(\{[\s\S]*?kind: 'contact_tap',[\s\S]*?sendWhatsApp: sendTapWhatsApp,/);
+        assert.match(tap, /channel = outcome\.pushed \? 'push' : outcome\.whatsapp;/);
+        const viewingSrc = read147('viewingNotifications.js');
+        assert.match(viewingSrc, /kind: 'contact_check',[\s\S]*?sendWhatsApp: \(\) => askAgentContactCheckWhatsApp\(/);
+        const receipt = read147('visitReceipt.js');
+        assert.match(receipt, /kind: 'visit_done_ask',[\s\S]*?sendWhatsApp: askWhatsApp,/);
+        // A pushed question is answered on the dashboard: no typed OUI/NON claimed.
+        assert.match(receipt, /if \(ok && !pushed && !dbService\.hasOpenAgentQuestion\(agentWa\)\)/);
+      });
+    } finally {
+      push147.pushFirst = realPushFirst;
+    }
+  }
+
+  // §147b — no app yet (2026-12-05, owner: not published): every app-first
+  // agent alert still reaches the agent's WhatsApp TEMPLATE outside the 24 h
+  // window. Postgres is blank, so pushFirst finds no device and falls back.
+  {
+    console.log('\n§147b no app installed: each app-first agent alert falls back to its approved WhatsApp template');
+    const chakra147 = require('../services/chakra');
+    const pushB = require('../services/pushNotify');
+    const repoB = require('../services/propertyRepository');
+    const viewingB = require('../services/viewingNotifications');
+    const ENVB = {
+      AGENT_LEAD_CLAIM_TEMPLATE: 'agent_lead_claim',
+      LISTING_STATUS_TEMPLATE: 'point_annonces_agent',
+      CONTACT_TAP_TEMPLATE: 'client_vous_contacte_agent',
+      VIEWING_CONTACT_CHECK_TEMPLATE: 'contact_client_verif_agent',
+      VIEWING_AGENT_UPDATE_TEMPLATE: 'visite_mise_a_jour_agent',
+      VISIT_DONE_TEMPLATE: 'visite_effectuee_agent',
+    };
+    const savedEnvB = Object.fromEntries([...Object.keys(ENVB), 'CONTACT_TAP_ALERT', 'PUSH_NOTIFY', 'DB_HOST'].map((k) => [k, process.env[k]]));
+    const AGENT_B = '243990147000';
+    const LISTING_B = {
+      id: '147001', title: 'Studio — à louer à Gombe', commune: 'Gombe', agent_id: '147',
+      agent_phone: AGENT_B, phone_verified_at: '2026-11-01T10:00:00Z', agent_name: 'Agence Test', deleted: false,
+    };
+    // Every Chakra send is recorded and nothing leaves.
+    const realSendsB = {};
+    const sentB = [];
+    for (const name of Object.keys(chakra147).filter((n) => /^send/.test(n) && typeof chakra147[n] === 'function')) {
+      realSendsB[name] = chakra147[name];
+      chakra147[name] = async (to, ...rest) => { sentB.push({ fn: name, to: String(to), args: rest }); return { messages: [{ id: 'wamid.FAKE147' }] }; };
+    }
+    const realPushFirstB = pushB.pushFirst;
+    const outcomesB = [];
+    pushB.pushFirst = async (params) => { const out = await realPushFirstB(params); outcomesB.push({ kind: params.kind, ...out }); return out; };
+    const realRepoB = { listing: repoB.getListingContactById, agent: repoB.getAgentContactById };
+    const templatesB = (name) => sentB.filter((s) => s.fn === 'sendTemplate' && s.to === AGENT_B && s.args[0] === name);
+    const lastOutcomeB = (kind) => outcomesB.filter((o) => o.kind === kind).pop();
+    try {
+      Object.assign(process.env, ENVB);
+      delete process.env.CONTACT_TAP_ALERT;
+      delete process.env.PUSH_NOTIFY;
+      process.env.DB_HOST = '';
+      repoB.getListingContactById = async () => LISTING_B;
+      repoB.getAgentContactById = async () => ({ ...LISTING_B });
+      dbService.db.prepare('DELETE FROM whatsapp_last_inbound WHERE wa_id = ?').run(AGENT_B);
+
+      await checkAsync('§147b open-request offer: no app → agent_lead_claim with Je m’en occupe / Pas dispo', async () => {
+        const via = await require('../services/leadDispatch').notifyAgency(
+          { id: 147001, communes: 'Gombe', bedrooms: 1 }, { agent_id: 147, phone: AGENT_B, display_name: 'Agence Test' }, 147, 1,
+        );
+        assert.strictEqual(via, 'template-buttons');
+        assert.strictEqual(lastOutcomeB('lead_offer').pushed, false);
+        assert.strictEqual(templatesB('agent_lead_claim').length, 1);
+        assert.match(JSON.stringify(templatesB('agent_lead_claim')[0].args), /lead_claim:147/);
+      });
+      await checkAsync('§147b "Faites le point": no app → point_annonces_agent with the private link', async () => {
+        const via = await require('../services/agentStatusCheck').sendRequest({ agent_id: 147, phone: AGENT_B }, 'tok147b', 1471);
+        assert.strictEqual(via, 'template');
+        assert.strictEqual(lastOutcomeB('status_check').pushed, false);
+        assert.match(JSON.stringify(templatesB('point_annonces_agent')[0].args), /tok147b/);
+      });
+      await checkAsync('§147b visit update: no app → visite_mise_a_jour_agent', async () => {
+        const told = await viewingB.tellAgentVisitUpdate({
+          phone: AGENT_B, listing: LISTING_B, propertyId: 147001, requestId: 1, update: 'le client accepte votre créneau', slot: 'lundi 10 h', text: 'T', label: 't',
+        });
+        assert.strictEqual(told, true);
+        assert.strictEqual(lastOutcomeB('visit_update').pushed, false);
+        assert.match(JSON.stringify(templatesB('visite_mise_a_jour_agent')[0].args), /le client accepte votre créneau/);
+      });
+      await checkAsync('§147b contact tap: no app → client_vous_contacte_agent with the answer payloads', async () => {
+        const tap = await require('../services/contactTapAlert').alertAgentOfTap({ propertyId: 147001, kind: 'call', visitorKey: 'v147b' });
+        assert.strictEqual(tap.channel, 'template');
+        assert.strictEqual(lastOutcomeB('contact_tap').pushed, false);
+        assert.match(JSON.stringify(templatesB('client_vous_contacte_agent')[0].args), new RegExp(`contact_tap_replied:${tap.alertId}`));
+      });
+      const leadB = dbService.createLead({ wa_id: '243990147111', name: 'Client Test', source: 'listing-visit-request', property_id: 147001 });
+      const checkReqB = dbService.createViewingRequest({ leadId: leadB.id, propertyId: 147001, requestedTime: 'jeudi 10h' });
+      await checkAsync('§147b contact check: no app → contact_client_verif_agent with the three payloads', async () => {
+        const out = await viewingB.askAgentContactCheck(checkReqB.id);
+        assert.strictEqual(out.channel, 'template');
+        assert.strictEqual(lastOutcomeB('contact_check').pushed, false);
+        assert.match(JSON.stringify(templatesB('contact_client_verif_agent')[0].args), new RegExp(`viewing_contact_wa:${checkReqB.id}`));
+      });
+      const doneReqB = dbService.createViewingRequest({ leadId: leadB.id, propertyId: 147001, requestedTime: 'samedi 10h' });
+      dbService.updateViewingRequest(doneReqB.id, { status: 'CONFIRMED' });
+      dbService.setViewingScheduledAt(doneReqB.id, new Date(Date.now() - 2 * 3600 * 1000).toISOString());
+      dbService.clearPendingAgentAction(AGENT_B);
+      await checkAsync('§147b "La visite a eu lieu ?": no app → visite_effectuee_agent, and the typed OUI/NON is still claimed', async () => {
+        await require('../services/visitReceipt').runVisitDoneSweep();
+        assert.strictEqual(lastOutcomeB('visit_done_ask').pushed, false);
+        assert.match(JSON.stringify(templatesB('visite_effectuee_agent').map((s) => s.args)), new RegExp(`visit_done:${doneReqB.id}`));
+        assert.ok(dbService.hasOpenAgentQuestion(AGENT_B), 'the agent\'s typed answer resolves to this visit');
+      });
+    } finally {
+      dbService.clearPendingAgentAction(AGENT_B);
+      for (const [name, fn] of Object.entries(realSendsB)) chakra147[name] = fn;
+      pushB.pushFirst = realPushFirstB;
+      repoB.getListingContactById = realRepoB.listing;
+      repoB.getAgentContactById = realRepoB.agent;
+      for (const [k, v] of Object.entries(savedEnvB)) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
   }
 
   console.log(`\n${'-'.repeat(60)}`);

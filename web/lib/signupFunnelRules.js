@@ -40,7 +40,7 @@ export const SIGNUP_ENTRIES = [
   'updates', // /mises-a-jour
   'login_page', // "Créer un compte" under the login form
   'partner_invite', // /i/<code>, an agent's or creator's invitation
-  'price_guide', // the price guide (reserved for its sign-up hook)
+  'price_guide', // the price guide's alert (QueryAlertButton trigger 'price_guide', 2026-11-21)
   'whatsapp', // "Continuer avec WhatsApp" on the login page (2026-11-12)
   'visit', // after a visit request, to follow the agency's answer
   'onboarding', // the app's first-open questions
@@ -57,7 +57,7 @@ export const SIGNUP_ENTRIES = [
 const ENTRY_SET = new Set(SIGNUP_ENTRIES);
 
 /** Entries that are a prompt (shown, then opened); the others are plain links. */
-export const PROMPT_ENTRIES = new Set(['favorite', 'save_search', 'alert', 'nudge', 'after_whatsapp', 'feed_alert', 'request', 'visit', 'home_hero', 'alert_landing', 'listing_alert', 'wa_sheet']);
+export const PROMPT_ENTRIES = new Set(['favorite', 'save_search', 'alert', 'nudge', 'after_whatsapp', 'price_guide', 'feed_alert', 'request', 'visit', 'home_hero', 'alert_landing', 'listing_alert', 'wa_sheet']);
 
 /** Steps a browser may report. `refused` and `created` are server-only. */
 export const CLIENT_SIGNUP_STEPS = ['prompt_shown', 'prompt_open', 'form_view', 'form_start', 'submit'];
@@ -92,6 +92,7 @@ export function cleanSignupRefusal(value) {
 export function entryForPromptTrigger(trigger) {
   if (trigger === 'favorite' || trigger === 'favoriteKeep') return 'favorite';
   if (trigger === 'alert') return 'alert';
+  if (trigger === 'price_guide') return 'price_guide';
   return 'save_search';
 }
 

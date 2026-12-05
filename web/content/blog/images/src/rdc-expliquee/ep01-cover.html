@@ -1,0 +1,29 @@
+<!doctype html>
+<!--
+  Cover of the guide « Maisons inachevées au Congo » (2026-12-04, owner: the cover is the YouTube Short).
+  Built from the Short's opening frame (ep01-frame.png, 1.6 s of rdc-maisons-inachevees-short-v10-voixC.mp4):
+  the question card (text.png) on the left, the three photos (photos.png) on the right with a play button,
+  on the colour of the video's paper. Render: ..\render.ps1 -Names ep01-cover (run from rdc-expliquee\ with $d set here),
+  or headless Edge at 3840×2160 — see render.ps1.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 3840px; height: 2160px; overflow: hidden; }
+  body { background: #ede6d3; position: relative; }   /* the frame's own paper, sampled (237 229 211 / 234 230 211 / 236 229 213) */
+  .text { position: absolute; left: 250px; top: 190px; width: 1780px; height: 1780px; background: url("text.png") left top / contain no-repeat; }
+  .photos { position: absolute; left: 1990px; top: 560px; width: 1760px; height: 970px; background: url("photos.png") center / contain no-repeat;
+          }
+  .play { position: absolute; left: 50%; top: 50%; width: 330px; height: 232px; margin: -116px 0 0 -165px; background: #ff0033; border-radius: 64px;
+          box-shadow: 0 18px 40px rgba(0,0,0,.32); }
+  .play::after { content: ""; position: absolute; left: 132px; top: 66px; border-style: solid; border-width: 50px 0 50px 86px;
+                 border-color: transparent transparent transparent #fff; }
+</style>
+</head>
+<body>
+  <div class="text"></div>
+  <div class="photos"><div class="play"></div></div>
+</body>
+</html>

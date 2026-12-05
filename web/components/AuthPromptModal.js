@@ -18,6 +18,8 @@ import { useT } from '@/lib/i18n/client';
 const TITLE_KEYS = {
   save: 'listings.authPrompt.save',
   alert: 'listings.authPrompt.alert',
+  // The price guide's alert (2026-11-21): the same ask, its own funnel entry.
+  price_guide: 'listings.authPrompt.alert',
   favorite: 'listings.authPrompt.favorite',
   favoriteKeep: 'listings.authPrompt.favoriteKeep',
   nudge: 'listings.authPrompt.nudge',

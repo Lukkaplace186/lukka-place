@@ -269,7 +269,7 @@ test('the reminder sells the alert and saves it when the page is a search with a
 
 test('a listing page offers "homes like this one" mid-page on a phone, counted as listing_alert', () => {
   const page = read('app/(site)/listings/[id]/page.js');
-  assert.match(page, /<div className="lg:hidden empty:hidden">\s+<ListingAlertCard query=\{alertQuery\} \/>/);
+  assert.match(page, /<div className="lg:hidden empty:hidden">\s+<ListingAlertCard query=\{alertQuery\} app=\{app\} \/>/);
   assert.ok(page.indexOf('<ListingAlertCard') < page.indexOf('id="emplacement"'), 'before the map, not at the bottom');
   const card = read('components/ListingAlertCard.js');
   assert.match(card, /const ENTRY = 'listing_alert';/);
@@ -281,11 +281,15 @@ test('a listing page offers "homes like this one" mid-page on a phone, counted a
 // --- the WhatsApp tap itself ------------------------------------------------------
 
 test('the visit step of the WhatsApp sheet can open the account in the same tap, never holding WhatsApp', () => {
+  // Production splits the sheet (WhatsAppIntentPanel, 2026-11-21): the box
+  // is in the panel, the call in the button's go().
+  const panel = read('components/WhatsAppIntentPanel.js');
+  assert.match(panel, /<input type="checkbox" name="openAccount" value="1" defaultChecked/);
+  assert.match(panel, /go\(pendingIntent, \{ name, phone, openAccount: form\.get\('openAccount'\) === '1' \}\);/);
   const sheet = read('components/WhatsAppIntentSheet.js');
-  assert.match(sheet, /<input type="checkbox" name="openAccount" value="1" defaultChecked/);
-  const submit = sheet.slice(sheet.indexOf('function submitContact'), sheet.indexOf('function answerPrompt'));
-  assert.match(submit, /if \(name && form\.get\('openAccount'\) === '1' && !isLoggedInClient\(\)\)/);
-  assert.match(submit, /openAccountFromWhatsAppSheetAction\(\{[\s\S]*?\}\)\.catch\(\(\) => \{\}\);\n\s+\}\n\s+go\(pendingIntent, \{ name, phone \}\);/, 'not awaited: WhatsApp opens in the same tap');
+  const go = sheet.slice(sheet.indexOf('function go('), sheet.indexOf('function answerPrompt'));
+  assert.match(go, /if \(contact\?\.openAccount && contact\.name && contact\.phone && !isLoggedInClient\(\)\)/);
+  assert.match(go, /\}\)\.catch\(\(\) => \{\}\);\n\s+\}\n\s+show\(false\);\n\s+openWhatsApp\(target\);/, 'not awaited: WhatsApp opens in the same tap');
   const action = read('app/(site)/listings/whatsappAccountActions.js');
   assert.match(action, /entry: 'wa_sheet'/);
   assert.match(action, /await demoCustomerPhoneOr\(typed\)/);
@@ -353,8 +357,10 @@ test('signing in from the offer lands on homes like this one, with the alert and
   );
   assert.equal(similarAlertNext(null, 387), null);
   assert.equal(similarAlertNext('', 387), null);
-  const sheet = read('components/ContactSignupPrompt.js');
-  assert.match(sheet, /defaultE164=\{offer\.phone\}/);
+  // The sheet is its own lazily loaded chunk (ContactSignupSheet, 2026-11-22).
+  assert.match(read('components/ContactSignupPrompt.js'), /offer=\{offer\}/);
+  const sheet = read('components/ContactSignupSheet.js');
+  assert.match(sheet, /defaultE164=\{knownPhone\}/);
   assert.doesNotMatch(sheet, /from '@\/lib\/phone'/, 'the phone helpers stay in the lazily loaded form');
 });
 

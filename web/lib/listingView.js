@@ -77,6 +77,25 @@ export function cardPromoBadge(listing) {
   return listing.is_fresh === true ? { kind: 'fresh' } : null;
 }
 
+/**
+ * "Nouveau" only where it stands out (2026-12-03, owner): with ~60 listings a
+ * day it was on almost every card, so it said nothing. When more than a third
+ * of a list (3 cards or more) is new, that list shows no "Nouveau" at all — a
+ * newest-first rail like "Ajoutés récemment" never does, its title already
+ * says it. `is_fresh` itself is unchanged (the database decides it); a price
+ * cut still shows. Pure, run on the server with the rows, so the server and
+ * the phone render the same badges.
+ */
+export const FRESH_STANDS_OUT_SHARE = 1 / 3;
+
+export function quietCommonFreshness(rows) {
+  const list = rows || [];
+  if (list.length < 3) return list;
+  const fresh = list.filter((row) => row?.is_fresh === true).length;
+  if (fresh / list.length <= FRESH_STANDS_OUT_SHARE) return list;
+  return list.map((row) => (row?.is_fresh === true ? { ...row, is_fresh: false, fresh_quieted: true } : row));
+}
+
 const DATE_FORMATTERS = {
   fr: new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: LISTING_TIME_ZONE }),
   en: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: LISTING_TIME_ZONE }),
@@ -495,6 +514,37 @@ export function matchedAmenityKeys(listing, max = 2) {
  * @returns {null|{lines: Array, totalMonths: number, totalAmount: number|null,
  *   currency: string|null, hasAmounts: boolean}}
  */
+/**
+ * The move-in cost in one line, for the top of the listing page and the app
+ * card (2026-12-03, owner: "2 250 $ à l'entrée · 4 + 1" is what a Kinshasa
+ * renter decides on, and it sat inside the Coûts tab).
+ *
+ *  - kind 'total': the listing itemises its postes ("4 + 1", "3 + 1 + 1"):
+ *    their sum, in dollars when the rent is monthly, else in months;
+ *  - kind 'deposit': only a guarantee is stated — said as a guarantee, never
+ *    as a total (the rest is not stated, so nothing is added);
+ *  - null: a sale, or nothing stated.
+ *
+ * Same figures as entryCostBreakdown(); nothing is ever filled in.
+ * @returns {{kind: 'total'|'deposit', amount: number|null, months: number, parts: number[]}|null}
+ */
+export function entrySummary(listing) {
+  if (listing?.purpose && listing.purpose !== 'rent') return null;
+  const breakdown = entryCostBreakdown(listing);
+  if (breakdown) {
+    return {
+      kind: 'total',
+      amount: breakdown.totalAmount,
+      months: breakdown.totalMonths,
+      parts: breakdown.lines.map((line) => line.months),
+    };
+  }
+  const deposit = monthsValue(listing?.deposit_months);
+  if (deposit === null || deposit <= 0) return null;
+  const monthly = listing?.price_period === 'mois' ? usablePrice(listing?.price) : null;
+  return { kind: 'deposit', amount: monthly === null ? null : deposit * monthly, months: deposit, parts: [deposit] };
+}
+
 export function entryCostBreakdown(listing) {
   const terms = entryTerms(listing);
   if (!terms || !terms.itemized) return null;

@@ -13,7 +13,8 @@ import AgentMonogram from './AgentMonogram';
 import AgentVerificationBadge from './AgentVerificationBadge';
 import { displayableAgencyName } from '@/lib/agentIdentity';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
-import VisitRequestDialog from './VisitRequestDialog';
+import dynamic from 'next/dynamic';
+import { prefersLightData } from '@/lib/useSaveData';
 import AccountOfferCard from './AccountOfferCard';
 import AddToVisitCartButton from './AddToVisitCartButton';
 import { feedLocationLine, listingImages } from '@/lib/listingView';
@@ -21,6 +22,17 @@ import { formatPrice } from '@/lib/format';
 import { canMessageListing, chatStartHref } from '@/lib/chatRules';
 import { telHref } from '@/lib/phone';
 import { useT } from '@/lib/i18n/client';
+
+/*
+ * The visit dialog (Radix Dialog, the slot calendar, PhoneField, the visit
+ * cart rules) is its own chunk since 2026-11-21: ~14 KB gzip the listing page
+ * parsed before the visitor did anything. It is fetched while the browser is
+ * idle (not under Data Saver) and mounted closed, exactly as before, so the
+ * account prefill is fetched early and the first tap opens it at once; under
+ * Data Saver it loads on hover / focus / tap.
+ */
+const loadVisitDialog = () => import('./VisitRequestDialog');
+const VisitRequestDialog = dynamic(loadVisitDialog, { ssr: false });
 
 /** MobileListingBar's "Visiter" opens the dialog through this event. */
 export const OPEN_VISIT_EVENT = 'lukka:open-visit';
@@ -45,7 +57,24 @@ const VISIT_ERROR_KEYS = {
 function VisitRequestButton({ propertyId, hiddenTrigger = false }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const triggerRef = useRef(null);
+  const show = (next) => {
+    if (next) setMounted(true);
+    setOpen(next);
+  };
+  const warm = () => { loadVisitDialog().catch(() => {}); };
+
+  useEffect(() => {
+    if (prefersLightData()) return undefined;
+    let live = true;
+    const idle = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 2000));
+    const cancel = window.cancelIdleCallback || window.clearTimeout;
+    const handle = idle(() => {
+      loadVisitDialog().then(() => { if (live) setMounted(true); }).catch(() => {});
+    }, { timeout: 5000 });
+    return () => { live = false; cancel(handle); };
+  }, []);
 
   // The page mounts two EnquiryCards (phone column + desktop rail, one of
   // them display:none), so only the copy whose button is actually on
@@ -54,7 +83,7 @@ function VisitRequestButton({ propertyId, hiddenTrigger = false }) {
     const onOpen = (event) => {
       if (event.detail?.propertyId !== propertyId) return;
       if (!triggerRef.current || triggerRef.current.offsetParent === null) return;
-      setOpen(true);
+      show(true);
     };
     window.addEventListener(OPEN_VISIT_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_VISIT_EVENT, onOpen);
@@ -69,7 +98,7 @@ function VisitRequestButton({ propertyId, hiddenTrigger = false }) {
     return (
       <>
         <span ref={triggerRef} aria-hidden="true" className="block h-0" />
-        <VisitRequestDialog propertyId={propertyId} open={open} onOpenChange={setOpen} />
+        {mounted ? <VisitRequestDialog propertyId={propertyId} open={open} onOpenChange={show} /> : null}
       </>
     );
   }
@@ -79,13 +108,16 @@ function VisitRequestButton({ propertyId, hiddenTrigger = false }) {
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => show(true)}
+        onPointerEnter={warm}
+        onPointerDown={warm}
+        onFocus={warm}
         className="u-press u-btn-secondary inline-flex w-full items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold text-ink"
       >
         <CalendarClock strokeWidth={ICON_STROKE_WIDTH} className="h-[1.125rem] w-[1.125rem]" />
         {t('enquiry.requestViewing')}
       </button>
-      <VisitRequestDialog propertyId={propertyId} open={open} onOpenChange={setOpen} />
+      {mounted ? <VisitRequestDialog propertyId={propertyId} open={open} onOpenChange={show} /> : null}
     </>
   );
 }

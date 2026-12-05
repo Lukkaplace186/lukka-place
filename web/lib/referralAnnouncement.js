@@ -1,7 +1,7 @@
 import 'server-only';
 import { getPool } from './db';
 import { sendWhatsAppMessage, sendWhatsAppTemplate } from './adminApi';
-import { ensureAgentPartnerCode } from './partners';
+import { ensureAgentShareCode } from './partners';
 import { partnerLinks } from './partnerRules';
 import { SITE_URL } from './constants';
 import { getReferralCampaign } from './siteSettings';
@@ -120,7 +120,7 @@ function firstNameOf(agent) {
  */
 async function sendTo(agent, { template, onWrite = false }) {
   const pool = getPool();
-  const code = await ensureAgentPartnerCode(agent.id);
+  const code = await ensureAgentShareCode(agent.id);
   const digits = String(agent.phone || '').replace(/\D/g, '');
   if (!code || !digits) return null;
   const firstName = firstNameOf(agent);

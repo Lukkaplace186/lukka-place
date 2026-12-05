@@ -4,6 +4,7 @@ import { getPool } from './db';
 import { DEFAULT_CITY, cityOfCommune, communeLabel } from './cities';
 import { normaliseRentPeriod } from './leaseTerm';
 import { DETAILS_SQL, DETAIL_COLUMNS, normaliseListingDetails } from './listingDetails';
+import { VIDEOS_SQL, listingVideos } from './listingVideos';
 
 /**
  * Manual listing creation from the agent self-service dashboard
@@ -302,15 +303,14 @@ export async function getOwnListingForEdit(agentId, propertyId) {
             p.parcelle_subtype, p.reference, p.price_period, p.deposit_months,
             p.advance_months, p.commission_months,
             p.category_id, p.approve_status, p.listing_status, p.featured_image, p.sold_price,
-            p.currency, p.price_original,
-            COALESCE(to_jsonb(p) -> 'utilities', '[]'::jsonb) AS utilities,
+            p.currency, p.price_original, ${VIDEOS_SQL} AS videos,
+            COALESCE(to_jsonb(p.utilities), '[]'::jsonb) AS utilities,
             -- Commercial specs through to_jsonb (nulls before the migration),
             -- and the category's own type, which decides whether the editor
             -- shows them instead of bedrooms.
-            (SELECT jsonb_build_object(
-               'office_count', j -> 'office_count', 'floor_level', j -> 'floor_level',
-               'road_frontage', j -> 'road_frontage', 'truck_access', j -> 'truck_access')
-             FROM (SELECT to_jsonb(p) AS j) spec) AS commercial_specs,
+            jsonb_build_object(
+              'office_count', p.office_count, 'floor_level', p.floor_level,
+              'road_frontage', p.road_frontage, 'truck_access', p.truck_access) AS commercial_specs,
             cat.type AS category_type,
             -- Practical details (lib/listingDetails.js) and the French
             -- category name, which decides which of them the editor shows.
@@ -353,7 +353,35 @@ export async function getOwnListingForEdit(agentId, propertyId) {
     // numeric ids getFeatureAmenities() returns, so coerce once here rather
     // than at every comparison site.
     amenity_ids: (row.amenity_ids || []).map(Number),
+    videos: listingVideos(row),
   };
+}
+
+/** This agent's listing's videos, `[]` when none, null when not theirs. */
+export async function getOwnListingVideos(agentId, propertyId) {
+  const { rows } = await getPool().query(
+    `SELECT ${VIDEOS_SQL} AS videos FROM properties p WHERE p.id = $1 AND p.agent_id = $2`,
+    [propertyId, agentId],
+  );
+  return rows[0] ? listingVideos(rows[0]) : null;
+}
+
+/**
+ * Writes a listing's videos, `[{url, poster}]` — the same `properties.videos`
+ * jsonb the engine writes for a WhatsApp video (lib/listingVideos.js), so the
+ * gallery, moderation and the review queue read both alike. An empty list is
+ * NULL ("no video"), never `[]`. Scoped by agent_id like every write here.
+ *
+ * @returns {Promise<boolean>} false when the listing isn't this agent's.
+ */
+export async function setListingVideos(agentId, propertyId, videos) {
+  const clean = listingVideos({ videos });
+  const { rowCount } = await getPool().query(
+    `UPDATE properties SET videos = $1::jsonb, updated_at = NOW()
+      WHERE id = $2 AND agent_id = $3`,
+    [clean.length ? JSON.stringify(clean) : null, propertyId, agentId],
+  );
+  return rowCount > 0;
 }
 
 /**

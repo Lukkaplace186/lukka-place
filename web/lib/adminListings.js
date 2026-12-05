@@ -3,6 +3,7 @@ import { applyPriceChange } from './enginePrice';
 import { getPool } from './db';
 import { listingAddress, resolveListingLocation } from './agentListings';
 import { DETAIL_COLUMNS, normaliseListingDetails } from './listingDetails';
+import { positiveAmount, validClosingDate } from './statusCheck';
 
 /**
  * Admin-side listing reads and overrides.
@@ -22,6 +23,23 @@ import { DETAIL_COLUMNS, normaliseListingDetails } from './listingDetails';
 
 const CONTENT_LANGUAGE_ID = 20;
 const CATEGORY_LANGUAGE_ID = 26;
+
+/**
+ * A Postgres `date` (sold_at) as 'YYYY-MM-DD', or null. node-pg builds a JS
+ * Date at LOCAL midnight for that type, so the local components are the stored
+ * day; toISOString() would move it a day back east of UTC, and String() gives
+ * "Sat Nov 28".
+ */
+export function dateOnly(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  }
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
+}
 
 /**
  * One listing, with everything the admin editor writes back. NO approval
@@ -64,6 +82,7 @@ export async function getListingForAdmin(propertyId) {
   if (!row) return null;
   return {
     ...row,
+    sold_at: dateOnly(row.sold_at),
     id: Number(row.id),
     category_id: row.category_id == null ? null : Number(row.category_id),
     agent_id: row.agent_id == null ? null : Number(row.agent_id),
@@ -136,10 +155,10 @@ export async function getListingFactsForReview(ids) {
   if (clean.length === 0) return new Map();
   const { rows } = await getPool().query(
     `SELECT p.id, p.bath, p.area, p.currency, p.category_id, p.price_original, p.listing_status,
-            to_jsonb(p) ->> 'deposit_months' AS deposit_months,
-            to_jsonb(p) ->> 'advance_months' AS advance_months,
-            to_jsonb(p) ->> 'commission_months' AS commission_months,
-            to_jsonb(p) ->> 'parcelle_subtype' AS parcelle_subtype,
+            to_jsonb(p.deposit_months) #>> '{}' AS deposit_months,
+            to_jsonb(p.advance_months) #>> '{}' AS advance_months,
+            to_jsonb(p.commission_months) #>> '{}' AS commission_months,
+            to_jsonb(p.parcelle_subtype) #>> '{}' AS parcelle_subtype,
             (SELECT cc.name FROM property_category_contents cc
               WHERE cc.category_id = p.category_id AND cc.language_id = 26 LIMIT 1) AS category_name,
             pc.description
@@ -384,6 +403,140 @@ export async function adminSetListingVisible(propertyId, visible) {
     [visible ? 1 : 0, visible ? null : new Date(), propertyId],
   );
   return rowCount > 0;
+}
+
+/**
+ * The team's answer to "is it still on the market?", for ANY approved
+ * listing — the admin twin of the agent's "Faites le point" (lib/statusCheck.js
+ * STATUS_WRITES `closed` / `withdrawn`) and of "Remettre en ligne"
+ * (app/compte/agent/actions.js updateListingStatusAction). Same columns, same
+ * effect, no agent scope: agents often never report a let or a sale, so the
+ * team has to be able to say it for them.
+ *
+ *   closed          Loué (purpose 'rent') / Vendu (purpose 'sale'):
+ *                   listing_status 'closed', sold_at (required), sold_price
+ *                   ONLY when someone gave one (NULL otherwise — never
+ *                   invented; benchmarks already skip a close without a
+ *                   price), price_source 'ADMIN_DASHBOARD' with a price,
+ *                   status 0 + archived_at — out of public search exactly
+ *                   like an agent close. Whether it reads "Loué" or "Vendu"
+ *                   is the listing's own `purpose`, the way every analytics
+ *                   query tells them apart; no purpose, no close.
+ *   unavailable     Plus disponible: the agent's "Retiré" — status 0 +
+ *                   archived_at, listing_status untouched. NOT a transaction:
+ *                   a 'closed' with no sale would be counted as a deal by
+ *                   every let/sold analytic (agent performance, milestones,
+ *                   commune reports) and that is exactly the invented fact
+ *                   the rules forbid.
+ *   back_on_market  undo either: a closed listing goes back to 'active' with
+ *                   its sold figures cleared (they are in the audit row) and
+ *                   status 1; a hidden one simply goes back to status 1.
+ *
+ * Moderation is untouched: only approve_status = 1 listings, and the WHERE of
+ * every write restates the state the action applies to, so a stale screen
+ * updates zero rows ('stale').
+ */
+export const ADMIN_MARKET_ACTIONS = ['closed', 'unavailable', 'back_on_market'];
+
+const OPEN_MARKET = "COALESCE(p.listing_status, 'active') IN ('active', 'under_offer')";
+
+/** $1 property; `close` also $2 sold_price (NULL = not given), $3 sold_at, $4 price_source, $5 purpose. */
+export const ADMIN_MARKET_WRITES = {
+  close: `UPDATE properties p
+             SET listing_status = 'closed', sold_price = $2, sold_at = $3, price_source = $4,
+                 status = 0, archived_at = NOW(), updated_at = NOW()
+           WHERE p.id = $1 AND p.approve_status = 1 AND p.purpose = $5 AND ${OPEN_MARKET}
+           RETURNING p.id`,
+  unavailable: `UPDATE properties p SET status = 0, archived_at = NOW(), updated_at = NOW()
+           WHERE p.id = $1 AND p.approve_status = 1 AND p.status = 1 AND ${OPEN_MARKET}
+           RETURNING p.id`,
+  reopen_closed: `UPDATE properties p
+             SET listing_status = 'active', sold_price = NULL, sold_at = NULL, price_source = NULL,
+                 status = 1, archived_at = NULL, updated_at = NOW()
+           WHERE p.id = $1 AND p.approve_status = 1 AND p.listing_status = 'closed'
+           RETURNING p.id`,
+  reopen_hidden: `UPDATE properties p SET status = 1, archived_at = NULL, updated_at = NOW()
+           WHERE p.id = $1 AND p.approve_status = 1 AND p.status = 0 AND ${OPEN_MARKET}
+           RETURNING p.id`,
+};
+
+/** What a listing is on the market, for the admin badge and the allowed actions. */
+export function adminMarketState(listing) {
+  if (!listing) return null;
+  if (listing.listing_status === 'closed') return listing.purpose === 'sale' ? 'sold' : listing.purpose === 'rent' ? 'let' : 'closed';
+  if (Number(listing.status) !== 1) return 'off_market';
+  return listing.listing_status === 'under_offer' ? 'under_offer' : 'on_market';
+}
+
+/**
+ * Apply one market action to one listing.
+ *
+ * @param {number|string} propertyId
+ * @param {{action: 'closed'|'unavailable'|'back_on_market', soldAt?: string, soldPrice?: unknown, now?: Date}} input
+ * @returns {Promise<{ok: true, state: string, before: object} | {ok: false, reason: string}>}
+ *   reasons: bad_action, not_found, not_approved, no_purpose, already_closed,
+ *   already_off_market, already_on_market, bad_date, stale
+ */
+export async function adminSetMarketStatus(propertyId, { action, soldAt, soldPrice, now = new Date() } = {}) {
+  if (!ADMIN_MARKET_ACTIONS.includes(action)) return { ok: false, reason: 'bad_action' };
+  const id = Number.parseInt(propertyId, 10);
+  if (!Number.isFinite(id)) return { ok: false, reason: 'not_found' };
+
+  const pool = getPool();
+  const { rows: current } = await pool.query(
+    `SELECT p.purpose, p.approve_status, p.status, p.listing_status, p.sold_price, p.sold_at,
+            p.archived_at, p.created_at
+       FROM properties p WHERE p.id = $1`,
+    [id],
+  );
+  if (!current.length) return { ok: false, reason: 'not_found' };
+  const row = current[0];
+  if (Number(row.approve_status) !== 1) return { ok: false, reason: 'not_approved' };
+  const closed = row.listing_status === 'closed';
+  const before = {
+    listing_status: row.listing_status ?? null,
+    status: row.status == null ? null : Number(row.status),
+    sold_price: row.sold_price == null ? null : Number(row.sold_price),
+    sold_at: dateOnly(row.sold_at),
+  };
+
+  let sql;
+  let params = [id];
+  let state;
+  if (action === 'closed') {
+    if (closed) return { ok: false, reason: 'already_closed' };
+    if (row.purpose !== 'rent' && row.purpose !== 'sale') return { ok: false, reason: 'no_purpose' };
+    const createdOn = row.created_at ? new Date(row.created_at).toISOString() : null;
+    const date = validClosingDate(soldAt, createdOn, now);
+    if (!date) return { ok: false, reason: 'bad_date' };
+    const price = positiveAmount(soldPrice);
+    sql = ADMIN_MARKET_WRITES.close;
+    params = [id, price, date, price != null ? 'ADMIN_DASHBOARD' : null, row.purpose];
+    state = row.purpose === 'sale' ? 'sold' : 'let';
+  } else if (action === 'unavailable') {
+    if (closed) return { ok: false, reason: 'already_closed' };
+    if (Number(row.status) !== 1) return { ok: false, reason: 'already_off_market' };
+    sql = ADMIN_MARKET_WRITES.unavailable;
+    state = 'off_market';
+  } else {
+    if (closed) sql = ADMIN_MARKET_WRITES.reopen_closed;
+    else if (Number(row.status) !== 1) sql = ADMIN_MARKET_WRITES.reopen_hidden;
+    else return { ok: false, reason: 'already_on_market' };
+    state = 'on_market';
+  }
+
+  const { rows } = await pool.query(sql, params);
+  if (!rows.length) return { ok: false, reason: 'stale' };
+
+  if (action === 'back_on_market' && !closed) {
+    // A listing the (dormant) auto-pause hid carries auto_paused_at; statusCheck's
+    // "Réactiver" clears it with the status. Best effort: the column may not exist.
+    await pool.query('UPDATE properties SET auto_paused_at = NULL WHERE id = $1 AND auto_paused_at IS NOT NULL', [id])
+      .catch((err) => {
+        if (err?.code !== '42703') console.error(`[admin/listings] auto_paused_at clear for #${id}: ${err.message}`);
+      });
+  }
+  return { ok: true, state, before };
 }
 
 /**

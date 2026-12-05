@@ -195,3 +195,32 @@ the write side.
   SAVEPOINT and the original three-column statement runs instead
   (`legacy: true` in the result). Any other failure still rolls back.
 - §39 of verify-pipeline.
+
+## A dropped Postgres connection is logged, never a crash (2026-11-24)
+
+The Supabase compute change (Nano → Micro, 2026-11-24 09:27 UTC) restarted Postgres and the engine **crashed**: node-pg emits `error` on the Pool when the server cuts an idle connection, and nothing in `services/` listened, so Node exited (`terminating connection due to administrator command`). PM2 restarted it 5 s later; a WhatsApp verification code that arrived in that gap got the generic intake reply instead of being checked.
+
+- `services/pgPoolErrors.js` `handleConnectionErrors(pool, label)` listens on the pool (idle connections) and on every client (a connection cut while checked out), logs one line per drop and lets the pool reconnect on the next query. A query in flight still rejects and its caller handles it as before.
+- Both long-running engine pools attach it in `getPool()`: `services/postgres.js`, `services/propertyRepository.js`. **A new long-running Pool must too.** One-shot `scripts/` pools do not need it.
+- Proved against production in Supabase session mode (port 5432, a backend of our own) with `pg_terminate_backend`: crash without the handler; with it, one log line and the next query on a fresh backend. The web survived the same restart (Next.js catches the event).
+- Log lines to grep: `idle Postgres connection lost`, `Postgres connection lost while in use`. verify-pipeline §132.
+
+## A publish a restart cut short is finished by itself (2026-11-25)
+
+GOLDEN TOUCH (#142) pasted four Limete properties and 20 photos. "Tout publier" created #1442–1445 on the site with the placeholder image, then started uploading 80 photos (20 to each). Another session's engine deploy restarted the engine 5 s later and the upload stopped there. The engine kept every photo, but the site had none, the link back (`remote_property_id`) was never written, and nothing retried.
+
+- `publishListing` sets `listings.sync_pending_at` (plus `sync_pending_first`, and `sync_attempts` back to 0) and runs the sync through `runPublishSync`. The property id is stored the moment its row commits (`syncListingToPostgres`'s `onCommitted` option), so a retry UPDATEs that row instead of inserting a second one. `sync_pending_at` is cleared only when the sync returns AND the photos reached Storage (its `report` option: photos expected vs uploaded).
+- Scheduler job `listing-sync-retry` (before `sqlite-backup`), every 5 minutes: `retryInterruptedSyncs` re-runs syncs pending for 10+ minutes, at most 3 times each (`SYNC_RETRY_AFTER_MINUTES`, `SYNC_MAX_ATTEMPTS`), 20 per run. The upload is an upsert onto names that hash the photo, so a retry never duplicates one. A first sync that was cut short still sends its moderation alert, once. `LISTING_SYNC_RETRY=off` stops the job.
+- Rows published before this change have NULL there and are never retried. The 4 listings of 2026-11-25 are not repaired by it: their photos cannot be sorted per property, so the agent has to resend them one by one.
+- Log line: `[sync-retry] listing #N: sync did not finish`. verify-pipeline §135.
+- Deploying the engine still interrupts whatever it is doing. Look at the last minute of `logs/pm2-out.log` for a `published` or `stored N photo(s)` line before restarting.
+
+## Ops alerts: WhatsApp refusals and a Chakra that stopped forwarding (2026-11-26)
+
+Two more incidents in `services/opsAlerts.js` `evaluateHealth`, both critical:
+`sends:refused` (WhatsApp refusing our messages, from status events) and
+`webhook:not-forwarding` (sends going out, nothing at all coming back for 20
+min). The health report gained `sends` (`lastStatusEventAt`,
+`refusedByCode30m`, `outbound20m`). Why, thresholds and fixes:
+`docs/claude/whatsapp-delivery.md`, "WhatsApp refusals and Chakra forwarding
+are alerted (2026-11-26)". verify-pipeline §138.

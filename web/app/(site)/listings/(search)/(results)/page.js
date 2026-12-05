@@ -1,5 +1,5 @@
-import { isAdLanding } from '@/lib/adLanding';
 import { isAppRequest } from '@/lib/appMode';
+import { isAdLanding } from '@/lib/adLanding';
 import FilterBar from '@/components/FilterBar';
 import ActiveFilterChips from '@/components/ActiveFilterChips';
 import ListingsSplitView from '@/components/ListingsSplitView';
@@ -8,6 +8,7 @@ import NewSinceLastVisit from '@/components/NewSinceLastVisit';
 import ListingsEmptyState from '@/components/ListingsEmptyState';
 import FloatingControlBar from '@/components/FloatingControlBar';
 import SearchTracker from '@/components/SearchTracker';
+import { feedRequestHref } from '@/lib/guestRequestRules';
 import { getListings } from '@/lib/listings';
 import { completeExactBatch } from '@/lib/listingsFeed';
 import { FEED_PAGE_SIZE } from '@/lib/listingsFeedCursor';
@@ -129,7 +130,7 @@ export default async function ListingsPage({ searchParams }) {
     // allowRelax: an empty exact search falls back to the closest real
     // alternatives, each step named in `relaxation` (lib/listings.js
     // relaxSearch) and shown by ResultsHeader.
-    getListings({ ...filters, limit, offset, allowRelax: true }),
+    getListings({ ...filters, limit, offset, allowRelax: true, agencyCap: true }),
     // Counts, showcase and price ceiling: 60-second copies. The results
     // above are always live.
     cachedPopularCommunes(24),
@@ -320,6 +321,7 @@ export default async function ListingsPage({ searchParams }) {
             mapArea={Boolean(mapArea)}
             clearAreaHref={clearAreaHref}
             relaxation={relaxation}
+            requestHref={feedRequestHref(params)}
             appMode={app}
           />
         </div>

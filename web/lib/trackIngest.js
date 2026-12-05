@@ -3,6 +3,7 @@ import { AGENT_SESSION_COOKIE, verifyAgentSessionToken } from './agentAuth';
 import { CUSTOMER_SESSION_COOKIE, verifyCustomerSessionToken } from './customerAuth';
 import { cleanAttribution, isTagged, sourceOf } from './attribution';
 import { PARTNER_COOKIE, parsePartnerCookie } from './partnerRules';
+import { cleanLandingQuery } from './landingQuery';
 
 /**
  * The write side of every storefront engagement event: page views, the
@@ -163,6 +164,18 @@ export const RECORD_PAGE_VIEW_CAMPAIGN_SQL = `
           $9::text, $10::text, $11::text, $12::text, $13::text, $14::text, $15::text)
 `;
 
+/**
+ * The same with the landing query string (2026-11-21,
+ * migrations/20261121_page_views_query.sql): `$16` is lib/landingQuery.js's
+ * whitelisted `key=value&…`, never the raw query.
+ */
+export const RECORD_PAGE_VIEW_QUERY_SQL = `
+  INSERT INTO page_views (path, commune, device, source, listing_id, visitor_id, viewer_kind,
+                          utm_medium, utm_campaign, utm_content, utm_term, click_id_type, referrer_host, ref_code, query)
+  VALUES ($1::text, $2::text, $3::text, $4::text, $5::bigint, $6::text, ${viewerKindSql('$7', '$5', '$8')},
+          $9::text, $10::text, $11::text, $12::text, $13::text, $14::text, $15::text, $16::text)
+`;
+
 export const RECORD_PAGE_VIEW_SQL = `
   INSERT INTO page_views (path, commune, device, source, listing_id, visitor_id, viewer_kind)
   VALUES ($1::text, $2::text, $3::text, $4::text, $5::bigint, $6::text, ${viewerKindSql('$7', '$5', '$8')})
@@ -213,17 +226,39 @@ async function withLegacyFallback(pool, ...attempts) {
 
 const kindOrVisitor = (kind) => (VIEWER_KINDS.includes(kind) ? kind : 'visitor');
 
+// `page_views.query` missing (migration not run yet): skip that tier for a
+// minute instead of failing one INSERT per page view.
+const QUERY_COLUMN_RETRY_MS = 60 * 1000;
+let queryColumnMissingUntil = 0;
+
+/** Test hook: forget a cached "no query column". */
+export function resetPageViewQueryColumnCache() {
+  queryColumnMissingUntil = 0;
+}
+
 /** @returns {Promise<boolean>} whether a row was written. */
 export async function recordPageView(pool, {
-  path, commune, device, source, visitorId, viewerKind, agentId, attribution = null, refCode = null,
+  path, commune, device, source, visitorId, viewerKind, agentId, attribution = null, refCode = null, query = null,
 }) {
   const listingId = listingIdFromPath(path);
   const tracked = [path, commune || null, device, source, listingId, visitorId || null, kindOrVisitor(viewerKind), agentId || null];
   const a = attribution || {};
+  const campaign = [...tracked, a.medium || null, a.campaign || null, a.content || null, a.term || null,
+    a.clickIdType || null, a.referrerHost || null, refCode || null];
+  // The body's query is a claim: cleaned again here with the same whitelist.
+  const landingQuery = typeof query === 'string' ? cleanLandingQuery(query) : null;
+  if (landingQuery && Date.now() >= queryColumnMissingUntil) {
+    try {
+      const result = await pool.query(RECORD_PAGE_VIEW_QUERY_SQL, [...campaign, landingQuery]);
+      return result.rowCount > 0;
+    } catch (err) {
+      if (err?.code !== MISSING_COLUMN) throw err;
+      queryColumnMissingUntil = Date.now() + QUERY_COLUMN_RETRY_MS;
+    }
+  }
   return withLegacyFallback(
     pool,
-    [RECORD_PAGE_VIEW_CAMPAIGN_SQL, [...tracked, a.medium || null, a.campaign || null, a.content || null, a.term || null,
-      a.clickIdType || null, a.referrerHost || null, refCode || null]],
+    [RECORD_PAGE_VIEW_CAMPAIGN_SQL, campaign],
     [RECORD_PAGE_VIEW_SQL, tracked],
     [RECORD_PAGE_VIEW_LEGACY_SQL, [path, commune || null, device, source]],
   );

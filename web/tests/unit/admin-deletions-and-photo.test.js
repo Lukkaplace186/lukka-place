@@ -172,7 +172,7 @@ test('the export route adds engagement and still answers when the engine does no
   const src = read('app/admin/export/listings.csv/route.js');
   assert.match(src, /countViewingRequestsByProperty\(\)\.catch/);
   assert.match(src, /format'\) === 'excel'/);
-  assert.match(read('app/admin/market-data/page.js'), /can\(session\?\.role, 'data\.export'\)/);
+  assert.match(read('app/admin/market-data/page.js'), /can\(session, 'data\.export'\)/);
 });
 
 // --- agency / contact names -------------------------------------------------------------

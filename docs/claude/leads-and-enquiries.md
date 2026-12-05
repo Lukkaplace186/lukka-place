@@ -825,134 +825,67 @@ leave a name and number, optional.
   but a typed "visite demain 10h" or "Faites le point" still makes the visit.
 - verify-pipeline §122; web `tests/unit/contact-salvage.test.js`.
 
-## Customer sign-up push (2026-11-24, branch `feat/signup-boost`)
 
-Owner: "make it as easy as possible for customers to sign up for free". Baseline
-(14 days to 2026-11-24, `customer_signup_events` / `page_views`): 20,075
-visitors, 99 % on a phone, ~90 % from Facebook ads, 81 % seeing one page;
-~25 accounts (69 ever). The nudge showed to 324 people (9 opened, 5 accounts),
-the after-WhatsApp sheet to 36 (1 opened, 0 accounts); 141 people tapped
-WhatsApp and one had an account; 10 sign-ups were refused as "exists".
+## Agent reply rate and the desk's « Clients sans réponse » (2026-11-21)
 
-Built on this branch's base plus the live app branch's sign-in files
-(`feat/agent-app-push`: "Continuer avec WhatsApp", `ContactSignupPrompt`,
-`contactTapClaim`) and the NOT NULL password fix (`fix/contact-signup-password`,
-`'!whatsapp'` marker) — production already runs those; a deploy merges file by
-file onto the server copies as usual.
+Measured on production (read-only, 2026-11-21): 109 "Un client vous contacte"
+alerts since 2026-11-09, all sent (69 as buttons, 40 as the template); 31
+answered « J'ai répondu » (0 « Visite fixée »), 13 « Rien reçu », 65 nothing.
+Buttons were answered 34/69, the template 10/40. Answers came within 0–14 h,
+most within 4 h. A customer who gets no reply does not come back.
 
-- **Feed alert card** (`components/FeedAlertCard.js`, `lib/feedAlertRules.js`):
-  after the 3rd result on `/listings` page 1. With a commune/quartier (or another
-  city) it is one button for that search; on the ad's "toutes les villes"
-  landing it asks for a commune first (every listing of the city is the feed,
-  not an alert). Entry `feed_alert`, "shown" counted when on screen.
-- **Forms that already ask for a name and a number open the account**
-  (`lib/guestAccount.js`, `lib/guestAccountRules.js`): "Trouver pour moi" and
-  "Demander une visite" carry a "Créer mon compte gratuit" box, ticked by
-  default, hidden when signed in. After the lead / visit succeeds: a known
-  number → nothing created, a signed attempt cookie, and the confirmation
-  (`AccountOfferCard`) links to the WhatsApp code screen; a new number with a
-  name → account with the `'!whatsapp'` marker, **signed in at once** (see
-  the next bullet), and the card says the account is open and links to the
-  Espace Client. Never throws into the form. Demo numbers skipped. Entries
-  `request` / `visit`.
-- **A new number + a name = signed in, no WhatsApp step** (owner decision
-  2026-11-24, same day: "too much friction asking them to send a code to our
-  WhatsApp" — 3 of the 9 accounts opened through "Continuer avec WhatsApp" in
-  14 days never sent it). `lib/newCustomerSession.js` `signInNewCustomer`,
-  used by "Continuer avec WhatsApp" (`whatsappActions.js`, then `redirect(next)`
-  back to the page, where the ♥ / alert resume runs) and by
-  `lib/guestAccount.js`: session, remembered number, the device's WhatsApp
-  taps claimed, the phone's saved homes and searches merged
-  (`components/LocalSavesFields.js` → `localSavesFromForm`), CompleteRegistration.
-  **Only for a number with no account a moment ago** — a known number is
-  someone's and still needs the code from that WhatsApp (or the password).
-  `phone_verified_at` stays NULL: partner referral credits (money) still
-  count confirmed numbers only. Accepted risks, as for password accounts
-  (2026-11-06): a typo sends our alerts to a stranger (every message has the
-  stop link), and someone can open an account on a number that is not theirs;
-  the real owner later signs in with the WhatsApp code and takes it over. A
-  cold number is reached by template: `SEARCH_ALERT_TEMPLATE` =
-  `alerte_nouveaux_biens` on the web (24 sends logged, last 2026-11-24).
-  Copy no longer promises "un code depuis votre WhatsApp" to a new account.
-- **A known number: a code WE send, typed on the site** (owner, same day:
-  "asking them to message us is not efficient"). `lib/signInCode.js`
-  (`signInCodeEnabled` = `AGENT_OTP_TEMPLATE` set and `CUSTOMER_SENT_CODE` not
-  `off`; `sendSignInCode` → `sendCustomerOtp`, the authentication template),
-  `lib/signInCodeLimits.js` (5 wrong tries wipe the code, 3 sends per account
-  per 10 min, in memory), `whatsappActions.js` `sendSignInCodeAction` /
-  `verifySignInCodeAction`, `components/SignInCodeForm.js`. "Continuer avec
-  WhatsApp" and sign-up's "Ce numéro a déjà un compte" send the code at once;
-  from a request / visit confirmation the code screen opens on "Recevoir mon
-  code sur WhatsApp". The box sends itself at six digits (`one-time-code`
-  autofill). The right code sets `phone_verified_at` (a real proof). "Code
-  pas reçu ? Confirmez plutôt depuis WhatsApp" mounts the older panel (they
-  send us a code) only when tapped — Chakra confirms no delivery. Labels reach
-  the client components as props: production's shell ships only parts of
-  `auth`. Without the template the screen is the older way, as before. If
-  the code could not be sent, that panel is open at once; after 30 s with a
-  code waiting, "Toujours pas de code ?" turns the link into a visible box.
-- **Frictions pass** (owner, same day — the 14-day funnel: ~500 prompts shown
-  for 20,075 visitors, nudge 4 % tapped, after-WhatsApp sheet 2 / 42):
-  - **Asked on the page most visitors see.** `components/ListingAlertCard.js`,
-    mid-page on a phone (after Équipements, before the map): "Recevez les
-    biens comme celui-ci", the listing's `similarAlertQuery`. The desktop
-    rail and the inline offer under the similar listings
-    (`SimilarAlertButton`) count as the same entry, `listing_alert`.
-  - **Nudge**: after a FIRST listing opened (`VIEWED_THRESHOLD` 1); on
-    `/listings` with a commune (or another city) it offers the alert itself
-    ("M'alerter sur WhatsApp") and signing in saves that search
-    (`lib/signupNudgeRules.js` `nudgeNext` → `lkp_auth_return=alert`);
-    elsewhere "Créer mon compte gratuit".
-  - **In the WhatsApp sheet** (`WhatsAppIntentSheet`, visit step only): a
-    ticked "Créer mon compte gratuit" beside the optional name and number.
-    With both, `app/(site)/listings/whatsappAccountActions.js` is called
-    WITHOUT waiting in the same tap that opens WhatsApp — a new number is
-    signed in with the "homes like this one" alert saved; a known one gets
-    the code offer on return. No step is added; the other answers go
-    straight to WhatsApp. Entry `wa_sheet`.
-  - **One screen**: `WhatsAppSignInForm` shows the name under the number
-    (optional; required only after a new number came without one). The
-    button is "Continuer" in the site's blue, without the WhatsApp glyph —
-    it no longer opens WhatsApp.
-  - **One way to open an account**: `/compte/inscription` uses the same
-    no-password form, with the partner code field (`partner_code` →
-    `recordWebSignupAttribution` `typedCode`). Only the "Mon projet" path
-    (`?projet=1`, the move questions) keeps the password form, which saves
-    the project. That page no longer reports `form_start` / `submit` (the
-    old form's beacons); `form_view` and `created` remain.
-  - **"Votre compte est créé"** (owner, same day): a new account opened by
-    "Continuer" or the WhatsApp sheet's box is welcomed once, by first name,
-    on the page they land on — `signInNewCustomer` sets `lukka_welcome`
-    (10 min, first name only; `welcome: false` for the request / visit forms,
-    whose AccountOfferCard says it), `app/(site)/layout.js` reads it,
-    `components/NewAccountWelcome.js` shows it under the header and clears it
-    (12 s on screen, counted while the tab is visible).
-  - **Money**: an account opened without a code has `phone_verified_at`
-    NULL, so it does not earn a partner's credit (lib/referralCredits.js)
-    until that number is confirmed by a code.
-- **"Ce numéro a déjà un compte"** at sign-up (and its "Se connecter avec ce
-  numéro" button) now opens the WhatsApp code screen on that account
-  (`compte=existant`), unless the person answered the move cards (those keep
-  the password path that saves the project). Still recorded as `refused/exists`.
-- **Nudge** (`SignupNudge`): after a 2nd listing opened (was 3rd); its button
-  opens the WhatsApp form in place (`AuthPromptModal` trigger `nudge`) instead
-  of the sign-up page.
-- **After WhatsApp** (`ContactSignupPrompt`): `trackLeadClick` fires the tap
-  event (it had slid into `trackWhatsAppOutcome` in the 3-way merge — check
-  this after every merge of `lib/analyticsClient.js`) with the listing's
-  similar search (`lib/similarSearch.js`) and the visit sheet's optional
-  name + number. The sheet says "Recevez les biens comme celui-ci", is
-  prefilled, and signing in lands on those results with the alert and the
-  listing saved (`similarAlertNext`).
-- **Home search bell** (`SearchBar`, entry `home_hero`): "M'alerter des
-  nouveaux biens ici" under "Voir N biens" once the search names a commune.
-- **`/alertes-whatsapp`** (entry `alert_landing`, noindex): one screen for an
-  ad — Louer/Acheter, commune, budget → the same alert flow.
-- Saved searches now drop paging, sort, ad tags and `lkp_*` markers
-  (`SaveSearchButton` → `isNotACriterion`), so an alert saved from an ad
-  landing is the search, not the visit.
+**What "replied" means — the agent's word, not the chat.** The customer writes
+to the agent's own WhatsApp, which we never see. The only signal is the
+agent's answer TO OUR ALERT: « J'ai répondu » / « On s'est parlé » /
+« Visite fixée » (button or template quick reply), a typed "disponible" or
+visit reply (`services/contactTapReplies.js`), or an outcome on "Faites le
+point" (which also sets `answer`). So: replied = `answer IN ('REPLIED',
+'VISIT_SET') OR outcome IS NOT NULL` (`db.CONTACT_TAP_REPLIED_SQL`);
+« Rien reçu » (NOTHING) is counted apart, never as a reply; NULL is "no
+answer to our alert", which does not prove the customer was ignored. Every
+wording says "confirmé" / "a répondu à l'alerte", never "a écrit au client".
 
-An "M'alerter des biens similaires" box in front of WhatsApp was left out on
-2026-11-24 ("never in front of WhatsApp"); later that day the owner asked for
-the account at the WhatsApp tap, built as a ticked box inside the visit step's
-existing optional fields — no new step (see "Frictions pass" above).
+- **Per agent** — `db.contactTapReplyRates({ since, agentIds })`, `GET
+  /admin/contact-taps/reply-rates?since=&agent_ids=` (read-only): alerts
+  that left (`sent_via` set), replied, nothing. Demo agents (`2430000…`)
+  left out.
+- **Agent overview** (web `components/AgentReplyRateCard.js`, rules in
+  `lib/agentReplyRate.js`): « Vous nous avez confirmé avoir répondu à 4
+  clients sur 10 ces 30 derniers jours », the rest (« Rien reçu » / sans
+  réponse à notre alerte), why it matters, and what to do (answer within the
+  hour, then tap « J'ai répondu »). Own agent only (session), nothing under 3
+  alerts, nothing when the engine fails. FR/EN from the lib, not the
+  dictionaries.
+- **Console**: the same figure on `/admin/agents/[id]` (raw counts under 3
+  alerts) and a « Réponses aux alertes » column on `/admin/agents` ("4/10 ·
+  40 %", amber under 50 %; one engine call per page; no sort — the list is
+  Postgres, the counts SQLite).
+- **« Sans réponse » on `/admin/contacts`** (`?reponse=sans`, also the CSV):
+  a direct tap whose alert is unanswered or never left, an enquiry still NEW
+  or "pas encore", an unanswered Messagerie thread, a pending visit; not a
+  tap covered by an earlier alert, a tap with no alert, a repeat. A count
+  chip under the total toggles it (web `lib/contactLog.js` `isUnanswered`).
+- **The desk's morning list** (`services/unansweredContacts.js`, scheduler job
+  `unanswered-contacts-digest`, before `sqlite-backup`): from 8:30 Kinshasa
+  (`UNANSWERED_CONTACTS_HOUR`, default 8, minute ≥ 30), once a day
+  (`job_runs`, 20 h gap; a failed send retries after 15 min), every alert
+  created in the last 48 h and at least `UNANSWERED_CONTACTS_AFTER_HOURS`
+  (default 4) hours ago with no answer and no outcome, not yet listed, goes in
+  ONE message to `OPS_WHATSAPP_NUMBER` through `deskAlert.sendDeskAlert` —
+  the `alerte_bureau` template (set in production), else a session message
+  that reaches the desk only inside its 24 h window. Per contact: Kinshasa
+  time, listing n° + title + commune (public listing read; a listing no
+  longer public shows its number only), agent name and number, what the
+  customer asked (visite / disponible ? / question / appel), "l'alerte n'est
+  pas partie" when it failed, and the customer's number only when they left
+  it in « Je veux le visiter » (the desk already gets customers' numbers in
+  the move follow-up and the hand-over). As many as fit the template's
+  700-character body (≤ 10), the rest counted, then the link to
+  `/admin/contacts?reponse=sans&days=7`. Stamped `contact_tap_alerts.
+  desk_digest_at` (idempotent ALTER) after the desk accepted it; nothing due =
+  nothing sent; demo agents and customers never listed; `OPS_WHATSAPP_NUMBER`
+  unset = logged "nobody told", nothing stamped. Every run logs the alert ids
+  it listed. `UNANSWERED_CONTACTS_DIGEST=off` disables (on by default: an
+  internal message to our own desk). The 48 h look-back means a contact under
+  4 h old at one run is caught by the next.
+- verify-pipeline §128; web `tests/unit/agent-reply-rate.test.js`.

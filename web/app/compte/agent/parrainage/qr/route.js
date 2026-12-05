@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { getCurrentAgentId } from '@/lib/agentSession';
-import { ensureAgentPartnerCode } from '@/lib/partners';
+import { ensureAgentShareCode } from '@/lib/partners';
 import { partnerLinks } from '@/lib/partnerRules';
 import { SITE_URL } from '@/lib/constants';
 
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const agentId = await getCurrentAgentId();
   if (!agentId) return new NextResponse('Unauthorized', { status: 401 });
-  const code = await ensureAgentPartnerCode(agentId);
+  const code = await ensureAgentShareCode(agentId);
   if (!code) return new NextResponse('Not available', { status: 503 });
   const png = await QRCode.toBuffer(partnerLinks(code, { siteUrl: SITE_URL }).invite, {
     type: 'png', margin: 2, width: 1024, errorCorrectionLevel: 'M',

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Info, MapPin } from 'lucide-react';
-import ResponsiveMapPane from './ResponsiveMapPane';
 import { storedPosition } from '@/lib/listingPin';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useSaveData } from '@/lib/useSaveData';
@@ -33,23 +32,26 @@ const ListingPinMap = dynamic(() => import('./ListingPinMap'), { ssr: false });
  *     alone, as a big blue pin with a symbol for its type and its price,
  *     at zoom 14 (a comparison with nearby listings was tried and reverted
  *     the same day, on product direction);
- *   - it has none → the geocoding single-pin map (ResponsiveMapPane →
- *     PropertyMap), which can still find its street from the address.
+ *   - it has none → ListingPinMap with the listing's `approximateZone`
+ *     (lib/listingZone.js, built on the server: its quartier's checked point, else its commune's
+ *     centre), from our own data. Until 2026-12-02 this case ran the
+ *     geocoding map (PropertyMap) in the visitor's browser on every view —
+ *     ~1,100 billable Geocoding requests a day under ad traffic;
+ *   - no zone either → no map, a line saying the place is not stated.
  *
- * `isMapView` is forced true so ResponsiveMapPane mounts the map on mobile
- * too — its matchMedia gate exists to protect the Geocoding quota on
- * /listings. The explicit height on the frame is load-bearing: both maps'
- * root divs are `h-full`, which resolves to 0 without an ancestor that
- * actually has a height (that collapse shipped once, as an invisible map
- * above its caption).
+ * The explicit height on the frame is load-bearing: the map's root div is
+ * `h-full`, which resolves to 0 without an ancestor that actually has a
+ * height (that collapse shipped once, as an invisible map above its caption).
  */
-export default function ListingLocationMap({ listing, staticMapSrc = null }) {
+export default function ListingLocationMap({ listing, staticMapSrc = null, approximateZone = null }) {
   const t = useT();
   const lightData = useSaveData();
   const frameRef = useRef(null);
   const [requested, setRequested] = useState(false);
   const [nearViewport, setNearViewport] = useState(false);
   const position = useMemo(() => storedPosition(listing), [listing]);
+  // Built on the server (lib/listingZone.js), like `staticMapSrc`.
+  const zone = position ? null : approximateZone;
   // `staticMapSrc` (lib/staticMap.js listingStaticMapSrc, built on the
   // server so its place data never ships to the browser) shows the map as
   // ONE image. A tap, or an image that fails to load, swaps in the
@@ -109,18 +111,15 @@ export default function ListingLocationMap({ listing, staticMapSrc = null }) {
                 {t('listings.map.zoneApprox')}
               </span>
             </button>
-          ) : position ? (
-            <ListingPinMap listing={listing} position={position} />
+          ) : position || zone ? (
+            <ListingPinMap listing={listing} position={position} zone={zone} />
           ) : (
-            <ResponsiveMapPane
-              listings={[listing]}
-              isMapView
-              hoveredId={null}
-              onMarkerHover={() => {}}
-              maxZoom={14}
-              listingPreview={false}
-              className="h-full"
-            />
+            <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-canvas-alt px-6 text-center">
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-ink-45 shadow-sm">
+                <MapPin strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="max-w-xs text-sm text-ink-45">Emplacement non précisé par l&apos;agent.</span>
+            </div>
           )
         ) : asking ? (
           <button
@@ -144,9 +143,13 @@ export default function ListingLocationMap({ listing, staticMapSrc = null }) {
           </div>
         )}
       </div>
-      <p className="mt-2.5 text-[0.75rem] text-ink-45">
-        Localisation approximative, affichée à l&apos;échelle du quartier pour préserver la confidentialité du bien.
-      </p>
+      {position || zone ? (
+        <p className="mt-2.5 text-[0.75rem] text-ink-45">
+          {zone?.level === 'commune'
+            ? 'Localisation approximative, affichée à l’échelle de la commune.'
+            : 'Localisation approximative, affichée à l’échelle du quartier pour préserver la confidentialité du bien.'}
+        </p>
+      ) : null}
     </div>
   );
 }

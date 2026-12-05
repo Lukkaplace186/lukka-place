@@ -45,7 +45,7 @@ test('the agency search is a bounded server search, not every agency in a select
 
 test('the profile page mounts it for agents.manage on a live account', () => {
   assert.match(page, /import AgentAgencyControl from '\.\/AgentAgencyControl'/);
-  assert.match(page, /can\(session\?\.role, 'agents\.manage'\) && !agent\.deleted_at \? \(\s*<AgentAgencyControl/);
+  assert.match(page, /can\(session, 'agents\.manage'\) && !agent\.deleted_at \? \(\s*<AgentAgencyControl/);
 });
 
 test('every string the dialog uses exists in both languages', () => {

@@ -371,6 +371,16 @@ async function runSalesCommissions({ fetchImpl = fetch } = {}) {
 }
 
 registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => runSalesCommissions() });
+/**
+ * Everyone on the Pilot plan until PILOT_UNTIL (services/pilotExtension.js,
+ * owner 2026-11-27): hourly, extends active Pilot memberships and gives one
+ * to any newly verified agent with no plan. Stops by itself after the date.
+ */
+{
+  // eslint-disable-next-line global-require
+  registerJob(require('./pilotExtension').pilotExtensionJob);
+}
+
 
 /**
  * The launch morning run (services/growthDaily.js): the agents' referral
@@ -476,6 +486,55 @@ registerJob({ name: SALES_JOB_NAME, shouldRun: salesCommissionsDue, run: () => r
   registerJob(portal.weeklySummaryJob);
   registerJob(portal.monthlyMarketJob);
 }
+
+/**
+ * « Clients sans réponse d'agent » (services/unansweredContacts.js): at 8:30
+ * Kinshasa, one message to the ops desk listing the direct contacts whose
+ * agent has not answered our alert after 4 h. UNANSWERED_CONTACTS_DIGEST=off.
+ */
+{
+  // eslint-disable-next-line global-require
+  registerJob(require('./unansweredContacts').unansweredContactsJob);
+}
+
+/**
+ * Publishes whose Postgres sync a restart cut short (services/db.js
+ * retryInterruptedSyncs): every 5 minutes, those pending for 10+ minutes are
+ * synced again, photos included. 2026-11-25: an engine restart 5 s after
+ * "Tout publier" left #1442–1445 on the site with no photo, and nothing
+ * finished the upload. LISTING_SYNC_RETRY=off disables it.
+ */
+registerJob({
+  name: 'listing-sync-retry',
+  shouldRun: (now) => now.getUTCMinutes() % 5 === 0
+    && String(process.env.LISTING_SYNC_RETRY || '').trim().toLowerCase() !== 'off',
+  run: async () => {
+    // eslint-disable-next-line global-require
+    const retried = await require('./db').retryInterruptedSyncs();
+    if (retried) console.log(`[scheduler] listing-sync-retry done — ${retried} annonce(s) resynchronisée(s)`);
+    return { retried };
+  },
+});
+
+/**
+ * Photos Chakra refused for a moment (services/mediaRetry.js): every 10
+ * minutes each one is downloaded again and added to the listing its burst
+ * became, for 48 hours. 2026-11-25: 12 photos of #1683, #1684 and #1689 were
+ * lost to a one-off 404 and downloaded fine the next day. MEDIA_RETRY=off
+ * disables it.
+ */
+registerJob({
+  name: 'media-retry',
+  shouldRun: (now) => now.getUTCMinutes() % 10 === 3
+    // eslint-disable-next-line global-require
+    && require('./mediaRetry').retryJobEnabled(),
+  run: async () => {
+    // eslint-disable-next-line global-require
+    const result = await require('./mediaRetry').retryMissingMedia();
+    if (result.tried || result.gaveUp) console.log(`[scheduler] media-retry done — ${result.added} photo(s) ajoutée(s), ${result.gaveUp} abandonnée(s)`);
+    return result;
+  },
+});
 
 /**
  * Nightly SQLite snapshot (services/sqliteBackup.js): the backup API, an

@@ -9,12 +9,16 @@ import { AMENITY_GROUPS, AMENITY_KEYWORDS, DEPOSIT_RANGE_OPTIONS } from './const
 import { keywordTokens } from './searchKeywords';
 import { UTILITY_FILTERS } from './utilityTags';
 import { COMMERCIAL_FILTER_VALUE } from './commercialSpaces';
+import { bedroomBounds } from './bedroomRange';
 import { VIDEOS_SQL } from './listingVideos';
 import { longTermSql, normaliseLeaseTerm, shortTermSql } from './leaseTerm';
 import { DETAILS_SQL, PLOT_M2_SQL, plotBounds } from './listingDetails';
 import { PRACTICAL_SQL } from './practicalFacts';
-import { SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW } from './similarSearch';
+import { AGENCY_CAP_MAX_ROWS, NEW_AGENCY_DAYS, capPerAgency } from './agencyCap';
+import { SIMILAR_CANDIDATE_POOL, SIMILAR_PRICE_HIGH, SIMILAR_PRICE_LOW, pickDiverseSimilar } from './similarSearch';
 import { CONFIRM_AFTER_DAYS, badgeConfirmationDate, formatConfirmationDate } from './listingAvailability';
+import { quietCommonFreshness } from './listingView';
+import { RENT_BUDGETS, monthlyRentSql } from './rentBudget';
 
 /**
  * Every read against `properties` filters on this — no exceptions. There is
@@ -177,7 +181,7 @@ export const PUBLIC_ADDRESS_EXPR = `(CASE WHEN btrim(pc.address) ~* '^(n/?a|na|n
  * decision (same rule as getRecentListingIds below — a listing approved two
  * days after it was written is new to every visitor on the day it went up).
  */
-const PUBLISHED_AT_EXPR = `GREATEST(p.created_at, COALESCE(NULLIF(to_jsonb(p) ->> 'moderated_at', '')::timestamptz, p.created_at))`;
+const PUBLISHED_AT_EXPR = `GREATEST(p.created_at, COALESCE(p.moderated_at, p.created_at))`;
 
 /** Days a listing carries the "Nouveau" badge after it went public. */
 export const FRESH_LISTING_DAYS = 3;
@@ -186,13 +190,12 @@ export const FRESH_LISTING_DAYS = 3;
  * "À jour" (web/CLAUDE.md, "Incentives for keeping listings up to date"):
  * the listing's own agent confirmed it within CONFIRM_AFTER_DAYS, or — never
  * confirmed — it went public within that window, so a brand-new listing is up
- * to date. The stamp is read through to_jsonb(p) so a database without
- * migrations/20260922_listing_availability.sql reads it as NULL (never a
- * 42703). A row with no created_at at all is NULL here: callers treat NULL as
+ * to date. Plain columns, never to_jsonb(p) (web/CLAUDE.md, "Listing queries read columns, not to_jsonb(p)"):
+ * the whole-row read serialised the embedding vector on every row. A row with no created_at at all is NULL here: callers treat NULL as
  * stale. The same rule is in the engine's services/agentRanking.js
  * (UP_TO_DATE_SQL) for lead routing — change one, change the other.
  */
-export const UP_TO_DATE_SQL = `(COALESCE(NULLIF(to_jsonb(p) ->> 'availability_confirmed_at', '')::timestamptz, ${PUBLISHED_AT_EXPR}) >= NOW() - interval '${CONFIRM_AFTER_DAYS} days')`;
+export const UP_TO_DATE_SQL = `(COALESCE(p.availability_confirmed_at, ${PUBLISHED_AT_EXPR}) >= NOW() - interval '${CONFIRM_AFTER_DAYS} days')`;
 /** Days a real price reduction stays flagged on the card. */
 export const PRICE_DROP_DAYS = 14;
 
@@ -277,7 +280,8 @@ export function availabilityBadge(row, now = new Date()) {
 
 function withAvailabilityBadges(rows) {
   const now = new Date();
-  return (rows || []).map((row) => ({ ...row, availability_badge: availabilityBadge(row, now) }));
+  // "Nouveau" only where it stands out in this list (lib/listingView.js).
+  return quietCommonFreshness((rows || []).map((row) => ({ ...row, availability_badge: availabilityBadge(row, now) })));
 }
 
 const SELECT_FIELDS = `
@@ -292,8 +296,8 @@ const SELECT_FIELDS = `
   p.created_at, p.price_period, p.deposit_months, p.advance_months, p.commission_months, p.listing_status,
   -- The agent's last "still available" (lib/listingAvailability.js): the
   -- detail page's badge and the cards' "Confirmée le …" (availabilityBadge
-  -- below). Through to_jsonb so a database without the column reads NULL.
-  (to_jsonb(p) ->> 'availability_confirmed_at') AS availability_confirmed_at,
+  -- below). Kept as text (to_jsonb of the one column), as it always was.
+  (to_jsonb(p.availability_confirmed_at) #>> '{}') AS availability_confirmed_at,
   p.parent_building_id, p.building_name,
   p.latitude, p.longitude,
   -- The listing's city (lib/cities.js): its commune normally says; this
@@ -315,16 +319,14 @@ const SELECT_FIELDS = `
   pc.title, pc.slug, ${PUBLIC_ADDRESS_EXPR} AS address,
   catc.name AS category_name, p.category_id,
   -- Commercial-space specs (lib/commercialSpaces.js) as one jsonb, read
-  -- through to_jsonb so a database without the columns yields nulls rather
-  -- than a 42703; cat.type says whether the category is commercial at all.
-  (SELECT jsonb_build_object(
-     'office_count', j -> 'office_count', 'floor_level', j -> 'floor_level',
-     'road_frontage', j -> 'road_frontage', 'truck_access', j -> 'truck_access')
-   FROM (SELECT to_jsonb(p) AS j) spec) AS commercial_specs,
+  -- from the plain columns; cat.type says whether the category is commercial at all.
+  jsonb_build_object(
+     'office_count', p.office_count, 'floor_level', p.floor_level,
+     'road_frontage', p.road_frontage, 'truck_access', p.truck_access) AS commercial_specs,
   cat.type AS category_type,
   -- Kinshasa utility codes the agent stated (lib/utilityTags.js); a jsonb
   -- array, [] before the migration or when none were stated.
-  COALESCE(to_jsonb(p) -> 'utilities', '[]'::jsonb) AS utilities,
+  COALESCE(to_jsonb(p.utilities), '[]'::jsonb) AS utilities,
   -- Practical details (lib/listingDetails.js): furnished, households, landlord,
   -- toilet / shower, meter, plot size, instalments — one jsonb, nulls before
   -- the engine migration.
@@ -409,11 +411,9 @@ function escapeRegex(value) {
 const VALID_AMENITY_KEYS = new Set(AMENITY_GROUPS.flatMap((group) => group.options.map((o) => o.key)));
 
 /**
- * `properties.utilities` read through to_jsonb, so a query never fails with
- * 42703 before migrations/20260929_listing_utilities.sql runs (the same
- * pattern as verification_level). NULL → an empty jsonb array.
+ * `properties.utilities` as jsonb; NULL → an empty jsonb array.
  */
-const UTILITIES_JSONB = `COALESCE(to_jsonb(p) -> 'utilities', '[]'::jsonb)`;
+const UTILITIES_JSONB = `COALESCE(to_jsonb(p.utilities), '[]'::jsonb)`;
 
 /**
  * An amenity / utility keyword against the listing's own words: title,
@@ -546,7 +546,7 @@ function categoryAliasClause(key, params) {
   return `(${clause})`;
 }
 
-function buildFilters({ transactionType, propertyType, parcelleSubtype, commune, communes, quartier, radius, near, reference, priceMin, priceMax, bedsMin, bedsMax, bathMin, depositMax, depositRange, leaseTerm, plotMin, plotMax, amenities, search, excludeId, agentId, ids, ville }) {
+function buildFilters({ transactionType, propertyType, parcelleSubtype, commune, communes, quartier, radius, near, reference, priceMin, priceMax, bedsMin, bedsMax, bathMin, depositMax, depositRange, leaseTerm, plotMin, plotMax, amenities, search, excludeId, agentId, ids, ville, monthlyRentMax }) {
   const where = [APPROVED_FILTER];
   const params = [];
 
@@ -587,18 +587,36 @@ function buildFilters({ transactionType, propertyType, parcelleSubtype, commune,
     where.push(`p.price <= $${params.length}`);
   }
 
-  const minBeds = Number.parseInt(bedsMin, 10);
-  if (Number.isFinite(minBeds) && minBeds > 0) {
-    params.push(minBeds);
-    where.push(`p.beds >= $${params.length}`);
+  // A budget landing page (lib/rentBudget.js): the MONTHLY rent at or under
+  // the amount — a yearly rent as a twelfth, never a day/week rate or
+  // "prix sur demande". Unlike priceMax, which compares the stored figure.
+  const monthlyMax = Number.parseFloat(monthlyRentMax);
+  if (Number.isFinite(monthlyMax) && monthlyMax > 0) {
+    params.push(monthlyMax);
+    where.push(`${monthlyRentSql('p')} <= $${params.length}::numeric`);
   }
 
-  // "2 à 3 chambres" (the phone map's range, 2026-11-17). A maximum below the
-  // minimum is ignored rather than returning nothing.
-  const maxBeds = Number.parseInt(bedsMax, 10);
-  if (Number.isFinite(maxBeds) && maxBeds > 0 && !(Number.isFinite(minBeds) && maxBeds < minBeds)) {
-    params.push(maxBeds);
-    where.push(`p.beds <= $${params.length}`);
+  // "2 à 3 chambres" (the phone map's range, 2026-11-17; the homepage's Min /
+  // Max, 2026-11-25). A maximum below the minimum is ignored rather than
+  // returning nothing. A bound of 0 is STUDIO: the Studio type, whose rows
+  // mostly carry no bedroom count — lib/bedroomRange.js.
+  const beds = bedroomBounds(bedsMin, bedsMax);
+  const bedsWhere = [];
+  if (beds.min !== null) {
+    params.push(beds.min);
+    bedsWhere.push(`p.beds >= $${params.length}`);
+  }
+  if (beds.max !== null) {
+    params.push(beds.max);
+    bedsWhere.push(`p.beds <= $${params.length}`);
+  }
+  if (beds.studio === 'only') {
+    where.push(categoryAliasClause('studio', params));
+  } else if (beds.studio === 'include') {
+    const studio = categoryAliasClause('studio', params);
+    where.push(`(${studio} OR (${bedsWhere.join(' AND ')}))`);
+  } else {
+    where.push(...bedsWhere);
   }
 
   const minBath = Number.parseInt(bathMin, 10);
@@ -707,13 +725,13 @@ function buildFilters({ transactionType, propertyType, parcelleSubtype, commune,
       // words, for the many listings that predate the column. A listing the
       // agent marked unfurnished is left out even if its text says "meublé".
       if (key === 'furnished') {
-        where.push(`(to_jsonb(p) ->> 'furnished' = 'true' OR (COALESCE(to_jsonb(p) ->> 'furnished', '') <> 'false' AND (${group.join(' OR ')})))`);
+        where.push(`(p.furnished IS TRUE OR (p.furnished IS NOT FALSE AND (${group.join(' OR ')})))`);
         continue;
       }
       // Generator, solar, pool, gym: the agent's ticked box OR the words.
       const column = AMENITY_DETAIL_COLUMNS[key];
       if (column) {
-        where.push(`(to_jsonb(p) ->> '${column}' = 'true' OR ${group.join(' OR ')})`);
+        where.push(`(p.${column} IS TRUE OR ${group.join(' OR ')})`);
         continue;
       }
       where.push(`(${group.join(' OR ')})`);
@@ -910,7 +928,7 @@ export const UP_TO_DATE_TIER_SQL = `(CASE WHEN ${UP_TO_DATE_SQL} THEN 0 ELSE 1 E
  * availability confirmation if that is later. Not `updated_at`, which moves
  * on any write to the row and would float a listing nobody looked at.
  */
-export const LAST_ACTIVITY_SQL = `GREATEST(${PUBLISHED_AT_EXPR}, COALESCE(NULLIF(to_jsonb(p) ->> 'availability_confirmed_at', '')::timestamptz, ${PUBLISHED_AT_EXPR}))`;
+export const LAST_ACTIVITY_SQL = `GREATEST(${PUBLISHED_AT_EXPR}, COALESCE(p.availability_confirmed_at, ${PUBLISHED_AT_EXPR}))`;
 
 const HAS_REAL_PHOTO_SQL = `(CASE WHEN COALESCE(p.featured_image, '') <> '' AND p.featured_image NOT ILIKE '%noimage%' THEN 0 ELSE 1 END)`;
 
@@ -923,19 +941,95 @@ const HAS_REAL_PHOTO_SQL = `(CASE WHEN COALESCE(p.featured_image, '') <> '' AND 
  *   2. up to date (confirmed or published within CONFIRM_AFTER_DAYS) before
  *      stale;
  *   3. a real photo before none (a photo-less card reads as a scam);
- *   4. most recent activity first (LAST_ACTIVITY_SQL);
- *   5. completeness, then id — a total order, so OFFSET pages never repeat
- *      or skip a listing between two loads of the feed.
+ *   4. recent activity in 5-DAY windows (ACTIVITY_WINDOW_SQL, 2026-11-30,
+ *      owner: "5 days, quality listings at the top that match the search
+ *      more"): a listing confirmed today and one from 3 days ago compete on
+ *      quality, so posting or confirming every day no longer outranks a
+ *      better listing;
+ *   5. within a window, the better listing first (QUALITY_SCORE_SQL);
+ *   6. then fewer contacts in the last 7 whole days (RECENT_CONTACTS_SQL,
+ *      2026-11-29, owner: contacts concentrated on a few agencies);
+ *   7. then the exact activity time, completeness, then id — a total order,
+ *      so OFFSET pages never repeat or skip a listing between two loads of
+ *      the feed. The contact count reads whole days only, so it does not
+ *      move while someone scrolls.
  *
- * The place is not in the order: it is a filter. Listings beyond it come
- * after the exact ones, nearest commune first — see getNearbyContinuation.
+ * Ahead of all this, what matches the search best (orderByFor): the exact
+ * bedroom count, and when the search was widened from a quartier to its
+ * commune or the city, listings in that quartier. Every other criterion is a
+ * filter, so every listing shown already matches it.
+ *
+ * The place is otherwise not in the order: it is a filter. Listings beyond it
+ * come after the exact ones, nearest commune first — see getNearbyContinuation.
  */
+/**
+ * Visitors' WhatsApp taps on the listing over the last 7 whole UTC days
+ * (today excluded, so the figure is fixed for the day). Index
+ * whatsapp_clicks_listing_created_idx (listing_id, created_at). Staff, agents
+ * and bots are not customers (viewer_kind, NULL on rows before it existed).
+ */
+export const RECENT_CONTACTS_SQL = `(SELECT COUNT(*) FROM whatsapp_clicks wc
+  WHERE wc.listing_id = p.id
+    AND wc.created_at >= (CURRENT_DATE - 7) AND wc.created_at < CURRENT_DATE
+    AND COALESCE(wc.viewer_kind, 'visitor') = 'visitor')`;
+
+/**
+ * Whether the listing's agency joined in the last NEW_AGENCY_DAYS
+ * (lib/agencyCap.js, 2026-12-01): the earliest account of the agency (its
+ * vendor, else the agent alone), deleted accounts left out. Demo accounts
+ * (numbers 2430000…, or is_test) are never new — root CLAUDE.md "Demo
+ * accounts". is_test is read through to_jsonb(a) so this parses on a
+ * database without that column.
+ */
+export const NEW_AGENCY_SQL = `COALESCE(
+  a.phone NOT LIKE '2430000%'
+  AND COALESCE((to_jsonb(a) ->> 'is_test')::boolean, false) = false
+  AND (SELECT MIN(a2.created_at) FROM agents a2
+        WHERE a2.deleted_at IS NULL
+          AND (a2.id = a.id OR (a.vendor_id IS NOT NULL AND a2.vendor_id = a.vendor_id)))
+      >= NOW() - interval '${NEW_AGENCY_DAYS} days',
+  false)`;
+
+/** Whole 5-day windows since the listing's last activity: 0 = the last 5 days. */
+export const ACTIVITY_WINDOW_SQL = `GREATEST(0, (CURRENT_DATE - (${LAST_ACTIVITY_SQL})::date) / 5)`;
+
+/**
+ * What makes a listing worth a customer's tap, from what it states
+ * (2026-11-30): up to 5 photos (a real cover photo is already a tier above),
+ * a price, a commune, a quartier, the entry costs, a bedroom count, and a
+ * description long enough to say something. One point each, nothing guessed:
+ * a field the agent did not state scores 0.
+ */
+export const QUALITY_SCORE_SQL = `(
+  LEAST((SELECT COUNT(*) FROM property_slider_images psi WHERE psi.property_id = p.id), 5)
+  + (CASE WHEN p.price > 0 THEN 1 ELSE 0 END)
+  + (CASE WHEN EXISTS (SELECT 1 FROM property_amenities pa WHERE pa.property_id = p.id AND pa.amenity_id IN (SELECT amenity_id FROM location_communes)) THEN 1 ELSE 0 END)
+  + (CASE WHEN COALESCE(TRIM(p.quartier), '') <> '' THEN 1 ELSE 0 END)
+  + (CASE WHEN p.deposit_months IS NOT NULL THEN 1 ELSE 0 END)
+  + (CASE WHEN p.beds IS NOT NULL THEN 1 ELSE 0 END)
+  + (CASE WHEN LENGTH(COALESCE(pc.description, '')) >= 150 THEN 1 ELSE 0 END)
+)`;
+
 const SORT_COLUMNS = {
-  complete: `${UP_TO_DATE_TIER_SQL} ASC, ${HAS_REAL_PHOTO_SQL} ASC, ${LAST_ACTIVITY_SQL} DESC, ${COMPLETENESS_SCORE} DESC, p.id DESC`,
+  complete: `${UP_TO_DATE_TIER_SQL} ASC, ${HAS_REAL_PHOTO_SQL} ASC, ${ACTIVITY_WINDOW_SQL} ASC, ${QUALITY_SCORE_SQL} DESC, ${RECENT_CONTACTS_SQL} ASC, ${LAST_ACTIVITY_SQL} DESC, ${COMPLETENESS_SCORE} DESC, p.id DESC`,
   newest: 'p.created_at DESC, p.id DESC',
   price_asc: 'p.price ASC, p.id DESC',
   price_desc: 'p.price DESC, p.id DESC',
 };
+
+/**
+ * A quartier the search named but no longer filters on — "Rayon" widened to
+ * the commune, the city or a km radius (buildFilters drops the quartier then):
+ * listings in that quartier lead (2026-11-30). Inlined as a literal: quotes
+ * doubled (standard_conforming_strings), length capped like the filter's.
+ */
+function quartierFirstSql(sort, options = {}) {
+  if (sort !== 'complete') return '';
+  const quartier = typeof options.quartier === 'string' ? options.quartier.trim().slice(0, 120) : '';
+  const widened = options.radius === 'commune' || options.radius === 'citywide' || Object.hasOwn(KM_RADIUS_KM, options.radius || '');
+  if (!quartier || !widened) return '';
+  return `(CASE WHEN p.quartier = '${quartier.replace(/'/g, "''")}' THEN 0 ELSE 1 END) ASC, `;
+}
 
 /** ORDER BY for a search: the chosen sort, led by the exact bedroom count on the default one. */
 export function orderByFor(options = {}) {
@@ -944,7 +1038,7 @@ export function orderByFor(options = {}) {
   const bedsFirst = sort === 'complete' && Number.isFinite(beds) && beds > 0
     ? `(CASE WHEN p.beds = ${beds} THEN 0 ELSE 1 END) ASC, `
     : '';
-  return `${bedsFirst}${SORT_COLUMNS[sort]}`;
+  return `${bedsFirst}${quartierFirstSql(sort, options)}${SORT_COLUMNS[sort]}`;
 }
 
 /**
@@ -1108,6 +1202,27 @@ export async function getListings(options = {}) {
     }
   }
 
+  // The default order, at most 4 listings of one agency per page of 12
+  // (lib/agencyCap.js, 2026-11-30). Opt-in (`agencyCap`): the /listings
+  // results and their endless feed ask for it; counts, agent pages, alerts
+  // and other internal readers keep the plain order and one query fewer.
+  // The ordered ids are read once, capped, and the page is fetched by id. Nearby results keep their distance order;
+  // a chosen sort (price, newest) is kept as asked.
+  const defaultSort = (SORT_COLUMNS[options.sort] ? options.sort : 'complete') === 'complete';
+  if (options.agencyCap && !orderIds && defaultSort && total > 0 && total <= AGENCY_CAP_MAX_ROWS) {
+    const { rows: ordered } = await pool.query(
+      `SELECT p.id, a.vendor_id, p.agent_id, ${NEW_AGENCY_SQL} AS is_new ${FROM_JOINS} WHERE ${whereClause} ORDER BY ${orderBy}`,
+      params,
+    );
+    const pageIds = capPerAgency(ordered).slice(offset, offset + limit).map(Number);
+    const { rows: data } = pageIds.length === 0 ? { rows: [] } : await pool.query(
+      `SELECT ${SELECT_FIELDS} ${FROM_JOINS} WHERE p.id = ANY($1::bigint[]) AND ${APPROVED_FILTER}
+       ORDER BY array_position($1::bigint[], p.id)`,
+      [pageIds],
+    );
+    return listingsResult({ total, limit, offset, data, locationRelaxed, options, requestedRadius, radiusExpanded, effectiveRadius, mapArea, relaxation });
+  }
+
   // Nearby results are listed nearest first — that order IS the answer.
   const order = orderIds ? `array_position($${params.length + 3}::int[], p.id)` : orderBy;
   const { rows: data } = await pool.query(
@@ -1117,6 +1232,11 @@ export async function getListings(options = {}) {
     orderIds ? [...params, limit, offset, orderIds] : [...params, limit, offset],
   );
 
+  return listingsResult({ total, limit, offset, data, locationRelaxed, options, requestedRadius, radiusExpanded, effectiveRadius, mapArea, relaxation });
+}
+
+/** getListings' answer, shared by the capped and the plain paths. */
+function listingsResult({ total, limit, offset, data, locationRelaxed, options, requestedRadius, radiusExpanded, effectiveRadius, mapArea, relaxation }) {
   return {
     total,
     limit,
@@ -1505,7 +1625,7 @@ export async function getRecentListingIds({ since = new Date(Date.now() - 8 * 24
   const sinceDate = new Date(since);
   const parsedLimit = Number.parseInt(limit, 10);
   const boundedLimit = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 500, 1), 2000);
-  const publishedAt = `GREATEST(p.created_at, COALESCE(NULLIF(to_jsonb(p) ->> 'moderated_at', '')::timestamptz, p.created_at))`;
+  const publishedAt = `GREATEST(p.created_at, COALESCE(p.moderated_at, p.created_at))`;
   const pool = getPool();
   const { rows } = await pool.query(
     `SELECT p.id, ${publishedAt} AS published_at
@@ -1605,9 +1725,21 @@ function withoutLocationFilters(options) {
  * @param {{south:number, west:number, north:number, east:number}|null} bounds
  * @returns {Promise<{markers: Object[], approximate: number, unlocated: number, unlocatedIds: Array<string|number>, truncated: boolean}>}
  */
+/**
+ * Several communes chosen ("Ngaliema ou Gombe", no quartier or landmark)
+ * stay a filter on the map (2026-12-03, owner review): the visitor picked
+ * them, and dropping them for the viewport showed "454 biens sur la carte"
+ * beside "83 résultats" in the list. One commune keeps the viewport model
+ * above (it opens on the commune, then panning out widens the area).
+ */
+export function mapKeepsCommunes(options = {}) {
+  return communeListOf(options).length > 1 && !options.quartier && !options.near && options.radius !== 'citywide';
+}
+
 export async function getMapMarkers(options = {}, bounds = null) {
   const zone = Array.isArray(options.zone) && options.zone.length >= 3 ? options.zone : null;
-  const { whereClause, params } = buildFilters(bounds ? withoutLocationFilters(options) : options);
+  const dropPlace = bounds && !mapKeepsCommunes(options);
+  const { whereClause, params } = buildFilters(dropPlace ? withoutLocationFilters(options) : options);
   const conditions = [whereClause];
   const values = [...params];
 
@@ -1810,13 +1942,11 @@ export async function getListingById(id) {
 
   const pool = getPool();
   // availability_confirmed_at (the "Disponibilité confirmée le …" badge,
-  // lib/listingAvailability.js) is in SELECT_FIELDS since 2026-11-09, read
-  // through to_jsonb(p) so this page keeps working before
-  // migrations/20260922_listing_availability.sql runs.
+  // lib/listingAvailability.js) is in SELECT_FIELDS since 2026-11-09.
   const { rows } = await pool.query(
     `SELECT ${SELECT_FIELDS},
-       (to_jsonb(p) ->> 'development_id') AS development_id,
-       (to_jsonb(p) ->> 'unit_label') AS unit_label,
+       (to_jsonb(p.development_id) #>> '{}') AS development_id,
+       (to_jsonb(p.unit_label) #>> '{}') AS unit_label,
        ${VIDEOS_SQL} AS videos
      ${FROM_JOINS}
      WHERE p.id = $1 AND ${APPROVED_FILTER}`,
@@ -1870,10 +2000,9 @@ const MODERATION_SELECT_FIELDS = `
   -- Commercial-space specs (lib/commercialSpaces.js) as one jsonb, read
   -- through to_jsonb so a database without the columns yields nulls rather
   -- than a 42703; cat.type says whether the category is commercial at all.
-  (SELECT jsonb_build_object(
-     'office_count', j -> 'office_count', 'floor_level', j -> 'floor_level',
-     'road_frontage', j -> 'road_frontage', 'truck_access', j -> 'truck_access')
-   FROM (SELECT to_jsonb(p) AS j) spec) AS commercial_specs,
+  jsonb_build_object(
+     'office_count', p.office_count, 'floor_level', p.floor_level,
+     'road_frontage', p.road_frontage, 'truck_access', p.truck_access) AS commercial_specs,
   cat.type AS category_type,
   ${DETAILS_SQL} AS listing_details,
   (pc.id IS NULL) AS missing_content,
@@ -2029,10 +2158,19 @@ export async function getSimilarListings(id, limit = 6) {
   // lib/similarSearch.js — text similarity ranks only what passes those.
   // Before, an $800 / month flat showed a $1,000,000 building for sale
   // (listing 653). A listing with no price keeps the purpose rule only.
+  //
+  // Spread across agencies (2026-11-29): the query draws the closest
+  // SIMILAR_CANDIDATE_POOL that pass those rules, and pickDiverseSimilar
+  // keeps one per agency, the page's own agency last (lib/similarSearch.js).
   const pool = getPool();
   const { rows } = await pool.query(
-    `WITH src AS (SELECT embedding, purpose, price, price_period FROM properties WHERE id = $1)
-     SELECT ${SELECT_FIELDS} ${FROM_JOINS}
+    `WITH src AS (
+       SELECT embedding, purpose, price, price_period, agent_id,
+              (SELECT sa.vendor_id FROM agents sa WHERE sa.id = properties.agent_id) AS vendor_id
+         FROM properties WHERE id = $1)
+     SELECT ${SELECT_FIELDS}, a.vendor_id AS similar_vendor_id,
+            src.agent_id AS similar_source_agent_id, src.vendor_id AS similar_source_vendor_id
+     ${FROM_JOINS}
      CROSS JOIN src
      WHERE ${APPROVED_FILTER} AND p.id <> $1 AND p.embedding IS NOT NULL
        AND src.embedding IS NOT NULL
@@ -2043,9 +2181,15 @@ export async function getSimilarListings(id, limit = 6) {
             OR p.price BETWEEN src.price * $3 AND src.price * $4)
      ORDER BY p.embedding <=> src.embedding
      LIMIT $2`,
-    [numericId, limit, SIMILAR_PRICE_LOW, SIMILAR_PRICE_HIGH],
+    [numericId, Math.max(limit, SIMILAR_CANDIDATE_POOL), SIMILAR_PRICE_LOW, SIMILAR_PRICE_HIGH],
   );
-  return withAvailabilityBadges(rows);
+  const first = rows[0] || {};
+  const picked = pickDiverseSimilar(rows, {
+    sourceVendorId: first.similar_source_vendor_id ?? null,
+    sourceAgentId: first.similar_source_agent_id ?? null,
+    limit,
+  });
+  return withAvailabilityBadges(picked);
 }
 
 export async function getPropertyTypeFacets({ city = null } = {}) {
@@ -2178,6 +2322,19 @@ export async function getListingStats(options = {}) {
  * the same value getListings filters on. Parcelle is a separate axis
  * (`parcelle_subtype`), counted in its own rows with propertyType 'parcelle'.
  */
+/**
+ * Per facet row, how many listings rent at or under each RENT_BUDGETS amount
+ * a month (lib/rentBudget.js) — what the budget landing pages, their "Par
+ * budget" links and the sitemap count. NULL monthly amounts (sale, short stay,
+ * no price) count in no band.
+ */
+const BUDGET_COLUMNS = RENT_BUDGETS.map((amount) => `,
+         COUNT(*) FILTER (WHERE ${monthlyRentSql('p')} <= ${Number(amount)}) AS b${Number(amount)}`).join('');
+
+function budgetsOf(row) {
+  return Object.fromEntries(RENT_BUDGETS.map((amount) => [amount, Number(row[`b${amount}`] || 0)]));
+}
+
 export async function getSeoFacets() {
   const pool = getPool();
   const communeExpr = `(
@@ -2188,26 +2345,26 @@ export async function getSeoFacets() {
   )`;
   const [{ rows }, { rows: parcelleRows }, { rows: commercialRows }] = await Promise.all([
     pool.query(
-      `SELECT ${communeExpr} AS commune, p.purpose, LOWER(catc.name) AS property_type, COUNT(*) AS n
+      `SELECT ${communeExpr} AS commune, p.purpose, LOWER(catc.name) AS property_type, COUNT(*) AS n${BUDGET_COLUMNS}
        ${FROM_JOINS} WHERE ${APPROVED_FILTER}
        GROUP BY 1, 2, 3`,
     ),
     pool.query(
-      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n
+      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n${BUDGET_COLUMNS}
        ${FROM_JOINS} WHERE ${APPROVED_FILTER} AND p.parcelle_subtype IS NOT NULL
        GROUP BY 1, 2`,
     ),
     // "Locaux commerciaux" (/location/locaux-commerciaux): every commercial
     // category together, a second axis like parcelle.
     pool.query(
-      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n
+      `SELECT ${communeExpr} AS commune, p.purpose, COUNT(*) AS n${BUDGET_COLUMNS}
        ${FROM_JOINS} WHERE ${APPROVED_FILTER} AND LOWER(cat.type) = 'commercial'
        GROUP BY 1, 2`,
     ),
   ]);
   return [
-    ...rows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: r.property_type, count: Number(r.n) })),
-    ...parcelleRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: 'parcelle', count: Number(r.n) })),
-    ...commercialRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: COMMERCIAL_FILTER_VALUE, count: Number(r.n) })),
+    ...rows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: r.property_type, count: Number(r.n), budgets: budgetsOf(r) })),
+    ...parcelleRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: 'parcelle', count: Number(r.n), budgets: budgetsOf(r) })),
+    ...commercialRows.map((r) => ({ commune: r.commune || null, purpose: r.purpose, propertyType: COMMERCIAL_FILTER_VALUE, count: Number(r.n), budgets: budgetsOf(r) })),
   ];
 }

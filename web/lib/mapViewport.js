@@ -45,6 +45,35 @@ const NON_FILTER_PARAMS = new Set(['page', 'sort', 'view', 'extent', ...MAP_BOUN
  */
 export const KINSHASA_DEFAULT_VIEW = { center: { lat: -4.355, lng: 15.3 }, zoom: 13 };
 
+/**
+ * Where /listings' map opens when no place is searched (2026-11-28, owner):
+ * the whole of Kinshasa, "a marketplace seen from above", so a visitor sees
+ * homes across every commune, never a guessed area or their GPS position.
+ * Framed from the top (owner's screenshot, 2026-11-28): the river bank,
+ * latitude `top`, sits right under the floating search bar on any screen
+ * height, so the city fills the phone below it and Brazzaville (all north of
+ * the river; the northernmost listing is at -4.300) is behind the bar
+ * (cityViewFor). Zoom 12, centred on the listings (lng 15.284, they lean to
+ * Ngaliema): on an iPhone it holds 97% of rentals and 95% of sales; 12.5
+ * held 83% / 76%, 13 64% / 47% (owner chose 12 to show as many "Voir N
+ * biens" as possible). `center` is the same view on an 812px phone, for a
+ * map that cannot measure itself. KINSHASA_DEFAULT_VIEW stays the projects
+ * map's view.
+ */
+export const KINSHASA_CITY_VIEW = { top: -4.292, center: { lat: -4.3981, lng: 15.284 }, zoom: 12 };
+
+/**
+ * The city view for a map `height` px tall whose floating controls cover its
+ * top `topInset` px: the centre that puts latitude `view.top` at the
+ * controls' bottom edge. Pure (Web Mercator, metres per pixel at the zoom).
+ */
+export function cityViewFor(view, height, topInset = 0) {
+  if (!Number.isFinite(view?.top) || !(height > 0)) return { center: view.center, zoom: view.zoom };
+  const metresPerPixel = (156543.03392 * Math.cos((view.top * Math.PI) / 180)) / 2 ** view.zoom;
+  const lat = view.top - ((height / 2 - topInset) * metresPerPixel) / 111320;
+  return { center: { lat, lng: view.center.lng }, zoom: view.zoom };
+}
+
 /** A searched commune opens this close — the whole commune, not the city. */
 export const COMMUNE_VIEW_ZOOM = 14;
 /** A searched quartier opens a step closer than its commune. */
@@ -118,6 +147,16 @@ export function viewForBounds(bounds, size, { padding = 48, minZoom = 11, maxZoo
  * phone out to Brazzaville (see KINSHASA_DEFAULT_VIEW). null = use the
  * city's default view.
  */
+/**
+ * Whether the opening view of this city depends on its listings' extent
+ * (cityResultsView). Kinshasa never does, so the map does not wait for an
+ * extent request there (2026-12-04: it cost a round trip on every opening).
+ */
+export function cityOpensOnExtent(ville) {
+  const city = findCity(ville);
+  return Boolean(city && city.name !== DEFAULT_CITY && cityEnvelope(city.name));
+}
+
 export function cityResultsView(ville, extent, size) {
   const city = findCity(ville);
   if (!city || city.name === DEFAULT_CITY || !extent) return null;
@@ -258,6 +297,30 @@ export function mapFilterQuery(params) {
  * names none. A radius of 'citywide' is an explicit "not this commune" and
  * names no place either.
  */
+/**
+ * Every commune the search names, `commune` first then `communes`
+ * ("Ngaliema ou Gombe"), each once, at most five (lib/searchQuery.js). Empty
+ * when the search widened to the whole city.
+ */
+export function chosenCommunes(params) {
+  if (readParam(params, 'radius') === 'citywide') return [];
+  const names = [readParam(params, 'commune'), ...String(readParam(params, 'communes') || '').split(',')]
+    .map((name) => String(name || '').trim())
+    .filter(Boolean);
+  return [...new Set(names)].slice(0, 5);
+}
+
+/**
+ * Several communes and no quartier or landmark: the map opens on the
+ * listings that match them (their extent), not on the whole city and not on
+ * the first commune alone (2026-12-03, owner review: "83 résultats" in the
+ * list, "454 biens sur la carte" at the city view).
+ */
+export function opensOnCommunes(params) {
+  if (chosenCommunes(params).length < 2) return false;
+  return !readParam(params, 'quartier') && !readParam(params, 'near');
+}
+
 export function locationTarget(params) {
   const commune = readParam(params, 'commune') || null;
   const quartier = readParam(params, 'quartier') || null;

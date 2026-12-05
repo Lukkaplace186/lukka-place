@@ -31,10 +31,13 @@ const SearchAlertConfirmModal = dynamic(() => import('./SearchAlertConfirmModal'
  *
  * Once saved, the button says so and links to the results.
  *
- * `entry` names the prompt in the sign-up funnel when it is not the plain
- * "Créer une alerte" (the feed card, the home search's bell, the alert page).
+ * `trigger` names the sign-up funnel entry a guest's prompt records
+ * (lib/signupFunnelRules.js entryForPromptTrigger): 'alert' by default,
+ * 'price_guide' on /combien-coute pages (PriceGuideAlert).
+ * `entry` overrides it for a prompt that is not the plain "Créer une
+ * alerte" (the feed card, the home search's bell, the alert page).
  */
-export default function QueryAlertButton({ query, label, className = '', fullWidth = false, entry = null, variant = 'primary' }) {
+export default function QueryAlertButton({ query, label, className = '', fullWidth = false, trigger = 'alert', entry = null, variant = 'primary' }) {
   const t = useT();
   const loggedIn = useIsLoggedIn();
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
@@ -84,7 +87,7 @@ export default function QueryAlertButton({ query, label, className = '', fullWid
         <AuthPromptModal
           open={showAuthPrompt}
           onClose={() => setShowAuthPrompt(false)}
-          trigger="alert"
+          trigger={trigger}
           entry={entry}
           next={`${href}&lkp_auth_return=alert`}
         />

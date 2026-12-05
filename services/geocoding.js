@@ -525,6 +525,10 @@ async function geocodeListingRow(row, options = {}) {
   const box = buildGeocodeQueries(row).length ? await areaBox(row, options) : null;
   for (const query of buildGeocodeQueries(row)) {
     const point = await geocodeQuery(query, { ...options, box });
+    // The padded box is a rectangle: Limete's reaches Masina. Google must
+    // also place the answer IN the commune (2026-11-27: 11 of 712 public
+    // points from this path were in another commune, #366 Limete in Masina).
+    if (point && !(await pointInCommune(point, row, options))) continue;
     if (point) return { ...point, query, how: 'geocoded' };
   }
   return null;
@@ -601,7 +605,7 @@ const CONTENT_LANGUAGE_ID = 20;
 async function geocodeStoredProperty(db, propertyId, { replace = false, ...options } = {}) {
   const { rows } = await db.query(
     `SELECT p.id, p.quartier, p.reference, p.latitude, p.longitude,
-            (to_jsonb(p) ->> 'development_id') AS development_id,
+            (to_jsonb(p.development_id) #>> '{}') AS development_id,
             (SELECT ac.name FROM property_amenities pa
                JOIN amenity_contents ac ON ac.amenity_id = pa.amenity_id AND ac.language_id = $2
               WHERE pa.property_id = p.id AND pa.amenity_id IN (SELECT amenity_id FROM location_communes)

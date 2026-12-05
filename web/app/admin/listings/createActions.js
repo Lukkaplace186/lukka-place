@@ -1,5 +1,6 @@
 'use server';
 
+import { keepQuartierAPlace } from '@/lib/quartierLandmark';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/adminSession';
 import { recordAudit } from '@/lib/adminAudit';
@@ -71,8 +72,11 @@ export async function adminCreateListingAction(formData) {
   const beds = intOrNull(formData.get('beds'));
   const bath = intOrNull(formData.get('bath'));
   const area = normaliseArea(formData.get('area'));
-  const quartier = String(formData.get('quartier') || '').trim().slice(0, 160) || null;
-  const reference = String(formData.get('reference') || '').trim().slice(0, 120) || null;
+  // The quartier keeps a place name; directions join the reference (lib/quartierLandmark.js).
+  const { quartier, reference } = keepQuartierAPlace(
+    String(formData.get('quartier') || '').trim().slice(0, 160) || null,
+    String(formData.get('reference') || '').trim().slice(0, 120) || null,
+  );
   const agentIdRaw = String(formData.get('agent_id') || '').trim();
   const publishNow = formData.get('publish_now') === 'on';
   const photos = photosFrom(formData);

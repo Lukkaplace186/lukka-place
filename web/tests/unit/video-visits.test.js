@@ -61,7 +61,7 @@ test('the owner’s payment warning is the exact sentence, on every video surfac
   assert.equal(fr.listings.waIntent.visitMode.warning, VIDEO_PAYMENT_WARNING_FR);
   assert.match(fr.account.visits.detail.videoConfirmed, /Ne versez aucun argent sur la seule base d’une vidéo\./);
   assert.match(read('components/VisitRequestDialog.js'), /enquiry\.visitMode\.warning/);
-  assert.match(read('components/WhatsAppIntentSheet.js'), /listings\.waIntent\.visitMode\.warning/);
+  assert.match(read('components/WhatsAppIntentPanel.js'), /listings\.waIntent\.visitMode\.warning/);
   assert.match(read('components/EnquiryCard.js'), /enquiry\.visitMode\.warning/);
 });
 
@@ -71,7 +71,7 @@ test('the WhatsApp chooser’s video visit is its own intent and counts as a vis
   assert.equal(contactIntentGroup('video_visit'), 'visit');
   // The engine reads this sentence back (services/listingEnquiry.js enquiryIntent).
   assert.match(intentQuestionFr('video_visit'), /^Je souhaite visiter ce bien par appel vidéo WhatsApp\./);
-  const sheet = read('components/WhatsAppIntentSheet.js');
+  const sheet = read('components/WhatsAppIntentSheet.js') + read('components/WhatsAppIntentPanel.js');
   assert.match(sheet, /intent === 'visit' && videoOffered/, 'the second step only when the agent takes video visits');
   assert.match(sheet, /data\?\.videoVisits === true/, 'unknown is no second step');
 });

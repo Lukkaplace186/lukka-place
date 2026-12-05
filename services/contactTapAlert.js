@@ -278,67 +278,97 @@ async function alertAgentOfTap({
     const customer = customerLabel({ name, phone });
     if (phone) leadForCustomer({ alertId, propertyId: id, agentId: listing.agent_id, name, phone });
 
-    const chakra = require('./chakra');
-    let channel = null;
-    // Outside the agent's 24 h window: CONTACT_TAP_TEMPLATE
-    // (`client_vous_contacte_agent`: agent, which button, listing; quick
-    // replies « Oui, on s'est parlé » / « Non, rien reçu » = the same payloads).
-    // eslint-disable-next-line global-require
-    const { sendTemplateOutsideWindow, firstName } = require('./templateOutsideWindow');
-    // A visit request outside the window: CONTACT_TAP_VISIT_TEMPLATE when
-    // approved (draft `client_veut_visiter_agent`: agent, listing; quick
-    // replies « Visite fixée » / « J'ai répondu » / « Rien reçu » = the three
-    // payloads), so the appointment can be answered from a cold chat too.
-    // Unset → the two-button template below, intent in {{3}}.
-    // A video visit rides the same template, the mode written after the listing.
-    if (VISIT_INTENTS.includes(wanted) && await sendTemplateOutsideWindow({
-      to,
-      envName: 'CONTACT_TAP_VISIT_TEMPLATE',
-      bodyParams: [
-        firstName(listing.agent_name, 'cher partenaire'),
-        [
-          wanted === 'video_visit' ? `${listingLabel(listing, id)} · par appel vidéo` : listingLabel(listing, id),
-          customer ? `client : ${customer}` : null,
-        ].filter(Boolean).join(' · '),
-      ],
-      buttons: buttons(alertId, kind, wanted),
-      label: `contact tap #${alertId} (visit)`,
-      now,
-    })) {
-      channel = 'template';
-    }
-    if (!channel && await sendTemplateOutsideWindow({
-      to,
-      envName: 'CONTACT_TAP_TEMPLATE',
-      // {{3}} follows "pour :" — the customer's intent leads when they chose one.
-      bodyParams: [
-        firstName(listing.agent_name, 'cher partenaire'),
-        kind === 'call' ? 'Appeler' : 'WhatsApp',
-        [
-          wanted ? `${INTENT_PURPOSE[wanted]} — ${listingLabel(listing, id)}` : listingLabel(listing, id),
-          customer ? `client : ${customer}` : null,
-        ].filter(Boolean).join(' · '),
-      ],
-      // The approved template has two quick replies: never the visit button.
-      buttons: buttons(alertId, kind),
-      label: `contact tap #${alertId}`,
-      now,
-    })) {
-      channel = 'template';
-    }
-    if (!channel) try {
-      await chakra.sendInteractiveButtons(to, alertText({ listing, propertyId: id, kind, intent: wanted, customer }), buttons(alertId, kind, wanted));
-      channel = 'buttons';
-    } catch (err) {
-      console.warn(`[contact-tap] alert #${alertId}: interactive failed (${err.message}) — plain text`);
-      try {
-        await chakra.sendWhatsAppMessage(to, alertText({
-          listing, propertyId: id, kind, intent: wanted, withQuestion: false, customer,
-        }), { previewUrl: true });
-        channel = 'text';
-      } catch (textErr) {
-        console.error(`[contact-tap] alert #${alertId} to ${to} failed: ${textErr.message}`);
+    // App first (2026-12-05): an agent with the Lukka Place app gets a push;
+    // no app → today's WhatsApp alert, unchanged. A push carries no answer
+    // buttons, so the reply-rate counts only WhatsApp-alerted contacts.
+    const sendTapWhatsApp = async () => {
+      const chakra = require('./chakra');
+      let channel = null;
+      // Outside the agent's 24 h window: CONTACT_TAP_TEMPLATE
+      // (`client_vous_contacte_agent`: agent, which button, listing; quick
+      // replies « Oui, on s'est parlé » / « Non, rien reçu » = the same payloads).
+      // eslint-disable-next-line global-require
+      const { sendTemplateOutsideWindow, firstName } = require('./templateOutsideWindow');
+      // A visit request outside the window: CONTACT_TAP_VISIT_TEMPLATE when
+      // approved (draft `client_veut_visiter_agent`: agent, listing; quick
+      // replies « Visite fixée » / « J'ai répondu » / « Rien reçu » = the three
+      // payloads), so the appointment can be answered from a cold chat too.
+      // Unset → the two-button template below, intent in {{3}}.
+      // A video visit rides the same template, the mode written after the listing.
+      if (VISIT_INTENTS.includes(wanted) && await sendTemplateOutsideWindow({
+        to,
+        envName: 'CONTACT_TAP_VISIT_TEMPLATE',
+        bodyParams: [
+          firstName(listing.agent_name, 'cher partenaire'),
+          [
+            wanted === 'video_visit' ? `${listingLabel(listing, id)} · par appel vidéo` : listingLabel(listing, id),
+            customer ? `client : ${customer}` : null,
+          ].filter(Boolean).join(' · '),
+        ],
+        buttons: buttons(alertId, kind, wanted),
+        label: `contact tap #${alertId} (visit)`,
+        now,
+      })) {
+        channel = 'template';
       }
+      if (!channel && await sendTemplateOutsideWindow({
+        to,
+        envName: 'CONTACT_TAP_TEMPLATE',
+        // {{3}} follows "pour :" — the customer's intent leads when they chose one.
+        bodyParams: [
+          firstName(listing.agent_name, 'cher partenaire'),
+          kind === 'call' ? 'Appeler' : 'WhatsApp',
+          [
+            wanted ? `${INTENT_PURPOSE[wanted]} — ${listingLabel(listing, id)}` : listingLabel(listing, id),
+            customer ? `client : ${customer}` : null,
+          ].filter(Boolean).join(' · '),
+        ],
+        // The approved template has two quick replies: never the visit button.
+        buttons: buttons(alertId, kind),
+        label: `contact tap #${alertId}`,
+        now,
+      })) {
+        channel = 'template';
+      }
+      if (!channel) try {
+        await chakra.sendInteractiveButtons(to, alertText({ listing, propertyId: id, kind, intent: wanted, customer }), buttons(alertId, kind, wanted));
+        channel = 'buttons';
+      } catch (err) {
+        console.warn(`[contact-tap] alert #${alertId}: interactive failed (${err.message}) — plain text`);
+        try {
+          await chakra.sendWhatsAppMessage(to, alertText({
+            listing, propertyId: id, kind, intent: wanted, withQuestion: false, customer,
+          }), { previewUrl: true });
+          channel = 'text';
+        } catch (textErr) {
+          console.error(`[contact-tap] alert #${alertId} to ${to} failed: ${textErr.message}`);
+        }
+      }
+      if (!channel) throw new Error('no WhatsApp alert went');
+      return channel;
+    };
+    let channel = null;
+    try {
+      // eslint-disable-next-line global-require
+      const outcome = await require('./pushNotify').pushFirst({
+        userType: 'agent',
+        agentId: listing.agent_id,
+        phone: to,
+        kind: 'contact_tap',
+        refId: alertId,
+        title: wanted && VISIT_INTENTS.includes(wanted) ? 'Un client veut visiter votre bien' : 'Un client vous contacte',
+        body: [
+          kind === 'call' ? 'Appel' : 'WhatsApp',
+          wanted ? INTENT_PURPOSE[wanted] : null,
+          listingLabel(listing, id),
+          customer ? `client : ${customer}` : null,
+        ].filter(Boolean).join(' · '),
+        url: '/compte/agent/demandes',
+        sendWhatsApp: sendTapWhatsApp,
+      });
+      channel = outcome.pushed ? 'push' : outcome.whatsapp;
+    } catch (err) {
+      console.error(`[contact-tap] alert #${alertId}: ${err.message}`);
     }
     dbService.markContactTapAlertSent(alertId, channel);
     console.log(

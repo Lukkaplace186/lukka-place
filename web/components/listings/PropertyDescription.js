@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { getT } from '@/lib/i18n/server';
 import { listingFeatures } from '@/lib/descriptionParser';
+import { withoutEquipmentRepeats } from '@/lib/equipmentOverlap';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import ReadMoreText from './ReadMoreText';
 
@@ -42,7 +43,11 @@ import ReadMoreText from './ReadMoreText';
  */
 export default async function PropertyDescription({ listing }) {
   const t = await getT();
-  const { items, source } = listingFeatures(listing, t);
+  const features = listingFeatures(listing, t);
+  // A bullet the "Équipements" chips already say ("Courant prépayé" beside
+  // "Compteur Cash Power (prépayé)") is said once, by the chip (2026-12-03).
+  const items = withoutEquipmentRepeats(features.items, listing);
+  const { source } = features;
 
   if (!items.length && !listing.description) return null;
 

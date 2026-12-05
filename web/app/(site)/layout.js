@@ -6,10 +6,8 @@ import SitePageViewTracker from '@/components/SitePageViewTracker';
 import SignupNudge from '@/components/SignupNudge';
 import SiteShell from '@/components/SiteShell';
 import Footer from '@/components/Footer';
-import AppTabBar from '@/components/AppTabBar';
-import AppTopBar from '@/components/app/AppTopBar';
-import AppMotion from '@/components/app/AppMotion';
-import AppPullToRefresh from '@/components/app/AppPullToRefresh';
+// The app's chrome loads on demand, only in app mode (components/app/AppChrome.js).
+import { AppPullToRefresh, AppTabBar, AppTopBar } from '@/components/app/AppChrome';
 import { isAppRequest } from '@/lib/appMode';
 import FavoriteResumeHandler from '@/components/FavoriteResumeHandler';
 import AccountLimitNotice from '@/components/AccountLimitNotice';
@@ -67,8 +65,29 @@ import { I18nProvider } from '@/lib/i18n/client';
  * own instead, which is what keeps admin copy out of a public visitor's
  * payload.
  */
+/*
+ * Whole namespaces every public page's client components use, plus dot-path
+ * SUBTREES of the big ones (lib/i18n/messageSubset.js, 2026-11-21): the shell
+ * needs three `account.limits.*` strings, the card's "Appeler", the phone
+ * field's five labels, the sign-up nudge and two chat labels — not the ~60 KB
+ * of `account`, `auth`, `chat` and `home` copy that rode along in every public
+ * page's HTML. The rest ships from the layout of the section that renders it:
+ * `home` from (home)/, `account` + `auth` from compte/ and favoris/, `chat`
+ * from messages/, `auth` from mot-de-passe-oublie/. `about`, `contact` and
+ * `updates` are read only by Server Components (getT holds the whole
+ * dictionary), so they no longer ship at all.
+ * tests/unit/i18n-namespaces.test.js checks every key the browser can resolve
+ * under each layout against these lists, subtrees included.
+ */
+// On the app branch (production), auth.whatsappSignIn, auth.errors.phoneInvalid and chat.verified
+// are shipped for the WhatsApp sign-in form in AuthPromptModal and the app verified mark.
 const SITE_NAMESPACES = [
-  'appShell', 'home', 'about', 'contact', 'breadcrumb', 'listings', 'enquiry', 'account', 'search', 'auth', 'updates', 'chat',
+  'appShell', 'breadcrumb', 'listings', 'enquiry', 'search',
+  'account.limits', 'account.requests.call', 'account.move.steps.reasons',
+  'auth.nudge', 'auth.phoneNumber', 'auth.phonePlaceholder', 'auth.countryCode', 'auth.searchCountry', 'auth.noCountryFound',
+  'chat.inbox.unreadLabel', 'chat.cta', 'chat.errors',
+  'home.search', 'home.exploreCommunes', 'home.popularCommunes',
+  'auth.whatsappSignIn', 'auth.errors.phoneInvalid', 'chat.verified',
 ];
 // `projects` ships from app/(site)/projets/layout.js only.
 
@@ -81,9 +100,11 @@ export default async function SiteLayout({ children }) {
   const welcome = welcomeFromCookie((await cookies()).get(WELCOME_COOKIE)?.value);
 
   // Inside the store app (lib/appModeRules.js): the app's top bar and tab bar
-  // instead of the website's header and footer, the motion provider, and the
-  // display serif. The website is drawn exactly as before.
-  const Chrome = app ? AppMotion : Passthrough;
+  // instead of the website's header and footer. The website is drawn exactly
+  // as before. The motion provider no longer wraps every app page
+  // (2026-12-03): only the screens that use the library load it
+  // (AppFilterSheet, AppVisitBooking, AppSavedScreen, AppChatList).
+  const Chrome = Passthrough;
 
   return (
     <I18nProvider locale={locale} messages={messages}>

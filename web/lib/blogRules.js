@@ -118,6 +118,12 @@ export function parseInline(line) {
  *              written "libellé | texte" (2 to 4, side by side) and buttons
  *              written as a line holding only a [lien](/chemin) (1 to 3;
  *              the first is the main one).
+ *   video      url="https://youtube.com/shorts/…" (or youtube=<id>), titre,
+ *              format=vertical|horizontal — one of OUR YouTube videos played
+ *              in the article (2026-12-04, owner: each « RDC expliquée » Short
+ *              becomes a guide with the Short on top). One line. A /shorts/
+ *              link is vertical unless format= says otherwise. Played from
+ *              youtube-nocookie.com, loaded lazily.
  *
  * Anywhere in text, "[6]" (a number in brackets, not a link) is drawn as a
  * superscript reference to the article's numbered sources.
@@ -126,8 +132,38 @@ export function parseInline(line) {
  * as nothing in public and as a warning in the console preview, and
  * bodyProblems() lists them so saving or importing refuses the body.
  */
-export const DIRECTIVES = ['tableau', 'chiffres', 'graphique', 'astuce', 'attention', 'info', 'citation', 'prix', 'annonces', 'calculateur', 'chronologie', 'engagement'];
-const ONE_LINE = new Set(['prix', 'annonces', 'calculateur']);
+export const DIRECTIVES = ['tableau', 'chiffres', 'graphique', 'astuce', 'attention', 'info', 'citation', 'prix', 'annonces', 'calculateur', 'chronologie', 'engagement', 'video'];
+const ONE_LINE = new Set(['prix', 'annonces', 'calculateur', 'video']);
+
+/**
+ * A YouTube link or bare id → { id, short } (short = a /shorts/ link), or null.
+ * Accepts youtube.com/shorts/ID, youtube.com/watch?v=ID, youtu.be/ID,
+ * youtube.com/embed/ID and an 11-character id; anything else is refused.
+ */
+export function youtubeVideo(value) {
+  const text = String(value || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(text)) return { id: text, short: false };
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www\.|m\.)/, '');
+  let id = null;
+  let short = false;
+  if (host === 'youtu.be') id = url.pathname.slice(1);
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const shorts = url.pathname.match(/^\/shorts\/([^/]+)/);
+    const embed = url.pathname.match(/^\/embed\/([^/]+)/);
+    if (shorts) {
+      id = shorts[1];
+      short = true;
+    } else if (embed) id = embed[1];
+    else if (url.pathname === '/watch') id = url.searchParams.get('v');
+  }
+  return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { id, short } : null;
+}
 /** `:::calculateur type=…` — the interactive tools an article can embed. */
 export const CALCULATORS = ['garantie'];
 const CALLOUT_TONES = { astuce: 'tip', attention: 'warning', info: 'info' };
@@ -354,6 +390,13 @@ function directiveBlock(name, attrs, inner) {
       if (panel.error) return invalid(name, panel.error);
       return { panel: { eyebrow: attrs.surtitre || null, title, parts: panel.parts } };
     }
+    case 'video': {
+      const video = youtubeVideo(attrs.url || attrs.youtube);
+      if (!video) return invalid(name, 'url="https://youtube.com/shorts/…" ou youtube=<identifiant de 11 caractères>');
+      const format = attrs.format ? attrs.format.toLowerCase() : video.short ? 'vertical' : 'horizontal';
+      if (!['vertical', 'horizontal'].includes(format)) return invalid(name, 'format=vertical ou format=horizontal');
+      return { video: { provider: 'youtube', id: video.id, vertical: format === 'vertical', title } };
+    }
     default:
       return invalid(name, 'bloc inconnu');
   }
@@ -469,7 +512,7 @@ function wordsOf(b) {
   if (b.chart) return [b.chart.title, ...b.chart.points.map((pt) => pt.label)].join(' ');
   if (b.callout) return [b.callout.title, ...b.callout.blocks.map(wordsOf)].join(' ');
   if (b.quote) return blockText(b.quote.text);
-  if (b.calculator || b.prices || b.listings) return '';
+  if (b.calculator || b.prices || b.listings || b.video) return '';
   if (b.timeline) return b.timeline.items.map((it) => `${it.title || ''} ${blockText(it.text)}`).join(' ');
   if (b.panel) {
     return [b.panel.title, ...b.panel.parts.map((part) => (part.p ? blockText(part.p) : (part.cards || part.buttons).map((c) => `${c.label || ''} ${blockText(c.text)}`).join(' ')))].join(' ');

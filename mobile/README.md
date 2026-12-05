@@ -112,6 +112,15 @@ Gradle 8.14 needs **JDK 21** (Android Studio's own Java 25 is too new):
 - **Output**: `android/app/build/outputs/bundle/release/app-release.aab`.
   Raise `versionCode` in `android/app/build.gradle` for every upload (Play
   refuses a number it has seen); `versionName` is what people see.
+- **Version 1 (2026-11-30) closed on launch**: `MainActivity.java` was never in git — the root
+  `.gitignore` line `lukkaplace/` also matched `com/lukkaplace/app/` (now `/lukkaplace/`). A
+  checkout without it builds an app with no start screen (`ClassNotFoundException`). Version 2
+  (`versionCode 2`, 1.0.1) restores it and carries `google-services.json` (git-ignored, from the
+  owner's Downloads). Check every build on the emulator before uploading: `emulator -avd LukkaTest`,
+  `adb install`, then `adb logcat -b crash`.
+- **Status bar**: inside the app the page is served without `viewport-fit=cover` (web
+  `app/layout.js` generateViewport, by the `LukkaPlaceApp` user agent), so Capacitor keeps it
+  between Android's status and navigation bars; iOS uses `ios.contentInset: "always"`.
 - **Test build without the stores**: `npm run build:android:debug` gives an
   APK (`android/app/build/outputs/apk/debug/app-debug.apk`) for a phone or the
   emulator (`adb install -r …`).
@@ -137,6 +146,55 @@ wording, no export-encryption question), icons and splash, and
 5. In Firebase → Project settings → Cloud Messaging → Apple app: upload the
    APNs key (.p8) from the Apple developer account.
 6. Product → Archive → upload to App Store Connect / TestFlight.
+
+## iPhone build with Codemagic (no Mac needed)
+
+Since 2026-12-02 the iPhone app is built by Codemagic on its Macs, from the
+`codemagic.yaml` at the repo root (workflow `ios-testflight`), and sent to
+TestFlight. Already in the project (no Xcode clicks needed): the
+FirebaseMessaging Swift package on the App target, a `GoogleService-Info.plist`
+reference in the App resources (the file itself is written by the build from a
+secret), `App/App.entitlements` with push (`aps-environment`), a shared `App`
+scheme. The build number is Codemagic's build counter.
+
+One-time setup (owner):
+
+1. **App Store Connect API key**: App Store Connect → Users and Access →
+   Integrations → App Store Connect API → Team Keys → generate, role **App
+   Manager**. Note the Issuer ID and Key ID, download the `.p8` (once only).
+2. **Codemagic**: sign up with GitHub, add the `lukka-place` repository.
+   Team settings → Integrations → Developer Portal → Connect: name it exactly
+   `lukka_place_asc`, paste the Issuer ID and Key ID, upload the `.p8`.
+3. **Firebase config secret**: the app's Environment variables → add
+   `GOOGLE_SERVICE_INFO_PLIST`, value = the contents of
+   `%USERPROFILE%\lukka-app-keys\GoogleService-Info.plist.base64.txt`, group
+   `firebase_ios`, **Secure** ticked.
+4. **Push on iPhone**: Apple Developer → Keys → + → tick **Apple Push
+   Notifications service (APNs)** → download the `.p8`; Firebase → Project
+   settings → Cloud Messaging → Apple app → APNs Authentication Key → upload it
+   with its Key ID and your Team ID.
+5. Start a build: Codemagic → the app → Start new build → branch
+   `feat/app-design-customer`, workflow `iPhone → TestFlight`. ~15–20 min; the
+   build then appears in App Store Connect → TestFlight after Apple's
+   processing (often 10–30 min more).
+
+## Native feel, version 1.0.2 (2026-12-03)
+
+What needs a new store build (the rest of that pass is web, live on deploy):
+
+- **iPhone status bar**: `App/MainViewController.swift` (the storyboard's
+  view controller) keeps the web view below the status bar on a white band.
+  With `ios.contentInset: "always"` alone the page started below the clock
+  but scrolled under it. Dark clock text (`UIStatusBarStyleDarkContent`) and a
+  light-only app (`UIUserInterfaceStyle Light`) in Info.plist. The root view
+  no longer bounces past its ends.
+- **Haptics**: `@capacitor/haptics` 8.0.2 (`npx cap sync` registers it on
+  both sides); the site calls it through `appHaptic` (web lib/appBridge.js).
+  An app installed before 1.0.2 simply has none.
+- **Launch screen**: shown until the page has drawn (web
+  components/AppLaunchReady.js, `offline.html` too), 6 s at most.
+
+Version 1.0.2 on both (Android versionCode 3).
 
 ## Store review notes
 

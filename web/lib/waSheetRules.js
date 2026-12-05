@@ -12,7 +12,11 @@
  *   pm2 logs lukka-place-web --lines 20000 --nostream | grep -E '\[(wa-sheet|lead-click)\]'
  * No table, no free text, no visitor identifier.
  */
-export const WA_SHEET_STEPS = ['open', 'choose'];
+// others_shown / others_open (2026-11-29): the other agencies' listings after
+// « Oui, c'est envoyé » (components/WhatsAppIntentSheet.js) were shown / one opened.
+// alert_shown / alert_tap (2026-12-01): the « nouveaux biens comme celui-ci »
+// alert offer on the same card was shown / tapped (components/ReturnAlertOffer.js).
+export const WA_SHEET_STEPS = ['open', 'choose', 'others_shown', 'others_open', 'alert_shown', 'alert_tap'];
 const PLACEMENTS = ['card', 'listing_desktop', 'listing_mobile_bar', 'map_card'];
 
 /** The browser kind from a User-Agent: in-app browsers are where a tap can be swallowed. */
@@ -33,4 +37,54 @@ export function sanitizeWaSheetEvent(body) {
     placement: PLACEMENTS.includes(body.placement) ? body.placement : null,
     listingId: Number.isInteger(listingId) && listingId > 0 ? listingId : null,
   };
+}
+
+/**
+ * Which app an Android "webview" visitor is inside (2026-12-01). From
+ * 2026-11-27 a third of the WhatsApp sheet's opens came from plain Android
+ * web views — 28 of their 35 taps from Facebook ads, yet not Facebook's own
+ * in-app browser — and only ~24 % of those opens led to a choice (67 % in a
+ * browser). This names the host so we know whether WhatsApp can even open
+ * there. Only for userAgentKind 'webview'; never the full user agent, never
+ * a device model, nothing about the person:
+ *   1. a known app mark in the user agent;
+ *   2. the X-Requested-With header Android web views send with the host
+ *      app's package name (e.g. com.facebook.lite), when it looks like one;
+ *   3. otherwise up to two extra product tokens after "wv)" that are not
+ *      the standard WebKit/Chrome ones, else 'unknown'.
+ */
+const KNOWN_HOSTS = [
+  [/FBAN\/EMA|FBLC|FB_IAB\/FB4L/i, 'facebook_lite'],
+  [/MessengerLite|FB_IAB\/MESSENGER_LITE/i, 'messenger_lite'],
+  [/Orca-Android|FB_IAB\/MESSENGER|Messenger/i, 'messenger'],
+  [/AudienceNetwork|FBAudienceNetwork/i, 'audience_network'],
+  [/Snapchat/i, 'snapchat'],
+  [/Pinterest/i, 'pinterest'],
+  [/Telegram/i, 'telegram'],
+  [/LinkedInApp/i, 'linkedin'],
+  [/Twitter|TwitterAndroid/i, 'x'],
+  [/\bLine\//, 'line'],
+  [/GSA\//, 'google_app'],
+  [/OPR\/|Opera/i, 'opera'],
+  [/UCBrowser/i, 'ucbrowser'],
+  [/MiuiBrowser/i, 'miui_browser'],
+  [/HeyTapBrowser/i, 'heytap'],
+  [/PHX\//, 'phoenix'],
+  [/LukkaPlaceApp/, 'lukka_app'],
+];
+const STANDARD_TOKENS = new Set(['Mozilla', 'AppleWebKit', 'Version', 'Chrome', 'Mobile', 'Safari']);
+const PACKAGE_RE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,6}$/i;
+
+export function webviewHost(ua, requestedWith = null) {
+  const text = String(ua || '');
+  if (userAgentKind(text) !== 'webview') return null;
+  for (const [re, name] of KNOWN_HOSTS) if (re.test(text)) return name;
+  const pkg = String(requestedWith || '').trim();
+  if (pkg && pkg.length <= 80 && PACKAGE_RE.test(pkg)) return pkg.toLowerCase();
+  const after = text.split(/; wv\)/)[1] || '';
+  const extra = [...after.matchAll(/([A-Za-z][\w.-]{1,30})\/[\w.]+/g)]
+    .map((m) => m[1])
+    .filter((name) => !STANDARD_TOKENS.has(name))
+    .slice(0, 2);
+  return extra.length ? extra.join('+') : 'unknown';
 }

@@ -82,7 +82,11 @@ test('with a zone, the list covers the whole zone and the listings read narrows 
   assert.match(map, /<MapZoneDraw map=\{mapReady \? mapInstance : null\} zone=\{urlZone\} onZone=\{setZone\} enabled=\{zoneDraw\} \/>/);
   // The map can be rebuilt after a filter change: the drawing layer gets the current one.
   assert.match(map, /mapRef\.current = map;\s*setMapInstance\(map\);/);
-  assert.match(read('components/ListingsSplitView.js'), /zoneDraw=\{appMode\}/, 'the pencil is the app’s');
+  // The pencil is on in the app and on the website (2026-11-27); a drawn zone
+  // has its own chip that clears the zone with the box it set.
+  assert.match(read('components/ListingsSplitView.js'), /\n\s*zoneDraw\r?\n/, 'the pencil is on everywhere');
+  const chips = read('components/ActiveFilterChips.js');
+  assert.match(chips, /hrefWithoutKeys\(params, \[ZONE_PARAM, \.\.\.MAP_BOUNDS_PARAMS, 'page'\]\)/);
 });
 
 test('the drawing layer takes the touch, never scrolls the page, and the pencil can be made private again', () => {
@@ -120,11 +124,21 @@ test('map chips and result sheet: one-tap amenities, and a sheet that lists only
   }
 });
 
-test('the zone line follows the drawing: a solid brand-blue line, enough corners to trace it', () => {
+test('the zone follows the drawing: shaded inside, a solid dark edge, enough corners to trace it', () => {
   assert.ok(MAX_ZONE_POINTS >= 48, 'enough corners for the line to read as what was drawn');
   const draw = read('components/MapZoneDraw.js');
-  assert.match(draw, /const ZONE_BLUE = '#1E3AA8';/, 'the action blue, repeated as a hex for Google');
-  assert.match(draw, /strokeColor: ZONE_BLUE,\s*strokeOpacity: 1,\s*strokeWeight: 3\.5,/, 'a solid line on the map');
+  assert.match(draw, /const ZONE_BLUE = '#1E3AA8';/, 'the action blue, repeated as a hex for Google (the stroke while drawing)');
+  // 2026-11-27 (owner): the zone in force is an area with its borders — grey inside, a dark edge.
+  assert.match(draw, /fillColor: ZONE_SHADE, fillOpacity: 0\.18/, 'the inside is visibly shaded');
+  assert.match(draw, /strokeColor: ZONE_EDGE,\s*strokeOpacity: 1,\s*strokeWeight: 3,/, 'a solid edge on the map');
+  assert.match(draw, /const ZONE_EDGE = ZONE_BLUE;/, 'the edge is the brand blue (owner, 2026-11-27)');
+  // The zone reaches the address bar before the map moves, so the map's own
+  // "area changed" update (which copies window.location) keeps it.
+  const map = read('components/ListingsMap.js');
+  assert.match(map, /window\.history\.replaceState\(window\.history\.state, '', next\);\s*router\.replace\(next, \{ scroll: false \}\);/);
+  // And the map frames the zone from the URL itself, so a re-render, a reload
+  // or a shared link still opens on the shape, not on the wider box.
+  assert.match(map, /fitTo\(mapInstance, padBounds\(zoneBounds\(urlZone\), 0\.04\)\);/);
   assert.doesNotMatch(draw, /strokeDasharray|repeat: '/, 'no dashes, on the map or while drawing');
   // A wobbly stroke keeps its wobble: the corners kept are points of the stroke itself.
   const wobbly = Array.from({ length: 240 }, (_, i) => {
@@ -159,9 +173,92 @@ test('app home: the rental market in figures and the card slot fed by guides and
   assert.doesNotMatch(slot, /blog|article\./i);
   assert.match(slot, /if \(!items\.length\) return null;/);
   const home = read('components/AppHomeTop.js');
-  assert.match(home, /<HomeMarketExplorer communes=\{market\} note=\{t\('home\.market\.note'\)\} \/>/, 'the website’s own block and figures');
+  // 2026-12-04 (later the same day, owner): the market is the rent dashboard
+  // shared with the price screen and the website (MarketDashboard), after the
+  // guides and news.
+  assert.match(home, /<MarketDashboard communes=\{market\} note=\{t\('home\.market\.note'\)\} entry="app_home_market" alert=\{false\} \/>/, 'one button on the app home (2026-12-05)');
   assert.match(home, /\{market\.length \? \(/, 'nothing when the price guide has no commune to speak for');
+  assert.ok(home.indexOf('<AppPromoCarousel') < home.indexOf('<MarketDashboard'), 'guides before the prices');
   const page = read('app/(site)/(home)/page.js');
   assert.match(page, /marketCommunes\(guides, \{ label: communeLabel, keep: \(commune\) => cityOfCommune\(commune\) === DEFAULT_CITY \}\)/);
   for (const dict of [fr, en]) for (const key of ['marketAll', 'promoTitle', 'promoGuide', 'promoNews']) assert.ok(dict.appShell.home[key], key);
+});
+
+test('the phone map strip draws only the cards near the middle (iOS crash 2026-11-27)', () => {
+  const src = readFileSync(path.join(process.cwd(), 'components/MapCardCarousel.js'), 'utf8');
+  assert.match(src, /export const CARD_WINDOW = 2;/);
+  assert.match(src, /Math\.abs\(index - centreIndex\) > CARD_WINDOW && !active/);
+});
+
+test('a pin tap jumps to its card instead of gliding through the others', () => {
+  const src = readFileSync(path.join(process.cwd(), 'components/MapCardCarousel.js'), 'utf8');
+  assert.match(src, /scroller\.scrollTo\(\{ left, behavior: 'auto' \}\)/);
+  assert.doesNotMatch(src, /behavior: reduce \? 'auto' : 'smooth'/);
+});
+
+test('a pin blurred over the zone line is drawn inside it, at the same distance when it fits', async () => {
+  const { keepPinInZone, pointInZone } = await import('@/lib/mapZone');
+  // A 2.2 km square; the real point 100 m inside its east edge.
+  const zone = [{ lat: -4.31, lng: 15.30 }, { lat: -4.31, lng: 15.32 }, { lat: -4.33, lng: 15.32 }, { lat: -4.33, lng: 15.30 }];
+  const real = { lat: -4.32, lng: 15.3191 };
+  const drawn = { lat: -4.32, lng: 15.3221 }; // ~330 m east: outside
+  const kept = keepPinInZone(zone, real, drawn);
+  assert.ok(pointInZone(zone, kept));
+  const km = (a, b) => Math.hypot((a.lat - b.lat) * 111.32, (a.lng - b.lng) * 111.32 * Math.cos(a.lat * Math.PI / 180));
+  assert.ok(Math.abs(km(real, kept) - km(real, drawn)) < 0.01, 'the blur keeps its size');
+  assert.deepEqual(keepPinInZone(zone, real, drawn), kept, 'deterministic');
+  // Inside already, no zone, or a real point outside: unchanged.
+  const inside = { lat: -4.321, lng: 15.31 };
+  assert.equal(keepPinInZone(zone, real, inside), inside);
+  assert.equal(keepPinInZone(null, real, drawn), drawn);
+  // A zone narrower than the blur: pulled towards the real point, just inside.
+  const thin = [{ lat: -4.3200, lng: 15.300 }, { lat: -4.3200, lng: 15.301 }, { lat: -4.3205, lng: 15.301 }, { lat: -4.3205, lng: 15.300 }];
+  const pulled = keepPinInZone(thin, { lat: -4.3202, lng: 15.3005 }, { lat: -4.3232, lng: 15.3005 });
+  assert.ok(pointInZone(thin, pulled));
+});
+
+test('the map draws pins through keepPinInZone while a zone is on', () => {
+  const src = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(src, /zone \? keepPinInZone\(zone, \{ lat: r\.lat, lng: r\.lng \}, spread\) : spread/);
+});
+
+test('zoomed out, tags are slimmer; a tap on a pile zooms into it (2026-11-28)', async () => {
+  const { inPile, SLIM_TAG_MAX_ZOOM, PILE_ZOOM_LIMIT } = await import('@/lib/mapPinLayer');
+  const tag = { left: 0, top: 0, right: 40, bottom: 20 };
+  assert.equal(inPile(tag, [{ left: 20, top: 0, right: 60, bottom: 20 }]), true, 'half covered');
+  assert.equal(inPile(tag, [{ left: 35, top: 0, right: 75, bottom: 20 }]), false, 'a corner overlap is still tappable');
+  assert.equal(inPile(tag, []), false);
+  assert.equal(SLIM_TAG_MAX_ZOOM, 14);
+  assert.equal(PILE_ZOOM_LIMIT, 17);
+  const css = readFileSync(path.join(process.cwd(), 'app/globals.css'), 'utf8');
+  assert.match(css, /\.lkp-layer\[data-scale='far'\] \.lkp-pin__body \{[^}]*height: 19px;[^}]*font-size: 11px;/);
+  const layer = readFileSync(path.join(process.cwd(), 'lib/mapPinLayer.js'), 'utf8');
+  assert.match(layer, /if \(handlers\.onPile && this\.#buried\(entry\)\) handlers\.onPile\(entry\.pin\);/);
+  assert.match(readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8'), /map\.setZoom\(Math\.min\(Math\.round\(map\.getZoom\(\) \?\? 13\) \+ PILE_ZOOM_STEP, PILE_ZOOM_LIMIT\)\)/);
+});
+
+test('the map opens on the whole city when no place is searched (2026-11-28, owner)', async () => {
+  const { KINSHASA_CITY_VIEW, KINSHASA_DEFAULT_VIEW } = await import('@/lib/mapViewport');
+  assert.deepEqual(KINSHASA_CITY_VIEW, { top: -4.292, center: { lat: -4.3981, lng: 15.284 }, zoom: 12 });
+  const { cityViewFor } = await import('@/lib/mapViewport');
+  // An 812px phone with the controls down to 96px: the measured view.
+  const tall = cityViewFor(KINSHASA_CITY_VIEW, 812, 96);
+  assert.ok(Math.abs(tall.center.lat - KINSHASA_CITY_VIEW.center.lat) < 0.002, String(tall.center.lat));
+  // A shorter screen (Safari's bars): the centre moves north so the top stays put.
+  assert.ok(cityViewFor(KINSHASA_CITY_VIEW, 690, 96).center.lat > tall.center.lat);
+  assert.deepEqual(cityViewFor(KINSHASA_CITY_VIEW, 0, 96), { center: KINSHASA_CITY_VIEW.center, zoom: 12 });
+  const mapSrc = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(mapSrc, /if \(!Number\.isInteger\(framed\.zoom\)\) map\.setOptions\(\{ isFractionalZoomEnabled: true \}\);/);
+  assert.match(mapSrc, /if \(map\.get\('isFractionalZoomEnabled'\)\) map\.setOptions\(\{ isFractionalZoomEnabled: false \}\);/, 'the visitor zooms in whole steps');
+  assert.equal(KINSHASA_DEFAULT_VIEW.zoom, 13, 'the projects map keeps its view');
+  const map = readFileSync(path.join(process.cwd(), 'components/ListingsMap.js'), 'utf8');
+  assert.match(map, /\|\| \(homeViewRef\.current === KINSHASA_DEFAULT_VIEW \? KINSHASA_CITY_VIEW : homeViewRef\.current\)/);
+  assert.doesNotMatch(map, /hotspot|lastSearchedPlace/, 'no guessed area');
+  assert.match(map, /if \(!mapReady \|\| autoLocatedRef\.current \|\| pres !== '1'\) return;/, 'GPS only from "Biens près de moi"');
+});
+
+test('every home keeps its tag at every zoom (owner 2026-11-28: "chaos and the illusion of endless listings")', () => {
+  const layer = readFileSync(path.join(process.cwd(), 'lib/mapPinLayer.js'), 'utf8');
+  assert.doesNotMatch(layer, /declutter|data-hidden|dataset\.hidden/, 'no tag is hidden');
+  assert.doesNotMatch(readFileSync(path.join(process.cwd(), 'app/globals.css'), 'utf8'), /\.lkp-pin\[data-hidden/);
 });

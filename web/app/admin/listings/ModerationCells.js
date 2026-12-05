@@ -117,6 +117,12 @@ export function ListingCell({ row, t, textLine = null, onOpenPhotos = null }) {
           {place || <span className="font-semibold text-warning">{t(QUALITY_FLAG_LABEL_KEYS.missing_commune)}</span>}
           <span className="u-tabular text-ink-35"> · #{row.id}{row.reference ? ` · Réf. ${row.reference}` : ''}</span>
         </div>
+        {/* A let/sold listing is off the site too; on the suspended tab this is what tells it from an archive. */}
+        {row.listingStatus === 'closed' ? (
+          <span className="u-micro-strong mt-0.5 inline-flex rounded bg-canvas-deep px-1.5 text-ink-70">
+            {t(row.purpose === 'sale' ? 'admin.listingMarket.state.sold' : row.purpose === 'rent' ? 'admin.listingMarket.state.let' : 'admin.listingMarket.state.closed')}
+          </span>
+        ) : null}
       </div>
     </div>
   );

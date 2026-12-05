@@ -769,6 +769,23 @@ export async function getAgentContactTapAlerts({ agentId, since }) {
   return alerts || [];
 }
 
+/**
+ * Per agent since `since`: "Un client vous contacte" alerts that left, how
+ * many the agent said they answered, how many "Rien reçu" (engine
+ * GET /admin/contact-taps/reply-rates; lib/agentReplyRate.js reads them).
+ * @returns {Promise<Map<number, {alerted: number, replied: number, nothing: number}>>}
+ */
+export async function getContactTapReplyRates({ since, agentIds = null }) {
+  const params = new URLSearchParams({ since });
+  if (Array.isArray(agentIds)) {
+    const ids = [...new Set(agentIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (ids.length === 0) return new Map();
+    params.set('agent_ids', ids.join(','));
+  }
+  const { rates } = await engineFetch(`/admin/contact-taps/reply-rates?${params}`);
+  return new Map((rates || []).map((row) => [Number(row.agent_id), row]));
+}
+
 /** What came of one contact, from its agent (engine POST /admin/contact-taps/:id/outcome). */
 export async function recordContactTapOutcome({ alertId, agentId, outcome }) {
   return engineFetch(`/admin/contact-taps/${Number(alertId)}/outcome`, {

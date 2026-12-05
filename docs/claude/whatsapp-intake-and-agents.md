@@ -140,7 +140,11 @@ onboarding. `services/listingBoundary.js` decides from THIS burst's own text
 - names a kind of property (or offer wording) AND states a price, and is
   not worded as an edit ("pas X mais Y", "au lieu de", a leading "non"…);
 - with photos → a new listing, unless every core fact it states matches the
-  listing in context (the same property re-sent);
+  listing in context AND both state a price that was compared (the same
+  property re-sent). An unknown is not agreement (2026-11-30, #1876): a draft
+  holding three properties had no price of its own, "Limete" matched its
+  commune, and two new apartments with 13 photos were read against it — the
+  model copied the draft's 160 $ house out of its history. §143;
 - without photos → a new listing when the model said intent `listing`, the
   text is ≥ 80 characters and price, kind of property or commune differs.
   With nothing in context (only the name question open), `listing` suffices.
@@ -183,24 +187,6 @@ brings them in. `services/groupRelay.js` is the one path for both ways in:
   `splitBurst`: each text message opens a post, a photo joins the post it
   follows, photos before any text join the first post, a lone "Agent :
   0812…" line names the poster of the posts after it.
-- **A relay that stands for one group** (`RELAY_SOURCES`, 2026-11-19, owner:
-  the annonces SIM was lost, so the owner forwards JOKER AGENCY's posts from
-  +44 7932 673460 — which is also their own agent #115 and customer #15 —
-  until a new SIM is linked). Entries `relay|groupJid|agentNumber|group name`,
-  split by `;`, read at call time; the number must ALSO be in
-  `RELAY_NUMBERS`. A relay may stand for several groups (Joker first, then
-  Prince Immo Tout Kin, 243999384203, the same day): a post belongs to the
-  group whose agent an "Agent : …" line names, else the group whose name its
-  own text carries ("PRINCE IMMO TOUT KIN vous suggère…"), else the first
-  entry. Its posts are that group's posts: published when the JID
-  is in `GROUP_CAPTURE_PUBLISH_GROUPS`, the group named in the record, the
-  moderator's note and the relay's receipt, and filed under the agent number
-  (Joker: Jonas #107, 243824276930) unless an "Agent : …" line names another
-  poster. Numbers in
-  the post's text do not decide attribution there. While the owner's number
-  is a relay, everything it sends to the intake number is read as forwarded
-  group posts, never as agent #115's own listings or a customer's message.
-  Remove it from both variables once the new SIM's reader is linked. §121.
 - **Reader** (`group-reader/`, a Baileys linked device of the same SIM,
   unofficial: the SIM can be banned): `POST /internal/group-posts`
   (requireApiKey; `{groupJid, groupName, posterPhone, posterName, text,
@@ -327,6 +313,10 @@ read-only), verify-pipeline §96. Per property: the SQLite listing behind it
 (`remote_property_id`, newest), its `raw_text`, and the sender's INBOUND
 `whatsapp_message_log` rows from 15 min before to 30 min after the draft's
 `created_at` (at most 12, oldest first; SQLite's `YYYY-MM-DD HH:MM:SS` is UTC).
+Since 2026-11-30 a listing that recorded its `wamid` / `group_wamids` shows
+exactly those messages instead (§143): a busy agent sends listings minutes
+apart, and the window showed a neighbour's text beside the reading (site #1669
+shown with another listing's "400$ … ITAGA"). The window stays for old rows.
 No SQLite row = `channel: 'web'`. Web shows them as the queue's grey line and
 in review mode beside what we extracted (web/CLAUDE.md, "Review mode"). The
 `raw_text` can be empty when the listing was read from a photo: the messages
@@ -391,19 +381,6 @@ deleted agent (nothing is attributed to it), and `syncListingToPostgres`
 never rewrites `status = 1` on a deleted listing, same guard as closed /
 under_offer. Run the migration before deploying — these queries name the
 column.
-
-### Agents delete their own account (2026-11-11)
-
-Google Play and the App Store require in-app account deletion. Paramètres ›
-"Supprimer mon compte" (web `deleteOwnAgentAccountAction`, typed
-"SUPPRIMER") runs the admin's `deleteAgentAccount` in its default mode (owner
-decision): the agent row is deleted, every listing is archived and detached,
-nothing is deleted from the listings. Refused with a "write to us" message
-while a sales commission is open. Both account deletions (agent, customer)
-now also remove the app's `push_devices`, `notifications` and
-`notification_preferences` rows (`forgetPushAccount`, no FK to either table).
-The engine's SQLite history keeps the old id; a later WhatsApp message from
-the number onboards a new account.
 
 ### Sales-rep referral codes on WhatsApp
 
@@ -640,11 +617,7 @@ model. Engine pieces:
   single-use link to web `/compte/activer` (only the SHA-256 stored). Routed
   in `routes/webhook.js` before the sales referral, with the listing-enquiry
   guards (no draft, no media). Matches only the pre-typed start, never
-  "parrainage". An existing number is pointed to its login. A partner
-  agency's code (kind `agency`, 2026-11-16, JOKER01) is accepted whatever
-  the agents' campaign switch says, while the agency is marked partner — the
-  same SQL text as web `AGENT_CODES_LIVE_SQL` (web/CLAUDE.md, "Agency
-  referral codes"; migration `20261116_agency_partner_codes.sql`). §118.
+  "parrainage". An existing number is pointed to its login.
 - **`services/growthDaily.js`**: job `growth-daily` (registered before
   `sqlite-backup`, pinned in §24), `GROWTH_DAILY_HOUR` (default 7 Kinshasa).
   Web `POST /api/cron/growth-daily` writes the agents' referral credits and
@@ -705,119 +678,14 @@ moderation. Those two accounts and listings were left for the owner to decide.
   Storefront's WhatsApp CTA" in `docs/claude/leads-and-enquiries.md`.
 - §97 of verify-pipeline replays both conversations.
 
-## One short card with buttons; one publish gate (2026-11-21)
+## Photos Chakra refuses for a moment are retried, then added later (2026-11-26)
 
-Why: in the two weeks before, 71 of 220 WhatsApp listings went out without
-the agent answering the card (~530 characters of bold labels, "Répondez OK",
-the "reconnu et lié à votre compte" paragraph under every card). Owner: one
-message, as little back-and-forth as possible; the commune filled in when the
-place names one commune, asked only when it really is not known.
+On 2026-11-25, three bursts (#1683, #1684, #1689) lost 12 of their photos to `Chakra downloadMedia … failed (404): Not Found`, and all 12 downloaded fine the next day. The webhook tried each photo once and then published without it. Also, the direct-URL route (Chakra's attachment proxy keyed on the webhook URL's `mid`) answered 404 to all 362 tries that day and never delivered a photo, so it only doubled the requests.
 
-- **The card** (`listingCard.composeIntakeMessage` / `renderShortCard`): five
-  lines — what (`*Appartement 2 ch. à louer*`), where (place label, "commune
-  déduite de « … »", réf.), price and the three entry costs
-  ("garantie 4 · commission 1"; "sans commission" only for a stated 0), rooms
-  and top equipment, photo/video count — then the essential fields still
-  missing. No model prose above a new listing's card; a correction keeps the
-  model's one-line intro. The long `renderListingCard` is unchanged for its
-  other callers.
-- **Buttons** (Meta reply buttons via `chakra.sendInteractiveButtons`, 107
-  sent / 102 taps in production before this): `draft_pub:<id>` Publier,
-  `draft_fix:<id>` Corriger (asks for the correction in words),
-  `draft_pic:<id>` Ajouter des photos; no photo yet → Ajouter des photos /
-  Corriger only. A place in 2–3 communes ("Funa") → one button per commune
-  (`draft_com:<id>:<Commune>`, plus "Autre commune" → typed): **the commune tap
-  is the confirmation** (sets it, then publishes). No known place, more than
-  three communes, or no photo yet → one typed question, no buttons. A
-  multi-unit/multi-property recap gets Tout publier / Corriger. Only the
-  draft's own number may act; a tap on an old card gets `ALREADY_SENT_REPLY`.
-- **A typed yes = Publier** (widened 2026-11-21, owner): `AFFIRMATIVE_PATTERN` accepts a WHOLE message made only of yes-words and emojis — ok, okay, oui, d'accord, c'est bon/bien, bon, bien, très bien, parfait, valide, publie, nickel, top, vas-y, allez-y, good, all good, looks good, well, yes, done, fine, 👍 👌 ✅ 🙏, with a "merci" allowed. Anything more ("ok mais 4 chambres", "oui, change le prix à 900$", "ok 570", "correct ?") goes to the model as a correction; thanks alone ("merci beaucoup") never publishes. Longer approvals ("c'est très bien comme ça") are still caught by the model's `is_confirmed`.
-- **Taps are never buffered**: `enqueueMessage` flushes what is buffered, then
-  processes the tap alone at once (before, every button waited the 8 s idle
-  time and could be merged with — and drop — buffered photos).
-- **Fallback**: `INTAKE_BUTTONS=off` (call time), a body over 1,024 characters,
-  or a failed interactive send → the same card as text ending on "Répondez
-  *OK*"; typed "OK" keeps working everywhere.
-- **One publish gate** (`services/draftPublish.js publishDraft`): photo/video
-  → plan limit → re-send guard → `expandAndPublishListing`. Used by the typed
-  OK, "c'est bon, publiez" (which skipped the quota), the buttons, and the
-  onboarding answer (which skipped quota, re-send guard AND the multi-unit
-  split). draftAutoSubmit keeps its own silent copy of the same checks.
-- **Ack**: "Bien reçu ✅ Je prépare votre fiche… ⏳" now also for a text that
-  stands alone as a listing and for a new listing while a draft is pending
-  (text-first agents waited 20–45 s in silence); never to a relay number, a
-  known customer, or plain chat.
-- **Truthful status**: a correction to a listing already sent says "C'est
-  noté, la fiche est mise à jour" (no "déjà en ligne" — it may still be in
-  moderation); "c'est loué / vendu" on a draft never sent withdraws it
-  (`db.withdrawDraft`, status `withdrawn`, out of every pending query and of
-  auto-submit) with `DRAFT_WITHDRAWN_REPLY`.
-- §123 of verify-pipeline.
+`routes/webhook.js` `downloadImages` now goes through `services/mediaRetry.js`:
+- **Media id only**: the direct-URL route runs only with `MEDIA_DIRECT_URL=on`. Photos and `chakra.downloadVideo` are both affected; a video with no media id still uses its URL.
+- **Retried in the request**: a transient failure (404, 408, 429, 5xx, network) is tried again after 2 s and then 5 s (`MEDIA_RETRY_DELAYS_MS`). A 401 or a non-image is not retried.
+- **4 at a time**: a 20-photo burst no longer sends 20–40 requests at once.
+- **Added later**: a photo still missing goes into SQLite `media_retry`. The `media-retry` job runs every 10 minutes (minute ≡ 3) for 48 hours. It downloads the photo again and adds it to the listing the burst became (`findByWamid`), saved as `<wamid>_late_<mediaId>-0.jpg`. If that listing is published, `resyncListing` runs, which rewrites the site's gallery from SQLite's photos. A burst that never became a listing is dropped after 48 h (`outcome = no_listing`). Relay bursts are not recorded, because one relay burst can split into several listings. `MEDIA_RETRY=off` stops the job.
 
-## One card per listing, no filler (2026-11-21, owner)
-
-Josué, 2026-11-21: text at 10:18:24, nine photos from 10:18:34. The 8 s idle
-window read the text alone (an "Aucune photo" card), then the photos as a
-second message (a second card), each preceded by "Bien reçu"; his "Ok" got
-the moderation receipt and his Publier tap "déjà envoyée" — 31 s, two model
-calls, seven messages for one listing.
-
-- **A listing's text waits for its photos**: a buffered text that stands
-  alone as a listing, with no photo yet and no draft pending, waits up to
-  `GROUP_TEXT_WAIT_MS` (20 s, bounded by `GROUP_MAX_WAIT_MS`); the first
-  photo resets the ordinary idle window (`GROUP_IDLE_MS`, 8 s). One read, one
-  card. A text sent with no photo at all gets its card 20 s later.
-- **No "Bien reçu … Je prépare votre fiche"** by default — `INTAKE_ACK=on`
-  brings it back (this replaces the always-on ack of the section above).
-- **No publish receipt** ("✅ Annonce bien reçue et en cours de modération")
-  by default — the agent's tap or "OK" is the confirmation and the next
-  message is the approval with its link. `PUBLISH_RECEIPT=on` brings it back.
-  Refusals (no photo, plan full, re-send held) are still said.
-- **A second confirmation is silent**: "Ok" and Publier both sent, or a tap on
-  an old card → published once, nothing more sent (logged).
-- §127 of verify-pipeline (the suite runs with INTAKE_ACK / PUBLISH_RECEIPT on
-  for the older sections and a 120 ms text wait).
-
-## A new property is never merged into the previous one (2026-11-21)
-
-Found by the Claude trial review: on 2026-11-23 09:53 an agent sent "met à
-votre disposition une chambre salon … Prix : 150$, garantie 4+1 … Limete"
-two minutes after their 300$ commercial house in Kinshasa commune (#1531).
-gpt-4o read it as a correction of #1531 and the boundary
-(`services/listingBoundary.js`) never ran: the text had no property or offer
-word it knew, and the model gave no "listing" intent. The 150$ listing was
-never stored.
-
-- `OFFER_WORDS` / the appartement family now know "chambre(s) salon",
-  "à votre disposition / disponibilité", "vous propose / suggère" and
-  "garantie" (same lists in `group-reader/lib/prefilter.js`).
-- `newListingReason`: a text-only message whose price AND commune or kind of
-  property differ from the listing in context is a new listing whatever
-  intent the model gave — unless it read a question, a buyer's search or a
-  greeting. A real correction changes one fact, and written corrections
-  ("pas X mais Y", "non …") never reach this test.
-- §128 of verify-pipeline.
-
-## No duplicate read for a new property (2026-11-23)
-
-40 of 467 production gpt-4o reads (2026-11-14 → 23, ~9 %) were thrown away:
-a message was read WITH the agent's previous listing in context, then the
-boundary (`listingBoundary.newListingReason`) decided it was a new property
-and read it again without the context — the second reading is what was
-stored. `processGroup` now asks the boundary BEFORE the read, from the text
-alone (`intent: null`): photos with a listing of their own, or a different
-price AND commune / kind. When it decides "new", the single read is made
-without context (`[boundary] … — decided before the read, read once`).
-Cases that need the model's intent (a long text the model calls a listing
-with one differing fact) still use read-then-check. Same stored listing,
-~9 % fewer reads. §129 (and §61 now expects one read).
-
-## Test and demo accounts (2026-11-12)
-
-The team keeps demo accounts (one client, one agent, one admin) to try features before rollout and to record tutorials. They are real rows, so they are flagged rather than faked:
-
-- **Agent**: `agents.is_test` ("Compte de test" on `/admin/agents/[id]`). A test agent is left out of the public directory (`web/lib/agentDirectory.js`), its profile still opens from a direct link but is `noindex`, it is never offered a real customer's request (`services/agentRanking.js` candidate pool, so the lead waves never reach it), its listings are never auto-approved (`services/trustedAutoApprove.js`), and as before its listings stay out of every market figure (`NOT_TEST_LISTING_SQL`). A listing a moderator approves by hand is still public: archive it to take it off.
-- **Customer**: `customers.is_test` (`migrations/20261112_customer_test_flag.sql`, "Compte de test" on `/admin/customers/[id]`). Left out of the growth dashboard's sign-ups and the sign-up funnel's account counts.
-- **Admin**: a normal `console_admin_users` invitation; pick the smallest role the demo needs (support for tutorials). The impersonation button on an agent or customer page shows the site as that account.
-- Every flag is read through `to_jsonb`, so code runs before its migration (nobody is a test account then).
-- A demo customer who contacts a REAL listing still alerts that real agent: in tutorials, the demo client only contacts the demo agent's listings.
+Verify §136.

@@ -21,11 +21,14 @@ import { useT } from '@/lib/i18n/client';
  * "Pl" letterforms) for use as the Monogram and as the source for
  * `app/favicon.ico` / `public/brand/apple-touch-icon.png`.
  *
- * Deliberately NOT recolored to the site's blue/ink palette — the client
- * chose "logo as supplied, blue everywhere else" when the two clashed.
- * The logo's blue/green is a fixed brand mark; it does not feed any other
- * accent color in the app (buttons, active filters, map pins, etc. all stay
- * blue — see app/globals.css).
+ * 2026-12-04 (owner: "blue and white rather than blue and green"): the
+ * on-screen wordmark is the app's — the owner's own drawing (roofline leg
+ * after the final "e", mobile/assets) — in brand blue #144FC5 on light
+ * surfaces (`logo-light-sm.png`) and white on dark ones (`logo-dark-sm.png`).
+ * `icon-light.png` lost its green chevron the same day and
+ * `icon-square-512.png` (the Organization logo Google reads) is the app icon.
+ * The 2354 px `logo-light.png` / `logo-dark.png` / `logo-royal.png` below are
+ * still the older drawing (share images, OG cards, print).
  */
 // On screen the wordmark is drawn from `logo-light-sm.png` / `logo-dark-sm.png`:
 // the same lockup resized to 128 px tall (3x the largest display height,
@@ -33,7 +36,7 @@ import { useT } from '@/lib/i18n/client';
 // 37 KB, and React preloads every <img> in the server HTML, so the original
 // cost every first visit 205 KB for a 28 px logo (audit 2026-11-15). The
 // originals stay for print (ListingTechSheet), share images and OG cards.
-const LOGO_ASPECT = { width: 404, height: 128 };
+const LOGO_ASPECT = { width: 403, height: 128 };
 
 // 'lg' is the site Header's own size, kept separate from the shared default
 // so bumping the header's visual weight doesn't also resize every other

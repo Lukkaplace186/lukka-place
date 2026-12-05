@@ -1,7 +1,7 @@
 import Link from '@/components/LocaleLink';
-import { Activity, Bell, CalendarClock, Check, CheckCheck, Heart, MessageCircle, Search, Video } from 'lucide-react';
+import { Activity, Bell, CalendarCheck, CalendarClock, Check, CheckCheck, Heart, Inbox, MessageCircle, Search, Video } from 'lucide-react';
 import SafeImage from '@/components/SafeImage';
-import { getPortalCustomer } from '@/lib/customerPortal';
+import { getPortalCounts, getPortalCustomer } from '@/lib/customerPortal';
 import { getCustomerInquiries } from '@/lib/customerInquiries';
 import { groupCustomerVisits } from '@/lib/customerAgenda';
 import { isAwaitingCustomer } from '@/lib/clientPortalView';
@@ -65,7 +65,7 @@ export default async function ActivityPage() {
   }
 
   const now = new Date();
-  const [inquiries, inbox] = await Promise.all([
+  const [inquiries, inbox, counts] = await Promise.all([
     getCustomerInquiries(session.customerId).catch((err) => {
       console.warn('[activite] visits unavailable:', err.message);
       return null;
@@ -74,6 +74,7 @@ export default async function ActivityPage() {
       console.error(`[activite] inbox read failed: ${err.message}`);
       return { items: [], nextCursor: null, available: false };
     }),
+    getPortalCounts(session.customerId).catch(() => null),
   ]);
   const groups = inquiries ? groupCustomerVisits(inquiries, now) : null;
   const answer = groups ? groups.unscheduled.filter((v) => isAwaitingCustomer(v, now)) : [];
@@ -98,6 +99,25 @@ export default async function ActivityPage() {
           </form>
         ) : null}
       </div>
+
+      {/* Visits and requests live here (2026-12-04: Compte no longer repeats
+          them). A count shows only above 0; one the engine could not give is
+          left out. */}
+      <nav aria-label={t('appShell.activity.title')} className="mx-4 mt-4 grid grid-cols-2 gap-2.5">
+        {[
+          { href: '/compte/client/visites', Icon: CalendarCheck, label: t('appShell.account.visits'), count: counts?.viewings },
+          { href: '/compte/client/demandes', Icon: Inbox, label: t('appShell.account.requests'), count: counts?.inquiries },
+        ].map(({ href, Icon, label, count }) => (
+          <Link key={href} href={href} className="u-press flex min-h-14 items-center gap-2 rounded-card bg-surface px-3 py-3 shadow-[var(--shadow-card)] active:bg-canvas-alt">
+            <Icon strokeWidth={ICON_STROKE_WIDTH} className="h-5 w-5 flex-none text-blue" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-ink">{label}</span>
+            {/* No arrow: on a 375px phone it cut "Mes demandes" short. */}
+            {Number(count) > 0 ? (
+              <span className="u-tabular inline-flex h-6 min-w-6 flex-none items-center justify-center rounded-full bg-blue px-2 text-[0.75rem] font-bold text-white">{count}</span>
+            ) : null}
+          </Link>
+        ))}
+      </nav>
 
       {visit ? <LeadVisit visit={visit} awaiting={answer.includes(visit)} t={t} /> : null}
 

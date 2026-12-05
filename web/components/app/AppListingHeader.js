@@ -1,8 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMotionValueEvent, useScroll } from 'motion/react';
+import { useScrolledPast } from '@/lib/useScrolledPast';
 import { ChevronLeft } from 'lucide-react';
 import FavoriteButton from '@/components/FavoriteButton';
 import Price from '@/components/Price';
@@ -28,9 +27,7 @@ export default function AppListingHeader({ listing, where = null }) {
   const t = useT();
   const locale = useLocale();
   const router = useRouter();
-  const [scrolled, setScrolled] = useState(false);
-  const { scrollY } = useScroll();
-  useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > 230));
+  const scrolled = useScrolledPast(230);
 
   function goBack() {
     if (window.history.length > 1) router.back();
@@ -62,7 +59,7 @@ export default function AppListingHeader({ listing, where = null }) {
         className={cn('min-w-0 flex-1 transition-opacity duration-200', !scrolled && 'max-sm:invisible max-sm:opacity-0')}
       >
         <p className="u-tabular truncate text-[1.0625rem] font-semibold leading-tight text-ink">
-          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} />
+          <Price amount={listing.price} purpose={listing.purpose} pricePeriod={listing.price_period} currency={listing.currency} priceOriginal={listing.price_original} />
         </p>
         {where ? <p className="truncate text-[0.8125rem] leading-snug text-ink-45">{where}</p> : null}
       </div>

@@ -10,6 +10,7 @@ import { ChatListingRow } from './ChatParts';
 import { chatClock } from '@/lib/chatTime';
 import { cn } from '@/lib/utils';
 import { groupChatRows } from '@/lib/chatGroups';
+import AppMotion from '@/components/app/AppMotion';
 
 /**
  * The conversation drawn with the app's chat components (app mode only,
@@ -20,7 +21,7 @@ import { groupChatRows } from '@/lib/chatGroups';
  * `isNew(message)` says whether it arrived while the page was open: only
  * those spring in.
  */
-export default function AppChatList({ rows, side, person, name, lastMine, otherLastReadId, isNew, onRetry, locale, t }) {
+function AppChatListScreen({ rows, side, person, name, lastMine, otherLastReadId, isNew, onRetry, locale, t }) {
   const groups = groupChatRows(rows, side);
   return (
     <ol className="flex flex-col gap-3">
@@ -128,5 +129,18 @@ export function AppNewMessagesPill({ show, onClick, label }) {
         </m.button>
       ) : null}
     </AnimatePresence>
+  );
+}
+
+/**
+ * The motion library's features wrap only the app screens that animate with
+ * it (2026-12-03): the provider used to wrap every app page, which put the
+ * library in every first load. This screen loads it when it opens.
+ */
+export default function AppChatList(props) {
+  return (
+    <AppMotion>
+      <AppChatListScreen {...props} />
+    </AppMotion>
   );
 }

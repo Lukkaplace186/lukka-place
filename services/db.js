@@ -141,6 +141,13 @@ const EXTENDED_COLUMNS = [
   ['visit_fee', 'INTEGER'],
   ['practical_answered_at', 'TEXT'],
   ['summary_fr', 'TEXT'],
+  // The public description in estate-agent prose (services/listingDescription.js,
+  // 2026-12-02), with the hash of the facts it was written from: a re-sync
+  // with the same facts reuses it, a correction writes it again. NULL = not
+  // written; the sync then publishes summary_fr.
+  ['public_description', 'TEXT'],
+  ['public_description_hash', 'TEXT'],
+  ['public_description_at', 'TEXT'],
   ['missing_fields', 'TEXT'],
   // Complete aiParser output, so no future field is ever lost to the schema.
   ['parsed_json', 'TEXT'],
@@ -191,6 +198,16 @@ const EXTENDED_COLUMNS = [
   // ISO timestamp so a stale ask (nobody answered, days passed) can expire
   // instead of catching an unrelated number weeks later.
   ['awaiting_sale_price_at', 'TEXT'],
+  // A publish whose Postgres sync has not finished yet (publishListing): set
+  // when it starts, cleared once the row AND its photos are on the site. A
+  // restart in between (2026-11-25: #1442–1445, engine restarted 5 s after
+  // "Tout publier", every photo lost) leaves it set, and the
+  // `listing-sync-retry` job runs the sync again. `sync_pending_first` = the
+  // interrupted sync was the first one (the moderation alert is still owed);
+  // `sync_attempts` stops a listing that always fails after a few tries.
+  ['sync_pending_at', 'TEXT'],
+  ['sync_pending_first', 'INTEGER'],
+  ['sync_attempts', 'INTEGER DEFAULT 0'],
 ];
 
 const ALL_COLUMNS = [...BASE_COLUMNS, ...EXTENDED_COLUMNS];
@@ -492,25 +509,32 @@ function saveListing(listingData, senderInfo = {}) {
       ...commercialColumns(listingData),
       ...detailColumns(listingData),
       summary_fr: toNullable(listingData.summary_fr),
+      public_description: null,
+      public_description_hash: null,
+      public_description_at: null,
       missing_fields: toJsonText(listingData.missing_fields),
       parsed_json: toJsonText(listingData),
       status: toNullable(status) || 'pending_confirmation',
       photos: toJsonText(keptPhotos.length ? keptPhotos : undefined),
       videos: toJsonText(keptVideos.length ? keptVideos : undefined),
       mysql_property_id: null,
-      // Set only once services/postgres.js confirms the sync — see publishListing.
+      // Set once services/postgres.js commits the row — see publishListing.
       remote_property_id: null,
       agent_id: toInteger(agentId),
       // Set only for a unit belonging to a multi-unit building — see
       // expandAndPublishListing. NULL for every ordinary listing.
       parent_building_id: toNullable(parentBuildingId),
       awaiting_sale_price_at: null,
-      // The fiche pratique (services/practicalFacts.js) — no longer asked.
+      // The fiche pratique is asked after "OK" (services/practicalFacts.js).
       power_supply: null,
       water_supply: null,
       rainy_access: null,
       visit_fee: null,
       practical_answered_at: null,
+      // Set by publishListing, never at intake.
+      sync_pending_at: null,
+      sync_pending_first: null,
+      sync_attempts: 0,
     });
   } catch (err) {
     // Match only the wamid collision. A blanket INSERT OR IGNORE would also
@@ -731,27 +755,86 @@ function publishListing(id) {
   if (published) {
     const row = getListing(id);
     const firstSync = !row?.remote_property_id;
-    require('./postgres')
-      .syncListingToPostgres(row)
-      .then((remotePropertyId) => {
-        if (remotePropertyId) {
-          db.prepare('UPDATE listings SET remote_property_id = ? WHERE id = ?').run(remotePropertyId, id);
-          // A new row in the approval queue: tell the owners, with the link
-          // (services/moderationAlerts.js). Never on a re-sync.
-          if (firstSync) require('./moderationAlerts').alertForEngineRow(row, remotePropertyId);
-          // A post captured in a WhatsApp group: where it came from and who
-          // posted it, as a console note for the moderator (services/groupRelay.js).
-          if (firstSync && row.parsed_json?.source === 'whatsapp-group') {
-            require('./groupRelay').addSourceNote(row, remotePropertyId);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error(`[postgres] sync failed for listing #${id}: ${err.message}`);
-      });
+    db.prepare(`UPDATE listings SET sync_pending_at = datetime('now'), sync_pending_first = ?, sync_attempts = 0 WHERE id = ?`)
+      .run(firstSync ? 1 : 0, id);
+    runPublishSync(row, firstSync);
   }
 
   return published;
+}
+
+/** Interrupted syncs wait this long before a retry, and are tried this many times. */
+const SYNC_RETRY_AFTER_MINUTES = 10;
+const SYNC_MAX_ATTEMPTS = 3;
+
+/**
+ * The Postgres sync of a published listing, fire-and-forget. The property id
+ * is stored the moment its row commits (`onCommitted`), and `sync_pending_at`
+ * is cleared only once the photos are on the site too, so a sync a restart
+ * cut short is found and finished by retryInterruptedSyncs.
+ */
+function runPublishSync(row, firstSync) {
+  const id = row.id;
+  const report = {};
+  return require('./postgres')
+    .syncListingToPostgres(row, {
+      report,
+      onCommitted: (remotePropertyId) => {
+        db.prepare('UPDATE listings SET remote_property_id = ? WHERE id = ?').run(remotePropertyId, id);
+      },
+    })
+    .then((remotePropertyId) => {
+      if (!remotePropertyId) return;
+      db.prepare('UPDATE listings SET remote_property_id = ? WHERE id = ?').run(remotePropertyId, id);
+      // Photos sent but none stored (a Storage failure): left pending for a
+      // retry. The first-sync alert goes out below either way, so a retry
+      // never sends it again (sync_pending_first = 0).
+      const photosMissing = report.photosExpected > 0 && !report.photosUploaded;
+      if (photosMissing) {
+        db.prepare('UPDATE listings SET sync_pending_first = 0 WHERE id = ?').run(id);
+      } else {
+        db.prepare('UPDATE listings SET sync_pending_at = NULL, sync_pending_first = NULL WHERE id = ?').run(id);
+      }
+      // A new row in the approval queue: tell the owners, with the link
+      // (services/moderationAlerts.js). Never on a re-sync.
+      if (firstSync) require('./moderationAlerts').alertForEngineRow(row, remotePropertyId);
+      // A post captured in a WhatsApp group: where it came from and who
+      // posted it, as a console note for the moderator (services/groupRelay.js).
+      if (firstSync && row.parsed_json?.source === 'whatsapp-group') {
+        require('./groupRelay').addSourceNote(row, remotePropertyId);
+      }
+    })
+    .catch((err) => {
+      console.error(`[postgres] sync failed for listing #${id}: ${err.message}`);
+    });
+}
+
+/**
+ * Finish the syncs a restart (or a failed photo upload) cut short: published
+ * listings whose sync started more than SYNC_RETRY_AFTER_MINUTES ago and never
+ * finished, at most SYNC_MAX_ATTEMPTS times each. The property row is UPDATEd
+ * (its id was stored when it committed) and the photos uploaded again, which
+ * is safe: the object names hash the photo, uploads are upserts. Scheduler job
+ * `listing-sync-retry`.
+ *
+ * @returns {Promise<number>} how many listings were retried
+ */
+async function retryInterruptedSyncs() {
+  const rows = db.prepare(
+    `SELECT id, sync_pending_first FROM listings
+      WHERE status = 'published' AND sync_pending_at IS NOT NULL
+        AND sync_pending_at <= datetime('now', ?)
+        AND COALESCE(sync_attempts, 0) < ?
+      ORDER BY id LIMIT 20`,
+  ).all(`-${SYNC_RETRY_AFTER_MINUTES} minutes`, SYNC_MAX_ATTEMPTS);
+  for (const { id, sync_pending_first: first } of rows) {
+    db.prepare(`UPDATE listings SET sync_attempts = COALESCE(sync_attempts, 0) + 1, sync_pending_at = datetime('now') WHERE id = ?`).run(id);
+    const row = getListing(id);
+    console.log(`[sync-retry] listing #${id}: sync did not finish, running it again (property #${row.remote_property_id || 'new'})`);
+    // One at a time: each can upload up to 20 photos.
+    await runPublishSync(row, first === 1);
+  }
+  return rows.length;
 }
 
 /** Listing fields a correction message may overwrite. Never `id`/`wa_id`/`status`. */
@@ -1025,7 +1108,7 @@ const UNIT_FIELDS = [
   'bedrooms', 'bathrooms', 'price', 'price_period', 'surface_area_sqm', 'furnished',
   // Only ever present for is_multi_property (distinct properties). For a
   // building these stay null in the extraction and the shared value wins.
-  'transaction_type', 'property_type', 'commune', 'quartier',
+  'transaction_type', 'property_type', 'commune', 'quartier', 'reference',
 ];
 
 /**
@@ -1084,6 +1167,13 @@ function expandAndPublishListing(id) {
   db.transaction(() => {
     // The draft becomes unit #1.
     applyListingCorrection(id, unitPatch(units[0], parsed), null, [], []);
+    // Unrelated properties never share a reference: each keeps the one its
+    // own text gives, or none (2026-11-25: four Limete properties pasted
+    // together all got the first one's "entrée 12eme rue", while three named
+    // their own). A building's reference is the building's, shared as before.
+    if (parsed.is_multi_property) {
+      db.prepare('UPDATE listings SET reference = ? WHERE id = ?').run(ownReference(units[0]), id);
+    }
     if (photoGroups) {
       db.prepare('UPDATE listings SET photos = ? WHERE id = ?').run(JSON.stringify(photoGroups[0]), id);
     }
@@ -1118,6 +1208,7 @@ function expandAndPublishListing(id) {
         floor: unit.floor ?? null,
         quantity: unit.quantity ?? null,
       };
+      if (parsed.is_multi_property) listingData.reference = ownReference(unit);
       for (const field of BUILDING_SHARED_FIELDS) {
         if (listingData[field] === undefined) listingData[field] = draft[field];
       }
@@ -1174,6 +1265,12 @@ function photosByProperty(parsed, photos, unitCount, blocksKey = 'photo_blocks',
   // A property with no video of its own is normal; one with no photo means
   // the blocks did not line up.
   return !requireEach || groups.every((group) => group.length > 0) ? groups : null;
+}
+
+/** A pasted property's own reference, or null when its text gives none. */
+function ownReference(unit) {
+  const value = typeof unit?.reference === 'string' ? unit.reference.trim() : '';
+  return value || null;
 }
 
 /** One unit's own values, falling back to the building-level extraction. */
@@ -1915,6 +2012,9 @@ const LEAD_MATCHES_EXTENDED_COLUMNS = [
   ['claimed_at', 'TEXT'],
   ['declined_at', 'TEXT'],
   ['answer_channel', 'TEXT'],
+  // When the agency was told, once, how to answer a request alert it replied
+  // to in words (services/agentMinBudget.js, 2026-11-25).
+  ['text_hint_at', 'TEXT'],
 ];
 
 function migrateLeadMatches() {
@@ -3369,6 +3469,33 @@ function getLeadMatchById(id) {
 }
 
 /** This agency's match on this request, or null. */
+/**
+ * The latest request alert sent to this number since `sinceIso` that went out
+ * (not FAILED), or null — what a typed reply from an agency is read against
+ * (services/agentMinBudget.js). Compared through datetime(): created_at is
+ * SQLite's 'YYYY-MM-DD HH:MM:SS', the bound value an ISO string.
+ */
+function latestLeadMatchTo(waId, sinceIso) {
+  const wa = String(waId || '').replace(/\D/g, '');
+  if (!wa) return null;
+  return db
+    .prepare(
+      `SELECT * FROM lead_matches
+        WHERE REPLACE(REPLACE(REPLACE(COALESCE(agent_phone, ''), '+', ''), ' ', ''), '-', '') = ?
+          AND status <> 'FAILED'
+          AND datetime(created_at) >= datetime(?)
+        ORDER BY datetime(created_at) DESC, id DESC LIMIT 1`,
+    )
+    .get(wa, sinceIso) || null;
+}
+
+/** Stamp the one "how to answer" hint on a match; true only the first time. */
+function markLeadMatchTextHinted(matchId, iso) {
+  return db
+    .prepare('UPDATE lead_matches SET text_hint_at = ? WHERE id = ? AND text_hint_at IS NULL')
+    .run(iso, Number(matchId)).changes > 0;
+}
+
 function getLeadMatchForAgent(leadId, agentId) {
   return db.prepare('SELECT * FROM lead_matches WHERE lead_id = ? AND agent_id = ?').get(Number(leadId), Number(agentId)) || null;
 }
@@ -4453,6 +4580,9 @@ const CONTACT_TAP_ALERT_COLUMNS = [
   ['outcome', 'TEXT'],
   ['outcome_at', 'TEXT'],
   ['outcome_via', 'TEXT'],
+  // 2026-11-21: when the contact was listed in the desk's morning « Clients
+  // sans réponse » (services/unansweredContacts.js) — once per contact.
+  ['desk_digest_at', 'TEXT'],
 ];
 
 function migrateContactTapAlerts() {
@@ -4466,6 +4596,7 @@ function migrateContactTapAlerts() {
   if (added.length) console.log(`[db] contact_tap_alerts schema migrated — added column(s): ${added.join(', ')}`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_contact_tap_alerts_agent_wa ON contact_tap_alerts (agent_wa, created_at)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_contact_tap_alerts_agent ON contact_tap_alerts (agent_id, created_at)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_contact_tap_alerts_created ON contact_tap_alerts (created_at)');
   return added;
 }
 
@@ -4675,6 +4806,78 @@ function listContactTapAlerts({ propertyIds = [], since, limit = 500 } = {}) {
         LIMIT ?`,
     )
     .all(...ids, String(since), cap);
+}
+
+/*
+ * Did the agent answer? (2026-11-21, owner: 109 contacts since 2026-11-09,
+ * 31 answered, 13 "Rien reçu", 65 nothing recorded.) What the data can prove
+ * is the AGENT'S OWN WORD to our alert — « J'ai répondu » / « Visite fixée »
+ * (button or template quick reply), a typed "disponible" / visit reply to our
+ * number, or an outcome on "Faites le point" (which also sets the answer). A
+ * chat between the customer and the agent's own WhatsApp is never visible
+ * here: an answered alert is a claim, not a message we saw, and an alert with
+ * no answer does not prove the customer was ignored. "Rien reçu" (NOTHING)
+ * is the agent saying no message came — counted apart, never as a reply.
+ */
+const CONTACT_TAP_REPLIED_SQL = "(answer IN ('REPLIED', 'VISIT_SET') OR outcome IS NOT NULL)";
+const DEMO_WA_LIKE = '2430000%';
+
+/**
+ * Per agent since `since` (ISO): alerts that left (`sent_via` set), how many
+ * the agent said they answered, how many they said brought nothing. Demo
+ * agents left out. `agentIds` narrows to those agents (≤ 500).
+ * @returns {Array<{agent_id: number, alerted: number, replied: number, nothing: number}>}
+ */
+function contactTapReplyRates({ since, agentIds = null } = {}) {
+  if (!since) return [];
+  const ids = Array.isArray(agentIds)
+    ? [...new Set(agentIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500)
+    : null;
+  if (ids && ids.length === 0) return [];
+  return db
+    .prepare(
+      `SELECT agent_id,
+              COUNT(*) AS alerted,
+              SUM(CASE WHEN ${CONTACT_TAP_REPLIED_SQL} THEN 1 ELSE 0 END) AS replied,
+              SUM(CASE WHEN answer = 'NOTHING' AND NOT ${CONTACT_TAP_REPLIED_SQL} THEN 1 ELSE 0 END) AS nothing_received
+         FROM contact_tap_alerts
+        WHERE sent_via IS NOT NULL AND agent_id IS NOT NULL AND created_at >= ?
+          AND COALESCE(agent_wa, '') NOT LIKE ?
+          ${ids ? `AND agent_id IN (${ids.map(() => '?').join(',')})` : ''}
+        GROUP BY agent_id
+        ORDER BY agent_id`,
+    )
+    .all(String(since), DEMO_WA_LIKE, ...(ids || []))
+    .map((r) => ({ agent_id: Number(r.agent_id), alerted: Number(r.alerted), replied: Number(r.replied), nothing: Number(r.nothing_received) }));
+}
+
+/**
+ * Contacts no agent has answered, for the desk's morning list: created in
+ * [`from`, `to`] (ISO), no answer and no outcome, not yet listed. Demo
+ * agents and demo customers left out. Oldest first.
+ */
+function listUnansweredContactTapAlerts({ from, to, limit = 200 } = {}) {
+  if (!from || !to) return [];
+  return db
+    .prepare(
+      `SELECT id, property_id, agent_id, kind, intent, created_at, sent_via, customer_name, customer_phone
+         FROM contact_tap_alerts
+        WHERE created_at >= ? AND created_at <= ?
+          AND answer IS NULL AND outcome IS NULL AND desk_digest_at IS NULL
+          AND COALESCE(agent_wa, '') NOT LIKE ? AND COALESCE(customer_phone, '') NOT LIKE ?
+        ORDER BY created_at, id
+        LIMIT ?`,
+    )
+    .all(String(from), String(to), DEMO_WA_LIKE, DEMO_WA_LIKE, Math.min(Math.max(Number(limit) || 200, 1), 1000));
+}
+
+/** Stamped once per contact listed to the desk. @returns {number} rows stamped. */
+function markContactTapAlertsDigested(ids, at = new Date().toISOString()) {
+  const list = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (list.length === 0) return 0;
+  return db
+    .prepare(`UPDATE contact_tap_alerts SET desk_digest_at = ? WHERE desk_digest_at IS NULL AND id IN (${list.map(() => '?').join(',')})`)
+    .run(at, ...list).changes;
 }
 
 /** Stamp the SLA alert so the sweep never fires twice for one request. */
@@ -5079,6 +5282,41 @@ function getEngineMarker(name) {
   return db.prepare('SELECT at FROM engine_markers WHERE name = ?').get(String(name))?.at || null;
 }
 
+/**
+ * Messages WhatsApp refused after Chakra accepted them, from the status events
+ * Chakra forwards (services/sendStatus.js). The ops alert sweep counts them by
+ * error code (2026-11-26: six hours of 131042 went unnoticed). ISO times.
+ */
+db.exec(`CREATE TABLE IF NOT EXISTS whatsapp_send_failures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  wamid TEXT,
+  recipient TEXT,
+  code INTEGER,
+  title TEXT,
+  created_at TEXT NOT NULL
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_whatsapp_send_failures_created ON whatsapp_send_failures (created_at)');
+// outboundCountSince runs on every 5-minute ops sweep.
+db.exec('CREATE INDEX IF NOT EXISTS idx_whatsapp_message_log_created ON whatsapp_message_log (created_at)');
+
+function recordWhatsAppSendFailure({ wamid = null, recipient = null, code = null, title = null, at = new Date().toISOString() } = {}) {
+  db.prepare('INSERT INTO whatsapp_send_failures (wamid, recipient, code, title, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(wamid, recipient, code, title, at);
+}
+
+/** Refusals since `sinceIso`, one row per error code: {code, title, n}. */
+function sendFailuresByCodeSince(sinceIso) {
+  return db.prepare(
+    `SELECT code, MAX(title) AS title, COUNT(*) AS n FROM whatsapp_send_failures
+      WHERE created_at >= ? GROUP BY code ORDER BY n DESC`,
+  ).all(sinceIso);
+}
+
+/** Outbound messages the engine logged since `sinceIso` (whatsapp_message_log keeps ISO times). */
+function outboundCountSince(sinceIso) {
+  return db.prepare("SELECT COUNT(*) AS n FROM whatsapp_message_log WHERE direction = 'out' AND created_at >= ?").get(sinceIso).n;
+}
+
 /** A successful send sets notified_at; a failed one records only the attempt and the error. */
 function markOpsAlertNotified(id, { at = null, attemptedAt = null, error = null } = {}) {
   db.prepare(
@@ -5127,6 +5365,13 @@ function getEngineHealth() {
   }
   return {
     jobs,
+    // Delivery as WhatsApp reports it (services/sendStatus.js): refusals in the
+    // last 30 minutes by error code, and what the engine sent in the last 20.
+    sends: {
+      lastStatusEventAt: getEngineMarker('whatsapp_status'),
+      refusedByCode30m: sendFailuresByCodeSince(new Date(Date.now() - 30 * 60 * 1000).toISOString()),
+      outbound20m: outboundCountSince(new Date(Date.now() - 20 * 60 * 1000).toISOString()),
+    },
     traffic: {
       lastWebhookAt: getEngineMarker('whatsapp_webhook'),
       lastListingAt: latest('SELECT MAX(created_at) AS at FROM listings'),
@@ -5351,6 +5596,9 @@ module.exports = {
   setDraftAsideAsCustomerMessage,
   clearOnboardingSession,
   publishListing,
+  retryInterruptedSyncs,
+  SYNC_RETRY_AFTER_MINUTES,
+  SYNC_MAX_ATTEMPTS,
   expandAndPublishListing,
   photosByProperty,
   findRecentPublishedListing,
@@ -5457,6 +5705,8 @@ module.exports = {
   countAgentMatchesSince,
   getLeadMatchById,
   getLeadMatchForAgent,
+  latestLeadMatchTo,
+  markLeadMatchTextHinted,
   countLeadClaims,
   claimLeadMatch,
   declineLeadMatch,
@@ -5512,6 +5762,9 @@ module.exports = {
   latestContactTapAlertTo,
   contactTapAwaitingVisitTime,
   listContactTapAlertsForAgent,
+  contactTapReplyRates,
+  listUnansweredContactTapAlerts,
+  markContactTapAlertsDigested,
   createDirectContactLead,
   CONTACT_TAP_ANSWERS,
   listViewingRequestsDueForContactCheck,
@@ -5554,4 +5807,7 @@ module.exports = {
   markOpsAlertNotified,
   touchEngineMarker,
   getEngineMarker,
+  recordWhatsAppSendFailure,
+  sendFailuresByCodeSince,
+  outboundCountSince,
 };

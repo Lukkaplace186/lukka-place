@@ -21177,6 +21177,69 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
   }
 
 
+  // §147 — the agent alerts that were WhatsApp-only go app-first (2026-12-05):
+  // pushFirst with a dashboard path; the WhatsApp send is the no-app fallback.
+  {
+    console.log('\n§147 agent alerts app-first: lead offer, status check, visit update, contact tap, contact check, visit done');
+    const push147 = require('../services/pushNotify');
+    const realPushFirst = push147.pushFirst;
+    let seen147 = [];
+    let answer147 = { pushed: true, notificationId: 1 };
+    push147.pushFirst = async (params) => { seen147.push(params); return answer147; };
+    try {
+      await checkAsync('§147 the open-request offer is pushed, opening the request on the dashboard', async () => {
+        seen147 = [];
+        const via = await require('../services/leadDispatch').notifyAgency(
+          { id: 4711, communes: 'Gombe', bedrooms: 2 }, { agent_id: 31, phone: '243990000147', display_name: 'Test' }, 88, 1,
+        );
+        assert.strictEqual(via, 'push');
+        assert.strictEqual(seen147[0].userType, 'agent');
+        assert.strictEqual(seen147[0].agentId, 31);
+        assert.strictEqual(seen147[0].kind, 'lead_offer');
+        assert.strictEqual(seen147[0].url, '/compte/agent/demandes?lead=4711');
+        assert.strictEqual(typeof seen147[0].sendWhatsApp, 'function');
+      });
+      await checkAsync('§147 "Faites le point" is pushed with the private /point link', async () => {
+        seen147 = [];
+        const via = await require('../services/agentStatusCheck').sendRequest({ agent_id: 32, phone: '+243 990 000 148' }, 'tok147', 9);
+        assert.strictEqual(via, 'push');
+        assert.strictEqual(seen147[0].kind, 'status_check');
+        assert.strictEqual(seen147[0].url, '/point/tok147');
+        assert.strictEqual(seen147[0].phone, '243990000148');
+      });
+      await checkAsync('§147 a visit update is pushed to the agent, and counts as told without the app too', async () => {
+        const viewing147 = require('../services/viewingNotifications');
+        seen147 = [];
+        const told = await viewing147.tellAgentVisitUpdate({
+          phone: '243990000149', listing: { agent_id: 33, title: 'Studio' }, propertyId: 1, requestId: 77,
+          update: 'le client accepte votre créneau', slot: 'lundi 10 h', text: 't', label: 'l',
+        });
+        assert.strictEqual(told, true);
+        assert.strictEqual(seen147[0].kind, 'visit_update');
+        assert.strictEqual(seen147[0].agentId, 33);
+        assert.strictEqual(seen147[0].url, '/compte/agent/demandes?visite=77');
+        answer147 = { pushed: false, whatsapp: 'sent', reason: 'no-device' };
+        assert.strictEqual(await viewing147.tellAgentVisitUpdate({ phone: '243990000149', listing: {}, propertyId: 1, update: 'u', text: 't', label: 'l' }), true);
+        assert.strictEqual(seen147[1].url, '/compte/agent/demandes?tab=visites');
+        answer147 = { pushed: true, notificationId: 1 };
+      });
+      check('§147 contact taps, the contact check and "La visite a eu lieu ?" go through pushFirst', () => {
+        const read147 = (f) => fs.readFileSync(path.join(__dirname, '..', 'services', f), 'utf8');
+        const tap = read147('contactTapAlert.js');
+        assert.match(tap, /pushFirst\(\{[\s\S]*?kind: 'contact_tap',[\s\S]*?sendWhatsApp: sendTapWhatsApp,/);
+        assert.match(tap, /channel = outcome\.pushed \? 'push' : outcome\.whatsapp;/);
+        const viewingSrc = read147('viewingNotifications.js');
+        assert.match(viewingSrc, /kind: 'contact_check',[\s\S]*?sendWhatsApp: \(\) => askAgentContactCheckWhatsApp\(/);
+        const receipt = read147('visitReceipt.js');
+        assert.match(receipt, /kind: 'visit_done_ask',[\s\S]*?sendWhatsApp: askWhatsApp,/);
+        // A pushed question is answered on the dashboard: no typed OUI/NON claimed.
+        assert.match(receipt, /if \(ok && !pushed && !dbService\.hasOpenAgentQuestion\(agentWa\)\)/);
+      });
+    } finally {
+      push147.pushFirst = realPushFirst;
+    }
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

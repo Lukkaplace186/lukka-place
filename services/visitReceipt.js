@@ -299,7 +299,10 @@ async function runVisitDoneSweep(now = new Date()) {
     // (`visite_effectuee_agent`: agent, listing, customer, when; quick replies
     // « Oui, elle a eu lieu » / « Non, pas eu lieu » = visitDoneButtons, same order).
     const when = formatSlotFr(request.scheduled_at, { utcOffset: utcOffsetForCommune(request.commune || listing?.commune || null) }) || 'à l\'heure convenue';
-    const ok = (await sendTemplateOutsideWindow({
+    // App first (2026-12-05): an agent with the app answers from the visit on
+    // their dashboard (completeFromDashboard); no app → WhatsApp below.
+    let pushed = false;
+    const askWhatsApp = async () => (await sendTemplateOutsideWindow({
       to: agentWa,
       envName: 'VISIT_DONE_TEMPLATE',
       bodyParams: [
@@ -311,9 +314,28 @@ async function runVisitDoneSweep(now = new Date()) {
       buttons: visitDoneButtons(request.id),
       label: `visit done ask #${request.id}`,
     })) || (await viewing.sendWithButtons(agentWa, askText(listing, request), visitDoneButtons(request.id), 'visit done ask'));
+    let ok = false;
+    try {
+      // eslint-disable-next-line global-require
+      const outcome = await require('./pushNotify').pushFirst({
+        userType: 'agent',
+        agentId: listing.agent_id ?? request.agent_id ?? null,
+        phone: agentWa,
+        kind: 'visit_done_ask',
+        refId: request.id,
+        title: 'La visite a-t-elle eu lieu ?',
+        body: `${listingName(listing, request.property_id)} avec ${request.lead_name || 'le client'}, ${when}. Répondez pour envoyer le bon de visite.`,
+        url: `/compte/agent/demandes?visite=${request.id}`,
+        sendWhatsApp: askWhatsApp,
+      });
+      pushed = outcome.pushed;
+      ok = pushed || Boolean(outcome.whatsapp);
+    } catch (err) {
+      console.error(`[visit-receipt] request #${request.id}: ask failed — ${err.message}`);
+    }
     // A typed OUI / NON resolves only when this is the number's one open
     // question; never displace a question the agent still owes.
-    if (ok && !dbService.hasOpenAgentQuestion(agentWa)) {
+    if (ok && !pushed && !dbService.hasOpenAgentQuestion(agentWa)) {
       dbService.setPendingAgentAction({ waId: agentWa, kind: PENDING_KIND, viewingRequestId: request.id });
     }
     if (ok) asked += 1;

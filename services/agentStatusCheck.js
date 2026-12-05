@@ -228,7 +228,27 @@ function digits(value) {
  * an agent inside the 24 h window. Returns the delivery, 'outside-window', or
  * null when nothing could be sent.
  */
+/**
+ * App first (2026-12-05): an agent with the Lukka Place app gets a push that
+ * opens the same private page; no app → the WhatsApp request below.
+ */
 async function sendRequest(agent, token, requestId) {
+  // eslint-disable-next-line global-require
+  const outcome = await require('./pushNotify').pushFirst({
+    userType: 'agent',
+    agentId: agent.agent_id,
+    phone: digits(agent.phone),
+    kind: 'status_check',
+    refId: requestId,
+    title: 'Faites le point sur vos annonces',
+    body: 'Toujours disponibles ? Un tap par annonce, ou « Rien n’a changé ».',
+    url: `/point/${token}`,
+    sendWhatsApp: () => sendRequestWhatsApp(agent, token, requestId),
+  });
+  return outcome.pushed ? 'push' : outcome.whatsapp;
+}
+
+async function sendRequestWhatsApp(agent, token, requestId) {
   const to = digits(agent.phone);
   const template = templateName();
   if (chakra.templateConfigured(template)) {

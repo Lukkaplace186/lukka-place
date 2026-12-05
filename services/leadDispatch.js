@@ -487,7 +487,33 @@ async function candidatesFor(lead, {
  *            does not arrive, and the log says so;
  *   last     plain text with the dashboard link.
  */
+/**
+ * App first (2026-12-05, owner: WhatsApp alerts become the fallback): an
+ * agency with the Lukka Place app gets a push that opens the request on its
+ * dashboard, where it claims; no app → the WhatsApp alert below, unchanged.
+ */
 async function notifyAgency(lead, agent, matchId, wave) {
+  // eslint-disable-next-line global-require
+  const outcome = await require('./pushNotify').pushFirst({
+    userType: 'agent',
+    agentId: agent.agent_id,
+    phone: agent.phone,
+    kind: 'lead_offer',
+    refId: lead.id,
+    title: 'Nouvelle demande client',
+    body: [
+      `À ${communesLabel(lead, agent)}`,
+      lead.bedrooms != null ? `${lead.bedrooms} ch.` : null,
+      budgetLabel(lead),
+      '« Je m’en occupe » pour recevoir le numéro du client',
+    ].filter(Boolean).join(' · '),
+    url: `/compte/agent/demandes?lead=${lead.id}`,
+    sendWhatsApp: () => notifyAgencyWhatsApp(lead, agent, matchId, wave),
+  });
+  return outcome.pushed ? 'push' : outcome.whatsapp;
+}
+
+async function notifyAgencyWhatsApp(lead, agent, matchId, wave) {
   const link = agentLink(lead.id);
   let inside = false;
   try {
@@ -765,6 +791,7 @@ const leadWavesJob = {
 
 module.exports = {
   dispatchLead,
+  notifyAgency,
   dispatchNextWave,
   dispatchLeadInBackground,
   runWaveSweep,

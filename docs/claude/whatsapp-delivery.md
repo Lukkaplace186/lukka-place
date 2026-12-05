@@ -333,9 +333,19 @@ project: `mobile/` (Capacitor shell loading `/compte/agent`, README there).
   listing / profile / project / contact-link enquiries; urgent), unread chat for
   agents (`chatNotify.deliverAlert`, not urgent, quiet hours unchanged), listing
   approved / rejected (`routes/admin.js deliverModerationVerdict`) and trusted
-  auto-approval (`trustedAutoApprove`), both not urgent. **Not yet:** lead match
-  (waves), "Faites le point", contact taps, "La visite a eu lieu ?", contact
-  check, digest. Desk, owner and customer alerts are untouched.
+  auto-approval (`trustedAutoApprove`), both not urgent. **2026-12-05 (owner:
+  agents carry most of the paid alerts), not urgent, no late copy:** the
+  open-request offer (`leadDispatch.notifyAgency`, kind `lead_offer`, opens
+  `/compte/agent/demandes?lead=`), contact taps (`contactTapAlert`, kind
+  `contact_tap`; a push has no « on s'est parlé » buttons, so the reply rate
+  counts only WhatsApp-alerted taps), "Faites le point" (`agentStatusCheck`,
+  kind `status_check`, opens `/point/<token>`), the contact check
+  (`askAgentContactCheck`, kind `contact_check`), the agent's visit updates
+  (`tellAgentVisitUpdate`, kind `visit_update`) and "La visite a eu lieu ?"
+  (`visitReceipt.runVisitDoneSweep`, kind `visit_done_ask`; answered on the
+  dashboard, so no pending OUI/NON is claimed when pushed). The customer's
+  visit receipt and check-in were already app-first (`tellCustomer`).
+  **Not yet:** the agent digest (paused) and the desk / owner alerts.
 - **Urgent late copy.** A pushed urgent alert stores what its WhatsApp send
   needs in `notifications.fallback` and is due `PUSH_FALLBACK_MIN` (5, 1–120)
   minutes later. The `push-fallback` job (every tick, before `sqlite-backup`)

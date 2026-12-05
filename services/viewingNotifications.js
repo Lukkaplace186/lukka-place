@@ -1411,9 +1411,32 @@ async function sendCustomerVisitFallback(data = {}) {
  * "Mes visites" link). Otherwise, or when it cannot go, the usual text.
  * Never throws; returns whether something was accepted for sending.
  */
-async function tellAgentVisitUpdate({ phone, listing, propertyId, update, slot, text, label }) {
+async function tellAgentVisitUpdate({ phone, listing, propertyId, requestId = null, update, slot, text, label }) {
   const to = String(phone || '').replace(/\D/g, '');
   if (!to) return false;
+  // App first (2026-12-05): a push for an agent with the app, else WhatsApp.
+  try {
+    const outcome = await pushNotify.pushFirst({
+      userType: 'agent',
+      agentId: listing?.agent_id ?? null,
+      phone: to,
+      kind: 'visit_update',
+      refId: requestId,
+      title: 'Mise à jour de visite',
+      body: [`${listingLabel(listing, propertyId)} : ${update}`, slot ? `📅 ${slot}` : null].filter(Boolean).join(' · '),
+      url: requestId ? `/compte/agent/demandes?visite=${requestId}` : '/compte/agent/demandes?tab=visites',
+      sendWhatsApp: async () => {
+        if (await tellAgentVisitUpdateWhatsApp({ to, listing, propertyId, update, slot, text, label })) return 'sent';
+        throw new Error('not accepted');
+      },
+    });
+    return outcome.pushed || Boolean(outcome.whatsapp);
+  } catch {
+    return false;
+  }
+}
+
+async function tellAgentVisitUpdateWhatsApp({ to, listing, propertyId, update, slot, text, label }) {
   if (await sendTemplateOutsideWindow({
     to,
     envName: 'VIEWING_AGENT_UPDATE_TEMPLATE',
@@ -2008,6 +2031,7 @@ async function answerProposalFromCustomer({ viewingRequestId, waId, accept }) {
       phone: agentPhone,
       listing,
       propertyId,
+      requestId: request?.id,
       update: 'le client ne peut pas à ce créneau, proposez-en un autre',
       slot: request.requested_time,
       text: [
@@ -2133,6 +2157,7 @@ async function confirmFromDesk({ viewingRequestId, scheduledAt, now = new Date()
       phone: agentPhone,
       listing,
       propertyId,
+      requestId: request?.id,
       update: "l'équipe Lukka Place a confirmé la visite avec le client",
       slot: formatSlotFr(agreedAt, visitClock(request, listing)) || agreedAt,
       text: [
@@ -2419,6 +2444,7 @@ async function respondFromCustomer({ viewingRequestId, waId, action, via = 'the 
     phone: agentPhone,
     listing,
     propertyId,
+    requestId: request?.id,
     update: action === 'CANCEL' ? 'le client a annulé la visite' : 'le client accepte votre créneau',
     slot: request.requested_time,
     text: agentText,
@@ -2463,33 +2489,51 @@ async function askAgentContactCheck(viewingRequestId) {
     if (listing.direct_routing_enabled === false) return { sent: false, reason: 'routing-off' };
 
     const to = String(listing.agent_phone).replace(/\D/g, '');
-    // Outside the agent's 24 h window (they got the template alert and never
-    // wrote back): VIEWING_CONTACT_CHECK_TEMPLATE (`contact_client_verif_agent`:
-    // agent, customer, listing; quick replies Oui, sur WhatsApp / Oui, par
-    // appel / Pas encore = contactCheckButtons, same order).
-    if (await sendTemplateOutsideWindow({
-      to,
-      envName: 'VIEWING_CONTACT_CHECK_TEMPLATE',
-      bodyParams: [templateFirstName(listing.agent_name, 'cher partenaire'), request.lead_name || 'Un client', listingLabel(listing, propertyId)],
-      buttons: contactCheckButtons(request.id),
-      label: `contact check #${request.id}`,
-    })) {
-      return { sent: true, channel: 'template' };
-    }
-    try {
-      await chakra.sendInteractiveButtons(to, contactCheckText({ listing, request, propertyId }), contactCheckButtons(request.id));
-      return { sent: true, channel: 'buttons' };
-    } catch (err) {
-      console.warn(`[viewing] contact check #${request.id}: interactive failed (${err.message}) — numbered text`);
-    }
-    const ok = await trySend(to, contactCheckText({ listing, request, propertyId, withMenu: true }), `contact check #${request.id}`);
-    // A typed "1" carries no request id, so claim this agent's next message.
-    if (ok) dbService.setPendingAgentAction({ waId: to, kind: PENDING_KINDS.contactCheck, viewingRequestId: request.id });
-    return ok ? { sent: true, channel: 'session-numbered' } : { sent: false, reason: 'send-failed' };
+    // App first (2026-12-05): an agent with the app answers from the visit
+    // on their dashboard; no app → the WhatsApp question below.
+    const outcome = await pushNotify.pushFirst({
+      userType: 'agent',
+      agentId: listing.agent_id ?? null,
+      phone: to,
+      kind: 'contact_check',
+      refId: request.id,
+      title: 'Avez-vous contacté le client ?',
+      body: `${request.lead_name || 'Un client'} attend votre réponse pour ${listingLabel(listing, propertyId)}.`,
+      url: `/compte/agent/demandes?visite=${request.id}`,
+      sendWhatsApp: () => askAgentContactCheckWhatsApp({ to, listing, request, propertyId }),
+    });
+    if (outcome.pushed) return { sent: true, channel: 'push' };
+    return outcome.whatsapp;
   } catch (err) {
     console.error(`[viewing] contact check #${viewingRequestId} failed: ${err.message}`);
     return { sent: false, reason: err.message };
   }
+}
+
+async function askAgentContactCheckWhatsApp({ to, listing, request, propertyId }) {
+  // Outside the agent's 24 h window (they got the template alert and never
+  // wrote back): VIEWING_CONTACT_CHECK_TEMPLATE (`contact_client_verif_agent`:
+  // agent, customer, listing; quick replies Oui, sur WhatsApp / Oui, par
+  // appel / Pas encore = contactCheckButtons, same order).
+  if (await sendTemplateOutsideWindow({
+    to,
+    envName: 'VIEWING_CONTACT_CHECK_TEMPLATE',
+    bodyParams: [templateFirstName(listing.agent_name, 'cher partenaire'), request.lead_name || 'Un client', listingLabel(listing, propertyId)],
+    buttons: contactCheckButtons(request.id),
+    label: `contact check #${request.id}`,
+  })) {
+    return { sent: true, channel: 'template' };
+  }
+  try {
+    await chakra.sendInteractiveButtons(to, contactCheckText({ listing, request, propertyId }), contactCheckButtons(request.id));
+    return { sent: true, channel: 'buttons' };
+  } catch (err) {
+    console.warn(`[viewing] contact check #${request.id}: interactive failed (${err.message}) — numbered text`);
+  }
+  const ok = await trySend(to, contactCheckText({ listing, request, propertyId, withMenu: true }), `contact check #${request.id}`);
+  // A typed "1" carries no request id, so claim this agent's next message.
+  if (ok) dbService.setPendingAgentAction({ waId: to, kind: PENDING_KINDS.contactCheck, viewingRequestId: request.id });
+  return ok ? { sent: true, channel: 'session-numbered' } : { sent: false, reason: 'send-failed' };
 }
 
 /**

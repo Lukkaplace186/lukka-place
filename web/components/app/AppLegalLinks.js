@@ -14,6 +14,7 @@ const LINKS = [
   { key: 'help', href: '/contact' },
   { key: 'privacy', href: '/confidentialite' },
   { key: 'terms', href: '/conditions' },
+  { key: 'agentTerms', href: '/conditions-commissionnaires' },
 ];
 
 export default async function AppLegalLinks() {

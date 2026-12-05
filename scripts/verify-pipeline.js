@@ -20298,6 +20298,29 @@ console.log('\n2. services/openai.js');
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // §134 Agent terms — sign-up records which Conditions Générales d'Adhésion were accepted (2026-12-05)
+  // ---------------------------------------------------------------------------
+  // Postgres only (agents table): the web sign-up form's checkbox writes
+  // agents.agent_terms_version + agent_terms_accepted_at. The migration must
+  // stay idempotent and the web writer must survive running before it.
+  console.log('\n§134 Agent terms — acceptance version and time on agents');
+  {
+    const root = path.join(__dirname, '..');
+    check('the migration adds both columns idempotently', () => {
+      const sql = fs.readFileSync(path.join(root, 'migrations', '20261205_agent_terms_acceptance.sql'), 'utf8');
+      assert.match(sql, /ALTER TABLE agents ADD COLUMN IF NOT EXISTS agent_terms_version text;/);
+      assert.match(sql, /ALTER TABLE agents ADD COLUMN IF NOT EXISTS agent_terms_accepted_at timestamptz;/);
+    });
+    check('the web writer stamps the database clock and tolerates a missing column (42703)', () => {
+      const helper = fs.readFileSync(path.join(root, 'web', 'lib', 'agentTermsAcceptance.js'), 'utf8');
+      assert.match(helper, /agent_terms_version = \$2, agent_terms_accepted_at = now\(\)/);
+      assert.match(helper, /42703/);
+      const action = fs.readFileSync(path.join(root, 'web', 'app', '(site)', 'compte', 'agent', 'inscription', 'actions.js'), 'utf8');
+      assert.match(action, /formData\.get\('accept_agent_terms'\) !== '1'\) return refuse\('terms', formData\)/);
+    });
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

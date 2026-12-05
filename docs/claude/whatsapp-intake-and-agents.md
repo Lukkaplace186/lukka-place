@@ -821,3 +821,35 @@ The team keeps demo accounts (one client, one agent, one admin) to try features 
 - **Admin**: a normal `console_admin_users` invitation; pick the smallest role the demo needs (support for tutorials). The impersonation button on an agent or customer page shows the site as that account.
 - Every flag is read through `to_jsonb`, so code runs before its migration (nobody is a test account then).
 - A demo customer who contacts a REAL listing still alerts that real agent: in tutorials, the demo client only contacts the demo agent's listings.
+
+## Agent terms: Conditions Générales d'Adhésion des Commissionnaires (2026-12-05, owner)
+
+The owner's commissionnaire terms (version 1.4, effective 6 November 2026) are
+on the site at `/conditions-commissionnaires`. The text is in
+`web/lib/legal/agentTermsFr.js`, copied word for word and always shown in
+French, as the user terms at `/conditions` are. Two owner decisions on the
+PDF as supplied: the bracketed values are final, so the brackets are
+removed, and the template line « Avantages principaux : [Ex. …] » under
+« Période d'essai » is left out until its real wording arrives.
+
+- **Web sign-up** (`/compte/agent/inscription`) has the checkbox the document
+  names: « J'accepte les Conditions Générales d'Adhésion ». The action
+  refuses a sign-up without it before any lookup or account
+  (`refuse('terms')`). After the account exists it writes
+  `agents.agent_terms_version` and `agent_terms_accepted_at`
+  (`web/lib/agentTermsAcceptance.js`, database clock), from
+  `migrations/20261205_agent_terms_acceptance.sql`. Before that migration
+  runs, the write logs `[agent-terms] … columns missing` and the sign-up
+  goes on.
+- **Not recorded**: accounts created through WhatsApp onboarding, by the
+  team, or before 2026-12-05. Those rows stay NULL, and nothing is
+  backfilled because nobody ticked a box for them. The WhatsApp onboarding
+  flow does not ask for acceptance yet.
+- A new version of the document means bumping `AGENT_TERMS_VERSION`, which
+  makes it a new acceptance. Article 14 promises agents notice at least 15
+  days before a change takes effect.
+- The MaishaPay checkout's terms checkbox (`components/AgentCheckout.js`)
+  now links to these terms instead of `/conditions`, because the
+  subscription rules are in article 5. The footer, the app's Compte screen
+  links and the sitemap list the page.
+- Tests: `web/tests/unit/agent-terms.test.js`, verify-pipeline §134.

@@ -169,7 +169,8 @@
       "projects": "Projets neufs & terrains",
       "developers": "Espace promoteurs",
       "privacy": "Confidentialité",
-      "terms": "Conditions d’utilisation"
+      "terms": "Conditions d’utilisation",
+      "agentTerms": "Conditions commissionnaires"
     },
     "partnerBand": {
       "title": "Vous êtes agent ou agence immobilière ?",
@@ -3278,7 +3279,7 @@
       "total": "Total à payer",
       "oneOff": "Paiement unique · {term}",
       "termsBefore": "J’accepte les",
-      "termsLink": "conditions générales de Lukka Place",
+      "termsLink": "conditions générales d’adhésion des commissionnaires",
       "termsAfter": " et le paiement de {amount} pour ce forfait.",
       "pay": "Payer {amount}",
       "sending": "Envoi de la demande…",
@@ -9276,7 +9277,11 @@
       "agencyHint": "Vous travaillez seul ? Laissez vide : votre nom sera affiché.",
       "haveCode": "J’ai un code de parrainage",
       "alreadyAccount": "Déjà un compte ?",
-      "existsHelp": "Connectez-vous avec ce numéro, ou recevez un code WhatsApp pour choisir un nouveau mot de passe."
+      "existsHelp": "Connectez-vous avec ce numéro, ou recevez un code WhatsApp pour choisir un nouveau mot de passe.",
+      "termsBefore": "J’accepte les",
+      "termsLink": "Conditions Générales d’Adhésion",
+      "termsAfter": " des commissionnaires Lukka Place.",
+      "termsRequired": "Cochez la case pour accepter les Conditions Générales d’Adhésion."
     },
     "activateCustomer": {
       "metaTitle": "Choisir mon mot de passe — Lukka Place",
@@ -10216,7 +10221,8 @@
       "label": "Aide et informations légales",
       "help": "Aide et contact",
       "privacy": "Confidentialité",
-      "terms": "Conditions d’utilisation"
+      "terms": "Conditions d’utilisation",
+      "agentTerms": "Conditions commissionnaires"
     }
   }
 }

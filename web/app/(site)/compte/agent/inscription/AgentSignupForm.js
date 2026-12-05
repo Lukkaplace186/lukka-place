@@ -18,6 +18,7 @@ const ERROR_MESSAGE_KEYS = {
   exists: 'auth.errors.accountExists',
   otp_failed: 'auth.errors.otpFailed',
   ref: 'auth.errors.referralUnknown',
+  terms: 'auth.agentSignup.termsRequired',
 };
 
 /** 16px on a phone (a smaller input makes iOS zoom on focus), 44px tall. */
@@ -56,6 +57,9 @@ export default function AgentSignupForm({ action, next, error: initialError, cou
   const [contactName, setContactName] = useState('');
   const [agencyName, setAgencyName] = useState('');
   const [password, setPassword] = useState('');
+  // Kept across a refusal like the other fields (the form re-renders, the
+  // state survives); never pre-ticked.
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   return (
     <form id="agent-signup-form" action={formAction} className="mt-4 flex flex-col gap-3">
@@ -156,6 +160,29 @@ export default function AgentSignupForm({ action, next, error: initialError, cou
           <p id="referral_code_hint" className="mt-1 text-xs text-ink-45">{t('auth.referralCodeHint')}</p>
         </div>
       </details>
+
+      {/* Conditions Générales d'Adhésion des Commissionnaires (2026-12-05,
+          owner): the document's « Acceptation » names this checkbox. The
+          action refuses a sign-up without it and stores the version and the
+          time (agents.agent_terms_version / agent_terms_accepted_at). */}
+      <label className="flex items-start gap-3 text-[0.8125rem] leading-relaxed text-ink-70">
+        <input
+          type="checkbox"
+          name="accept_agent_terms"
+          value="1"
+          required
+          checked={acceptedTerms}
+          onChange={(event) => setAcceptedTerms(event.target.checked)}
+          className="mt-0.5 h-[1.125rem] w-[1.125rem] shrink-0 accent-[var(--color-blue)]"
+        />
+        <span>
+          {t('auth.agentSignup.termsBefore')}{' '}
+          <Link href="/conditions-commissionnaires" target="_blank" className="font-semibold text-blue-deep underline underline-offset-2">
+            {t('auth.agentSignup.termsLink')}
+          </Link>
+          {t('auth.agentSignup.termsAfter')}
+        </span>
+      </label>
 
       {error === 'exists' ? (
         <div role="alert" className="rounded-md border border-blue/30 bg-blue-tint px-3 py-2.5 text-[0.8125rem] text-ink">

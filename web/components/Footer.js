@@ -204,6 +204,10 @@ export default async function Footer() {
               <Link href="/conditions" className="transition-colors hover:text-blue-deep">
                 {t('footer.links.terms')}
               </Link>
+              <span aria-hidden="true" className="mx-2">·</span>
+              <Link href="/conditions-commissionnaires" className="transition-colors hover:text-blue-deep">
+                {t('footer.links.agentTerms')}
+              </Link>
             </p>
           </div>
         }
@@ -409,6 +413,10 @@ export default async function Footer() {
               <span aria-hidden="true" className="mx-2">·</span>
               <Link href="/conditions" className="transition-colors hover:text-blue-deep hover:underline">
                 {t('footer.links.terms')}
+              </Link>
+              <span aria-hidden="true" className="mx-2">·</span>
+              <Link href="/conditions-commissionnaires" className="transition-colors hover:text-blue-deep hover:underline">
+                {t('footer.links.agentTerms')}
               </Link>
             </p>
           </div>

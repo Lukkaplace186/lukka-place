@@ -169,7 +169,8 @@
       "projects": "New Developments & Land",
       "developers": "For Developers",
       "privacy": "Privacy",
-      "terms": "Terms of Use"
+      "terms": "Terms of Use",
+      "agentTerms": "Agent Terms"
     },
     "partnerBand": {
       "title": "Are You an Estate Agent or Agency?",
@@ -3278,7 +3279,7 @@
       "total": "Total to pay",
       "oneOff": "One-off payment · {term}",
       "termsBefore": "I accept the",
-      "termsLink": "Lukka Place terms and conditions",
+      "termsLink": "agent membership terms",
       "termsAfter": " and the payment of {amount} for this plan.",
       "pay": "Pay {amount}",
       "sending": "Sending the request…",
@@ -9276,7 +9277,11 @@
       "agencyHint": "Working on your own? Leave it empty: your name will be shown.",
       "haveCode": "I have a referral code",
       "alreadyAccount": "Already have an account?",
-      "existsHelp": "Sign in with this number, or get a WhatsApp code to choose a new password."
+      "existsHelp": "Sign in with this number, or get a WhatsApp code to choose a new password.",
+      "termsBefore": "I accept the",
+      "termsLink": "Agent Membership Terms",
+      "termsAfter": " of Lukka Place.",
+      "termsRequired": "Tick the box to accept the Agent Membership Terms."
     },
     "activateCustomer": {
       "metaTitle": "Choose My Password — Lukka Place",
@@ -10216,7 +10221,8 @@
       "label": "Help and legal information",
       "help": "Help and contact",
       "privacy": "Privacy",
-      "terms": "Terms of use"
+      "terms": "Terms of use",
+      "agentTerms": "Agent terms"
     }
   }
 }

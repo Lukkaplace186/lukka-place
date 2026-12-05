@@ -317,7 +317,7 @@ export default function AgentCheckout({ pkg, agencyName, agentPhone, hasAgency, 
             />
             <span>
               {t('agent.checkout.termsBefore')}{' '}
-              <Link href="/conditions" target="_blank" className="font-semibold text-blue underline underline-offset-2">
+              <Link href="/conditions-commissionnaires" target="_blank" className="font-semibold text-blue underline underline-offset-2">
                 {t('agent.checkout.termsLink')}
               </Link>
               {t('agent.checkout.termsAfter', { amount: price })}

@@ -16,6 +16,7 @@ import { agentOtpBypassEnabled, logOtpBypass } from '@/lib/otpBypass';
 import { sendAgentCode } from '@/lib/agentCode';
 import { recordWebSignupAttribution } from '@/lib/accountAcquisition';
 import { findActivePartnerByCode } from '@/lib/partners';
+import { recordAgentTermsAcceptance } from '@/lib/agentTermsAcceptance';
 
 /**
  * What the agent typed, sent back with a refusal so the form keeps it
@@ -68,6 +69,10 @@ export async function agentSignupAction(_prevState, formData) {
   if (!contactName) return refuse('name', formData);
   if (!phone) return refuse('phone', formData);
   if (password.length < 8) return refuse('password', formData);
+  // The Conditions Générales d'Adhésion are accepted before the account
+  // exists (2026-12-05, owner): checked here too, since the form is a public
+  // POST and `required` is only the browser's.
+  if (formData.get('accept_agent_terms') !== '1') return refuse('terms', formData);
 
   const typedReferral = String(formData.get('referral_code') || '').trim().slice(0, 40);
 
@@ -136,6 +141,10 @@ export async function agentSignupAction(_prevState, formData) {
     console.log(`[agent-auth] sign-up took over unverified agent #${reclaimed.id} (${phone})`);
   }
   const agent = reclaimed || (await createAgent({ phone, passwordHash: hashPassword(password) }));
+
+  // Which version was accepted, and when (database clock). A failure is
+  // logged and never costs the agent the account: the box was ticked.
+  await recordAgentTermsAcceptance(agent.id);
 
   // Store both names straight away. Without this the account is created with
   // `username` = the phone digits, and the public page renders a 12-digit

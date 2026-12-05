@@ -21240,6 +21240,110 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     }
   }
 
+  // §147b — no app yet (2026-12-05, owner: not published): every app-first
+  // agent alert still reaches the agent's WhatsApp TEMPLATE outside the 24 h
+  // window. Postgres is blank, so pushFirst finds no device and falls back.
+  {
+    console.log('\n§147b no app installed: each app-first agent alert falls back to its approved WhatsApp template');
+    const chakra147 = require('../services/chakra');
+    const pushB = require('../services/pushNotify');
+    const repoB = require('../services/propertyRepository');
+    const viewingB = require('../services/viewingNotifications');
+    const ENVB = {
+      AGENT_LEAD_CLAIM_TEMPLATE: 'agent_lead_claim',
+      LISTING_STATUS_TEMPLATE: 'point_annonces_agent',
+      CONTACT_TAP_TEMPLATE: 'client_vous_contacte_agent',
+      VIEWING_CONTACT_CHECK_TEMPLATE: 'contact_client_verif_agent',
+      VIEWING_AGENT_UPDATE_TEMPLATE: 'visite_mise_a_jour_agent',
+      VISIT_DONE_TEMPLATE: 'visite_effectuee_agent',
+    };
+    const savedEnvB = Object.fromEntries([...Object.keys(ENVB), 'CONTACT_TAP_ALERT', 'PUSH_NOTIFY', 'DB_HOST'].map((k) => [k, process.env[k]]));
+    const AGENT_B = '243990147000';
+    const LISTING_B = {
+      id: '147001', title: 'Studio — à louer à Gombe', commune: 'Gombe', agent_id: '147',
+      agent_phone: AGENT_B, phone_verified_at: '2026-11-01T10:00:00Z', agent_name: 'Agence Test', deleted: false,
+    };
+    // Every Chakra send is recorded and nothing leaves.
+    const realSendsB = {};
+    const sentB = [];
+    for (const name of Object.keys(chakra147).filter((n) => /^send/.test(n) && typeof chakra147[n] === 'function')) {
+      realSendsB[name] = chakra147[name];
+      chakra147[name] = async (to, ...rest) => { sentB.push({ fn: name, to: String(to), args: rest }); return { messages: [{ id: 'wamid.FAKE147' }] }; };
+    }
+    const realPushFirstB = pushB.pushFirst;
+    const outcomesB = [];
+    pushB.pushFirst = async (params) => { const out = await realPushFirstB(params); outcomesB.push({ kind: params.kind, ...out }); return out; };
+    const realRepoB = { listing: repoB.getListingContactById, agent: repoB.getAgentContactById };
+    const templatesB = (name) => sentB.filter((s) => s.fn === 'sendTemplate' && s.to === AGENT_B && s.args[0] === name);
+    const lastOutcomeB = (kind) => outcomesB.filter((o) => o.kind === kind).pop();
+    try {
+      Object.assign(process.env, ENVB);
+      delete process.env.CONTACT_TAP_ALERT;
+      delete process.env.PUSH_NOTIFY;
+      process.env.DB_HOST = '';
+      repoB.getListingContactById = async () => LISTING_B;
+      repoB.getAgentContactById = async () => ({ ...LISTING_B });
+      dbService.db.prepare('DELETE FROM whatsapp_last_inbound WHERE wa_id = ?').run(AGENT_B);
+
+      await checkAsync('§147b open-request offer: no app → agent_lead_claim with Je m’en occupe / Pas dispo', async () => {
+        const via = await require('../services/leadDispatch').notifyAgency(
+          { id: 147001, communes: 'Gombe', bedrooms: 1 }, { agent_id: 147, phone: AGENT_B, display_name: 'Agence Test' }, 147, 1,
+        );
+        assert.strictEqual(via, 'template-buttons');
+        assert.strictEqual(lastOutcomeB('lead_offer').pushed, false);
+        assert.strictEqual(templatesB('agent_lead_claim').length, 1);
+        assert.match(JSON.stringify(templatesB('agent_lead_claim')[0].args), /lead_claim:147/);
+      });
+      await checkAsync('§147b "Faites le point": no app → point_annonces_agent with the private link', async () => {
+        const via = await require('../services/agentStatusCheck').sendRequest({ agent_id: 147, phone: AGENT_B }, 'tok147b', 1471);
+        assert.strictEqual(via, 'template');
+        assert.strictEqual(lastOutcomeB('status_check').pushed, false);
+        assert.match(JSON.stringify(templatesB('point_annonces_agent')[0].args), /tok147b/);
+      });
+      await checkAsync('§147b visit update: no app → visite_mise_a_jour_agent', async () => {
+        const told = await viewingB.tellAgentVisitUpdate({
+          phone: AGENT_B, listing: LISTING_B, propertyId: 147001, requestId: 1, update: 'le client accepte votre créneau', slot: 'lundi 10 h', text: 'T', label: 't',
+        });
+        assert.strictEqual(told, true);
+        assert.strictEqual(lastOutcomeB('visit_update').pushed, false);
+        assert.match(JSON.stringify(templatesB('visite_mise_a_jour_agent')[0].args), /le client accepte votre créneau/);
+      });
+      await checkAsync('§147b contact tap: no app → client_vous_contacte_agent with the answer payloads', async () => {
+        const tap = await require('../services/contactTapAlert').alertAgentOfTap({ propertyId: 147001, kind: 'call', visitorKey: 'v147b' });
+        assert.strictEqual(tap.channel, 'template');
+        assert.strictEqual(lastOutcomeB('contact_tap').pushed, false);
+        assert.match(JSON.stringify(templatesB('client_vous_contacte_agent')[0].args), new RegExp(`contact_tap_replied:${tap.alertId}`));
+      });
+      const leadB = dbService.createLead({ wa_id: '243990147111', name: 'Client Test', source: 'listing-visit-request', property_id: 147001 });
+      const checkReqB = dbService.createViewingRequest({ leadId: leadB.id, propertyId: 147001, requestedTime: 'jeudi 10h' });
+      await checkAsync('§147b contact check: no app → contact_client_verif_agent with the three payloads', async () => {
+        const out = await viewingB.askAgentContactCheck(checkReqB.id);
+        assert.strictEqual(out.channel, 'template');
+        assert.strictEqual(lastOutcomeB('contact_check').pushed, false);
+        assert.match(JSON.stringify(templatesB('contact_client_verif_agent')[0].args), new RegExp(`viewing_contact_wa:${checkReqB.id}`));
+      });
+      const doneReqB = dbService.createViewingRequest({ leadId: leadB.id, propertyId: 147001, requestedTime: 'samedi 10h' });
+      dbService.updateViewingRequest(doneReqB.id, { status: 'CONFIRMED' });
+      dbService.setViewingScheduledAt(doneReqB.id, new Date(Date.now() - 2 * 3600 * 1000).toISOString());
+      dbService.clearPendingAgentAction(AGENT_B);
+      await checkAsync('§147b "La visite a eu lieu ?": no app → visite_effectuee_agent, and the typed OUI/NON is still claimed', async () => {
+        await require('../services/visitReceipt').runVisitDoneSweep();
+        assert.strictEqual(lastOutcomeB('visit_done_ask').pushed, false);
+        assert.match(JSON.stringify(templatesB('visite_effectuee_agent').map((s) => s.args)), new RegExp(`visit_done:${doneReqB.id}`));
+        assert.ok(dbService.hasOpenAgentQuestion(AGENT_B), 'the agent\'s typed answer resolves to this visit');
+      });
+    } finally {
+      dbService.clearPendingAgentAction(AGENT_B);
+      for (const [name, fn] of Object.entries(realSendsB)) chakra147[name] = fn;
+      pushB.pushFirst = realPushFirstB;
+      repoB.getListingContactById = realRepoB.listing;
+      repoB.getAgentContactById = realRepoB.agent;
+      for (const [k, v] of Object.entries(savedEnvB)) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

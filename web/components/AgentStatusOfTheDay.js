@@ -10,6 +10,7 @@ import { LISTING_TIME_ZONE } from '@/lib/listingView';
 import { formatFileName } from '@/lib/marketing/formats';
 import { fetchPackImages } from '@/lib/sharePack';
 import { getStatusPacksAction, recordListingSharesAction } from '@/app/compte/agent/shareActions';
+import { statusShareText } from '@/lib/statusShareText';
 import { decodeAssets, loadRenderFont, renderFlyer } from './marketing/CanvasRenderer';
 import { useToast } from './Toast';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -97,7 +98,9 @@ export default function AgentStatusOfTheDay({ items, tracked, liveCount, recentD
         const url = URL.createObjectURL(blob);
         urlsRef.current.push(url);
         const title = items.find((item) => item.id === kit.pack.listingId)?.title || kit.pack.facts || '';
-        drawn.push({ id: kit.pack.listingId, title, file, url });
+        // caption + statusUrl: the text that goes with the image (lib/statusShareText.js),
+        // so a Status carries the listing's tagged link (utm_source wa_status + the agent's code).
+        drawn.push({ id: kit.pack.listingId, title, file, url, caption: kit.copies?.image || '', statusUrl: kit.statusUrl || '' });
       } catch {
         // One listing that cannot be drawn does not cost the others theirs.
       } finally {
@@ -113,15 +116,29 @@ export default function AgentStatusOfTheDay({ items, tracked, liveCount, recentD
     recordListingSharesAction({ listingIds: ids, channel, format: 'story' }).catch(() => {});
   }
 
+  // Copied inside the tap (the clipboard needs the user gesture in Safari):
+  // WhatsApp drops text shared with an image to Status, so the agent pastes it
+  // as the Status caption — that is what puts the link on the Status.
+  function copyText(text) {
+    if (!text || !navigator.clipboard?.writeText) return Promise.resolve(false);
+    return navigator.clipboard.writeText(text).then(
+      () => true,
+      () => false,
+    );
+  }
+
   async function share(selection) {
     const files = selection.map((image) => image.file);
+    const text = statusShareText(selection);
+    const copied = copyText(text);
     setBusy(true);
     try {
       if (navigator.canShare?.({ files })) {
-        await navigator.share({ files });
+        await navigator.share(text ? { files, text } : { files });
         record(selection.map((image) => image.id), 'status_share');
+        if (await copied) showToast({ type: 'success', message: t('agent.status.captionCopied') });
       } else {
-        await downloadFiles(selection);
+        await downloadFiles(selection, copied);
       }
     } catch (err) {
       if (err?.name !== 'AbortError') showToast({ type: 'error', message: t('agent.status.shareFailed') });
@@ -130,20 +147,21 @@ export default function AgentStatusOfTheDay({ items, tracked, liveCount, recentD
     }
   }
 
-  async function downloadFiles(selection) {
+  async function downloadFiles(selection, copied = Promise.resolve(false)) {
     for (const image of selection) {
       saveFile(image.file);
       // Browsers drop back-to-back programmatic downloads; a short gap lets each through.
       await pause(350);
     }
     record(selection.map((image) => image.id), 'status_download');
-    showToast({ type: 'success', message: t('agent.status.downloaded') });
+    showToast({ type: 'success', message: t((await copied) ? 'agent.status.downloadedWithCaption' : 'agent.status.downloaded') });
   }
 
   async function downloadAll() {
+    const copied = copyText(statusShareText(images));
     setBusy(true);
     try {
-      await downloadFiles(images);
+      await downloadFiles(images, copied);
     } finally {
       setBusy(false);
     }

@@ -1929,6 +1929,14 @@ before it runs).
   (9:16). Share all via `canShare({files})`, else sequential downloads (350 ms
   apart, or browsers drop them). The empty states separate "nothing live" from
   "all shared recently".
+  - **A Status carries the listing's link (2026-12-05, owner: "only the link
+    fix", no agent reminder).** It used to share images with no text: 2 of 51
+    agents shared ~11 listings a week and those shares brought 1 visitor in 60
+    days. Now one image goes with its own caption (`kit.copies.image`), and
+    several go with one line per listing (`statusUrl`, utm_source `wa_status`
+    + the agent's code; `lib/statusShareText.js`). The text is also copied to
+    the clipboard inside the tap and a toast says to paste it, because WhatsApp
+    drops text shared with an image to Status. `tests/unit/status-share-text.test.js`.
 - **"Partagée N fois"** on the landlord report counts `listing_shares` in the
   report's own 7-day window, only when N > 0 (0 usually means shared by other
   means, not a failure; null is unknown). The card puts it right-aligned on the

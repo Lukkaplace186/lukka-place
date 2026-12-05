@@ -104,7 +104,10 @@ export async function getStatusPacksAction(listingIds) {
     const listing = await getFlyerListing(agentId, id);
     if (!listing) continue;
     const kit = buildShareKit(listing, { refCode, agentId });
-    if (kit.shareable) kits.push(kit);
+    // statusUrl: the listing's link for a Status (utm_source wa_status + the
+    // agent's code), for the one-line-per-listing text of "Tout partager"
+    // (lib/statusShareText.js). The single-image caption is kit.copies.image.
+    if (kit.shareable) kits.push({ ...kit, statusUrl: listingPublicUrl(listing.id, { source: SHARE_SOURCES.image, ref: refCode }) });
   }
   return { ok: true, kits };
 }

@@ -57,7 +57,7 @@ export default function FloatingControlBar({ hasResults = true, aboveTabBar = fa
       <div
         className={cn(
           'fixed left-1/2 z-40 -translate-x-1/2 lg:hidden',
-          aboveTabBar ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[240ms] ease-[var(--ease-out)]' : 'bottom-6',
+          aboveTabBar ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[240ms] ease-[var(--ease-out)]' : 'bottom-6',
           hidden && 'pointer-events-none opacity-0 motion-safe:translate-y-6',
         )}
       >

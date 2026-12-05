@@ -82,7 +82,7 @@ export default function AppTabBar() {
   return (
     <>
       <RefreshOnReturn when={personalScreen} />
-      <div aria-hidden="true" className="h-[calc(4.25rem+env(safe-area-inset-bottom))]" />
+      <div aria-hidden="true" className="h-[calc(4.5rem+env(safe-area-inset-bottom))]" />
       <nav
         aria-label={t('nav.appTabs')}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
@@ -91,7 +91,7 @@ export default function AppTabBar() {
             one indicator that slides to the tab tapped (.app-tab-roof, a CSS
             transition — it was a motion shared-layout animation, 2026-12-03). */}
         {activeIndex >= 0 ? (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-0 max-w-lg px-4">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-0 max-w-md px-4">
             <div className="relative h-0">
             <span
               className="app-tab-roof absolute left-0 top-1 flex justify-center text-blue"
@@ -107,7 +107,12 @@ export default function AppTabBar() {
         {/* px-4 (2026-12-05, owner): "Rechercher" and "Compte" sat in the
             phone's rounded bottom corners. The roofline above uses the same
             inset, so it still lands over the tab. */}
-        <ul className="mx-auto grid h-[4.25rem] max-w-lg grid-cols-4 px-4">
+        {/* 2026-12-05 (owner, beside Zoopla's: "ours feels stuck and
+            squeezed"): a 72px bar, 22px icons a little lighter, 6px between
+            icon and label, 11px labels (medium, semibold when active) so the
+            French words sit easy; max-w-md keeps the tabs together on large
+            phones. */}
+        <ul className="mx-auto grid h-[4.5rem] max-w-md grid-cols-4 px-4">
           {APP_TABS.map((tab) => {
             const Icon = ICONS[tab.key];
             const isActive = active === tab.key;
@@ -129,14 +134,14 @@ export default function AppTabBar() {
                         }
                       : () => appHaptic('selection')
                   }
-                  className={`flex h-full flex-col items-center justify-center gap-1 text-[0.75rem] font-semibold transition-colors duration-150 ${
-                    isActive ? 'text-blue' : 'text-ink-45'
+                  className={`flex h-full flex-col items-center justify-center gap-1.5 text-[0.6875rem] leading-tight tracking-tight transition-colors duration-150 ${
+                    isActive ? 'font-semibold text-blue' : 'font-medium text-ink-45'
                   }`}
                 >
                   <span className="relative">
                     <Icon
-                      strokeWidth={isActive ? 2.25 : ICON_STROKE_WIDTH}
-                      className="h-6 w-6"
+                      strokeWidth={isActive ? 2 : ICON_STROKE_WIDTH}
+                      className="h-[22px] w-[22px]"
                       fill={isActive && (tab.key === 'saved' || tab.key === 'account') ? 'currentColor' : 'none'}
                     />
                     {badge ? (

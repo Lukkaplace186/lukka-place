@@ -104,3 +104,33 @@ test('the checkout and the site link the agent terms', () => {
   assert.match(read('components/app/AppLegalLinks.js'), /'\/conditions-commissionnaires'/);
   assert.match(read('app/sitemap.js'), /'\/conditions-commissionnaires'/);
 });
+
+// ---------------------------------------------------------------------------
+// One privacy page for customers and agents (2026-12-05, owner)
+// ---------------------------------------------------------------------------
+
+test('the privacy policy carries the agent section in both languages, and is dated', async () => {
+  const { PRIVACY_POLICY, PRIVACY_UPDATED } = await import('@/lib/legal/privacyPolicy');
+  assert.equal(PRIVACY_UPDATED, '2026-12-05');
+  for (const [lang, copy] of Object.entries(PRIVACY_POLICY)) {
+    const ids = copy.sections.map((s) => s.id);
+    assert.ok(ids.indexOf('agents') === ids.indexOf('partage') + 1, `${lang}: agents follows sharing`);
+    const agents = copy.sections.find((s) => s.id === 'agents').paragraphs.join('\n');
+    assert.match(agents, /MaishaPay/);
+    assert.match(agents, /\b5\b/, `${lang}: ratings from 5 reviews (MIN_PUBLIC_REVIEWS)`);
+    assert.match(agents, /10\.3/);
+    assert.match(agents, /10\.1/);
+    assert.match(copy.sections.find((s) => s.id === 'suppression').paragraphs.join('\n'), /10\.5/);
+    assert.match(copy.intro, /article 11/);
+    assert.match(copy.intro, /article 10/);
+    assert.ok(copy.contact.agentTerms, `${lang}: contact links the agent terms`);
+  }
+  const { MIN_PUBLIC_REVIEWS } = await import('@/lib/agentReviews');
+  assert.equal(MIN_PUBLIC_REVIEWS, 5, 'the policy says 5: change both together');
+});
+
+test('the privacy page and both terms pages link each other', () => {
+  assert.match(read('app/(site)/confidentialite/page.js'), /href="\/conditions-commissionnaires"/);
+  assert.match(read('app/(site)/conditions-commissionnaires/page.js'), /href="\/confidentialite"/);
+  assert.match(read('app/(site)/conditions/page.js'), /href="\/confidentialite"/);
+});

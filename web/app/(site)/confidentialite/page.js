@@ -70,6 +70,7 @@ export default async function PrivacyPage() {
           </li>
           <li className="u-body"><Link href="/contact" className={LINK}>{copy.contact.page}</Link></li>
           <li className="u-body"><Link href="/conditions" className={LINK}>{copy.contact.terms}</Link></li>
+          <li className="u-body"><Link href="/conditions-commissionnaires" className={LINK}>{copy.contact.agentTerms}</Link></li>
         </ul>
       </section>
     </article>

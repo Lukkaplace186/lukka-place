@@ -853,3 +853,16 @@ removed, and the template line « Avantages principaux : [Ex. …] » under
   subscription rules are in article 5. The footer, the app's Compte screen
   links and the sitemap list the page.
 - Tests: `web/tests/unit/agent-terms.test.js`, verify-pipeline §134.
+- **One privacy page for customers and agents** (2026-12-05, owner):
+  `/confidentialite` (`web/lib/legal/privacyPolicy.js`) summarises article 11
+  of the CGU and article 10 of the agent terms. The terms keep their own
+  text. The policy's « Si vous êtes agent ou commissionnaire » section
+  states what an agent profile shows publicly. Its rating threshold is
+  `MIN_PUBLIC_REVIEWS` (5), and a test fails if the two disagree. The same
+  section covers what MaishaPay receives and what we keep, the agent's duty
+  over customer data, and that withdrawing consent closes the account. The
+  « Supprimer votre compte » section adds the 10.5 limits: legal records,
+  such as plan payments, and a dispute in progress. The privacy page and
+  both terms pages link to each other. The policy date and
+  `PRIVACY_UPDATED` are 2026-12-05, so update them on the next change too
+  (the stores read them).

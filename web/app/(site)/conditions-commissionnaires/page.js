@@ -25,6 +25,7 @@ const CHROME = {
     languageNote: null,
     contents: 'Sommaire',
     seeAlso: "Voir aussi : Conditions générales d'utilisation et avertissement",
+    privacy: 'Confidentialité et données personnelles',
   },
   en: {
     title: 'Agent Membership Terms',
@@ -32,6 +33,7 @@ const CHROME = {
     languageNote: 'The terms below are in French. The French version is the only one that is legally binding (article 16).',
     contents: 'Contents',
     seeAlso: 'See also: Terms of Use and Disclaimer',
+    privacy: 'Privacy and Personal Data',
   },
 };
 
@@ -103,6 +105,8 @@ export default async function AgentTermsPage() {
 
       <p className="u-micro mt-12 border-t border-line pt-6 text-ink-45">
         <Link href="/conditions" className="transition-colors hover:text-blue-deep">{copy.seeAlso}</Link>
+        <span aria-hidden="true" className="mx-2">·</span>
+        <Link href="/confidentialite" className="transition-colors hover:text-blue-deep">{copy.privacy}</Link>
       </p>
     </article>
   );

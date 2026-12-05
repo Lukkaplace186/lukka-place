@@ -8,17 +8,21 @@
 // dispute. French and English carry the same sections in the same order
 // (tests/unit/store-legal.test.js).
 //
+// Since 2026-12-05 it is the one privacy page for customers AND agents: it
+// summarises article 11 of the CGU (termsFr.js) and article 10 of the agent
+// terms (agentTermsFr.js), whose texts stay on their own pages unchanged.
+//
 // A section is { id, title, paragraphs }. `id` is the page anchor; the store
 // listings link to `#suppression`, so that one must not be renamed.
 
 import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY } from './contact.js';
 
-export const PRIVACY_UPDATED = '2026-11-14';
+export const PRIVACY_UPDATED = '2026-12-05';
 
 const fr = {
   title: 'Politique de confidentialité',
-  updated: 'Mise à jour le 14 novembre 2026.',
-  intro: 'Cette page dit quelles données Lukka Place enregistre sur le site lukkaplace.com et dans l’application Lukka Place (Android et iPhone), pourquoi, avec qui elles sont partagées, et comment les consulter ou les faire supprimer.',
+  updated: 'Mise à jour le 5 décembre 2026.',
+  intro: 'Cette page dit quelles données Lukka Place enregistre sur le site lukkaplace.com et dans l’application Lukka Place (Android et iPhone), pourquoi, avec qui elles sont partagées, et comment les consulter ou les faire supprimer. Elle vaut pour les clients comme pour les agents et commissionnaires, et résume l’article 11 des Conditions d’utilisation et l’article 10 des Conditions Générales d’Adhésion des Commissionnaires.',
   contents: 'Sommaire',
   sections: [
     { id: 'responsable', title: 'Qui est responsable de vos données', paragraphs: [
@@ -57,6 +61,12 @@ const fr = {
       'Nos hébergeurs (serveurs et base de données), situés hors de la République Démocratique du Congo.',
       'Nous ne vendons pas vos données, et nous ne les donnons à personne d’autre.',
     ] },
+    { id: 'agents', title: 'Si vous êtes agent ou commissionnaire', paragraphs: [
+      'Ce qui est public : votre nom, le nom de votre agence, votre photo ou votre logo, les communes où vous travaillez, la date de votre inscription et vos annonces. Votre numéro n’est affiché que lorsqu’il a été confirmé et que le contact direct est activé sur votre compte. Votre note moyenne apparaît à partir de 5 avis ; les commentaires approuvés par notre équipe sont publiés sans le nom du client.',
+      'Les données des clients que vous recevez (nom, numéro, demande) vous sont confiées pour le bien concerné. Vous les gardez confidentielles et ne les cédez, ne les revendez ni ne les utilisez pour de la prospection sans l’accord du client (article 10.3 des Conditions Générales d’Adhésion).',
+      'Si vous payez un forfait en ligne par Mobile Money, nous transmettons à notre prestataire de paiement MaishaPay votre numéro Mobile Money, l’opérateur, le montant et une référence de paiement. Nous gardons la facture (forfait, montant, numéro payeur, statut, dates) et le journal des échanges avec MaishaPay, sans clé ni mot de passe. Votre code PIN est saisi sur votre téléphone : nous ne le voyons jamais.',
+      'Retirer votre accord au traitement de vos données entraîne la clôture de votre compte (article 10.1 des Conditions Générales d’Adhésion).',
+    ] },
     { id: 'publicite', title: 'Mesure publicitaire (Meta, TikTok)', paragraphs: [
       'Quand nos outils de mesure sont activés, les pixels de Meta (Facebook, Instagram) et de TikTok enregistrent certaines actions : page vue, annonce consultée, recherche, contact d’un agent, création de compte, demande de visite. Notre serveur envoie aussi ces actions à Meta et à TikTok, avec votre adresse IP, le type de votre navigateur et, lorsque vous en avez donné un, votre numéro de téléphone chiffré (haché), pour savoir quelles publicités ont fonctionné.',
       'En Europe et au Royaume-Uni, rien n’est chargé ni envoyé tant que vous n’avez pas accepté. Vous pouvez refuser : le site fonctionne de la même façon. Pour changer d’avis, effacez les cookies de lukkaplace.com ; la question vous sera posée à nouveau.',
@@ -75,6 +85,7 @@ const fr = {
       `Dans l’application ou sur le site : Espace client › Mon profil › Supprimer mon compte ; pour un agent, Paramètres › Supprimer mon compte. Vous pouvez aussi nous le demander à ${SUPPORT_EMAIL} ou sur WhatsApp au ${SUPPORT_WHATSAPP_DISPLAY}.`,
       'Sont supprimés : votre compte, vos favoris, vos alertes et recherches sauvegardées, vos téléphones enregistrés pour les notifications et votre page Notifications. Les annonces d’un agent sont retirées du site et ne portent plus son nom.',
       'Les demandes et visites déjà transmises à une agence restent dans son historique et le nôtre.',
+      'Nous pouvons aussi garder ce que la loi nous oblige à conserver, comme les paiements et factures d’un forfait, et ce qui est nécessaire au traitement d’un litige en cours (article 10.5 des Conditions Générales d’Adhésion).',
     ] },
     { id: 'droits', title: 'Vos droits', paragraphs: [
       `Vous pouvez demander à consulter, corriger ou supprimer vos données, ou retirer votre accord, en écrivant à ${SUPPORT_EMAIL} ou sur WhatsApp au ${SUPPORT_WHATSAPP_DISPLAY}. Ces droits sont ceux prévus par l’Ordonnance-loi n°23/010 du 13 mars 2023 portant Code du numérique.`,
@@ -96,13 +107,14 @@ const fr = {
     whatsapp: 'WhatsApp',
     page: 'Aide et contact',
     terms: 'Conditions d’utilisation',
+    agentTerms: 'Conditions Générales d’Adhésion des Commissionnaires',
   },
 };
 
 const en = {
   title: 'Privacy Policy',
-  updated: 'Updated 14 November 2026.',
-  intro: 'This page says what data Lukka Place records on the lukkaplace.com website and in the Lukka Place app (Android and iPhone), why, who it is shared with, and how to see it or have it deleted.',
+  updated: 'Updated 5 December 2026.',
+  intro: 'This page says what data Lukka Place records on the lukkaplace.com website and in the Lukka Place app (Android and iPhone), why, who it is shared with, and how to see it or have it deleted. It applies to customers and to agents alike, and summarises article 11 of the Terms of Use and article 10 of the Agent Membership Terms.',
   contents: 'Contents',
   sections: [
     { id: 'responsable', title: 'Who Is Responsible for Your Data', paragraphs: [
@@ -141,6 +153,12 @@ const en = {
       'Our hosting providers (servers and database), located outside the Democratic Republic of the Congo.',
       'We do not sell your data, and we do not give it to anyone else.',
     ] },
+    { id: 'agents', title: 'If You Are an Agent', paragraphs: [
+      'What is public: your name, your agency’s name, your photo or logo, the communes you work in, the date you joined and your listings. Your number is shown only once it has been confirmed and direct contact is switched on for your account. Your average rating appears from 5 reviews; comments approved by our team are published without the customer’s name.',
+      'The customer data you receive (name, number, request) is entrusted to you for the property concerned. You keep it confidential and do not pass it on, sell it or use it for prospecting without the customer’s agreement (article 10.3 of the Agent Membership Terms).',
+      'If you pay for a plan online by Mobile Money, we send our payment provider MaishaPay your Mobile Money number, the operator, the amount and a payment reference. We keep the invoice (plan, amount, paying number, status, dates) and the log of exchanges with MaishaPay, without any key or password. Your PIN is entered on your phone: we never see it.',
+      'Withdrawing your agreement to the processing of your data closes your account (article 10.1 of the Agent Membership Terms).',
+    ] },
     { id: 'publicite', title: 'Ad Measurement (Meta, TikTok)', paragraphs: [
       'When our measurement tools are switched on, the Meta (Facebook, Instagram) and TikTok pixels record some actions: page viewed, listing viewed, search, contacting an agent, creating an account, requesting a visit. Our server also sends these actions to Meta and TikTok, with your IP address, your browser type and, when you gave one, your phone number encrypted (hashed), to learn which ads worked.',
       'In Europe and the UK, nothing loads or is sent until you accept. You can refuse: the site works the same. To change your mind, clear lukkaplace.com’s cookies and you will be asked again.',
@@ -159,6 +177,7 @@ const en = {
       `In the app or on the site: Customer Area › My profile › Delete my account; for an agent, Settings › Delete My Account. You can also ask us at ${SUPPORT_EMAIL} or on WhatsApp at ${SUPPORT_WHATSAPP_DISPLAY}.`,
       'What is deleted: your account, your favourites, your alerts and saved searches, the phones registered for notifications and your Notifications page. An agent’s listings are taken off the site and no longer carry their name.',
       'Requests and visits already passed to an agency stay in its history and ours.',
+      'We may also keep what the law requires us to keep, such as a plan’s payments and invoices, and what is needed to handle a dispute in progress (article 10.5 of the Agent Membership Terms).',
     ] },
     { id: 'droits', title: 'Your Rights', paragraphs: [
       `You can ask to see, correct or delete your data, or withdraw your agreement, by writing to ${SUPPORT_EMAIL} or on WhatsApp at ${SUPPORT_WHATSAPP_DISPLAY}. These are the rights set out in Ordonnance-loi n°23/010 of 13 March 2023 (the DRC Digital Code).`,
@@ -180,6 +199,7 @@ const en = {
     whatsapp: 'WhatsApp',
     page: 'Help and contact',
     terms: 'Terms of Use',
+    agentTerms: 'Agent Membership Terms',
   },
 };
 

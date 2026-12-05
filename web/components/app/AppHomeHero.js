@@ -67,7 +67,7 @@ export default function AppHomeHero({ image = null }) {
       {/* Three lines on the sky (owner, 2026-12-04, the website hero's words):
           what the site is, the title, what it carries. Sized to leave the
           whole search card and its button on the first screen. */}
-      <div className="app-hero-title relative z-10 px-5 pt-[4.25rem] text-white [text-shadow:0_1px_12px_rgb(12_29_80_/_0.45)]">
+      <div className="app-hero-title relative z-10 px-4 pt-[4.25rem] text-white [text-shadow:0_1px_12px_rgb(12_29_80_/_0.45)]">
         <p className="max-w-[22rem] text-balance text-[0.8125rem] font-medium leading-snug text-[#dfe9ff]">{t('home.hero.kicker')}</p>
         <h1 className="mt-1.5 text-balance text-[1.75rem] font-bold leading-[1.1] tracking-[-0.01em]">{t('appShell.home.title')}</h1>
         <p className="mt-1.5 whitespace-nowrap text-[0.875rem] font-semibold">{t('appShell.home.categories')}</p>

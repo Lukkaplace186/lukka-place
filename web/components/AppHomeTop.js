@@ -153,10 +153,12 @@ export default function AppHomeTop({
       {/* "Récemment consultés" (2026-11-27): the homes opened on this phone,
           the website home's slim strip, from two up (components/RecentlyViewed.js,
           local only — nothing on the server). */}
-      <RecentlyViewed variant="app" minItems={2} className="px-4 pt-5" />
+      <RecentlyViewed variant="app" minItems={2} className="px-4 pt-7" />
 
+      {/* 28px between sections, 12px from a heading to its content, the
+          16px gutter everywhere (2026-12-05 spacing pass). */}
       {rail.length ? (
-        <section className="pt-5">
+        <section className="pt-7">
           <div className="mb-3 flex items-baseline justify-between px-4">
             <h2 className={SECTION_TITLE}>{t('appShell.home.latest')}</h2>
             <Link href={localizeHref('/listings', locale)} className="u-hit relative text-[0.875rem] font-semibold text-blue-deep">
@@ -228,7 +230,7 @@ export default function AppHomeTop({
             </div>
             <Link
               href={localizeHref('/listings', locale)}
-              className="u-press mt-4 flex h-12 items-center justify-center rounded-card border border-blue-tint bg-blue-tint text-[0.9375rem] font-bold text-blue-deep"
+              className="u-press mt-4 flex h-12 items-center justify-center rounded-xl border border-blue-tint bg-blue-tint text-[0.9375rem] font-bold text-blue-deep"
             >
               {t('appShell.home.allListings')}
             </Link>

@@ -1695,6 +1695,14 @@ html[data-app] {
 html[data-app] body {
   overscroll-behavior: none;
 }
+/* One radius scale in the app (2026-12-05, owner: "the spacing feels off"),
+   nested like iOS (an outer corner = the inner one + the padding between):
+   24px the search card (12px padding around 12px fields), 16px every card
+   and photo, 12px fields, buttons and thumbnails, 8px inside the
+   segmented switch, full pills for chips. The website keeps 14px cards. */
+html[data-app] .rounded-card {
+  border-radius: 16px;
+}
 html[data-app] :is(a, img, button, [role='tab'], [role='button']) {
   -webkit-touch-callout: none;
 }

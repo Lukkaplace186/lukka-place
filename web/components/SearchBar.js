@@ -497,7 +497,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
   else ctaLabel = t('home.search.submit');
 
   return (
-    <div className={`overflow-hidden bg-surface u-shadow-panel sm:p-5 ${compact ? 'rounded-card p-3.5' : 'rounded-3xl border border-line p-4 max-sm:rounded-card max-sm:p-3.5'}`}>
+    <div className={`overflow-hidden bg-surface u-shadow-panel sm:p-5 ${compact ? 'rounded-[24px] p-3' : 'rounded-3xl border border-line p-4 max-sm:rounded-card max-sm:p-3.5'}`}>
       {/* --- 1. Intent toggle ------------------------------------------- */}
       <div
         role="tablist"
@@ -547,7 +547,7 @@ export default function SearchBar({ propertyTypes = [], communes = [], initialCo
 
       {/* --- 2. Labelled fields ------------------------------------------ */}
       <div
-        className={`grid grid-cols-2 gap-x-3 ${compact ? 'gap-y-2.5' : 'gap-y-4 max-sm:gap-y-2.5'} ${
+        className={`grid grid-cols-2 gap-x-3 ${compact ? 'gap-y-3' : 'gap-y-4 max-sm:gap-y-2.5'} ${
           isShortStay
             ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'
             : bedsShown

@@ -31,6 +31,8 @@ import AgentMilestoneCelebration from '@/components/AgentMilestoneCelebration';
 import { getAgentMilestones } from '@/lib/agentMilestones';
 import { getAgentFounderInfo } from '@/lib/founder';
 import { frNumber } from '@/lib/format';
+import AgentInstallAppBanner from '@/components/AgentInstallAppBanner';
+import { countDevices } from '@/lib/pushNotifications';
 
 const RANGE_OPTIONS = Object.entries(VIEW_RANGES).map(([value, { label }]) => ({ value, label }));
 
@@ -105,6 +107,11 @@ export default async function AgentOverviewPage({ searchParams }) {
 
         <Suspense fallback={null}>
           <OverviewProfileGaps agent={agent} />
+        </Suspense>
+
+        {/* "Installez l'application": until one of the agent's phones gets alerts. */}
+        <Suspense fallback={null}>
+          <OverviewInstallApp agentId={agentId} />
         </Suspense>
 
         <Suspense fallback={null}>
@@ -283,6 +290,21 @@ async function OverviewChart({ agentId, propertyIds, range }) {
       trend={trend}
     />
   );
+}
+
+/**
+ * The install-the-app banner (2026-12-05): a browser visit only, a store link
+ * configured, and no phone already receiving this agent's alerts. Never a
+ * reason for the overview to fail.
+ */
+async function OverviewInstallApp({ agentId }) {
+  const playStoreUrl = process.env.NEXT_PUBLIC_PLAY_STORE_URL || null;
+  const appStoreUrl = process.env.NEXT_PUBLIC_APP_STORE_URL || null;
+  if (!playStoreUrl && !appStoreUrl) return null;
+  if (await isAppRequest()) return null;
+  const devices = await countDevices('agent', agentId).catch(() => null);
+  if (devices !== 0) return null;
+  return <AgentInstallAppBanner playStoreUrl={playStoreUrl} appStoreUrl={appStoreUrl} />;
 }
 
 async function OverviewProfileGaps({ agent }) {

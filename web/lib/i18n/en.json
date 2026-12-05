@@ -3366,6 +3366,8 @@
       "googlePlay": "Google Play",
       "appStore": "App Store",
       "comingSoon": "The app will soon be available on Google Play and the App Store.",
+      "bannerTitle": "Your Requests, Straight to Your Phone",
+      "bannerDismiss": "Hide",
       "devices": {
         "one": "{count} phone already receives your alerts.",
         "other": "{count} phones already receive your alerts."

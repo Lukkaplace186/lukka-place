@@ -21344,6 +21344,37 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     }
   }
 
+  // §148 — publishing a listing uploads its photos two at a time (2026-12-08):
+  // all at once decoded every photo to raw pixels together and pushed the
+  // engine past its PM2 memory limit (162 restarts in a week, some mid-publish).
+  {
+    console.log('\n§148 listing photos upload two at a time; the engine may use 768M');
+    const store148 = require('../services/supabaseStorage');
+    await checkAsync('§148 never more than PHOTO_UPLOAD_CONCURRENCY at once, results in input order', async () => {
+      assert.strictEqual(store148.PHOTO_UPLOAD_CONCURRENCY, 2);
+      let running = 0; let most = 0;
+      const out = await store148.mapLimited([5, 1, 4, 2, 3, 0, 6], 2, async (ms, i) => {
+        running += 1; most = Math.max(most, running);
+        await new Promise((r) => setTimeout(r, ms * 3));
+        running -= 1;
+        return `photo${i}`;
+      });
+      assert.strictEqual(most, 2);
+      assert.deepStrictEqual(out, ['photo0', 'photo1', 'photo2', 'photo3', 'photo4', 'photo5', 'photo6']);
+      assert.deepStrictEqual(await store148.mapLimited([], 2, async () => 'x'), []);
+    });
+    check('§148 uploadListingPhotos goes through mapLimited, not one Promise.all over every photo', () => {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'supabaseStorage.js'), 'utf8');
+      assert.match(src, /await mapLimited\(localWebPaths, PHOTO_UPLOAD_CONCURRENCY, uploadOne\)/);
+      assert.doesNotMatch(src, /Promise\.all\(\s*localWebPaths\.map/);
+    });
+    check('§148 the engine restarts on memory at 768M, not 300M', () => {
+      const eco = require('../ecosystem.config.js');
+      const engine = eco.apps.find((a) => a.name === 'lukka-place-engine');
+      assert.strictEqual(engine.max_memory_restart, '768M');
+    });
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

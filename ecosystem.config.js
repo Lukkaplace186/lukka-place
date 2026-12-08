@@ -37,7 +37,12 @@ module.exports = {
       max_restarts: 10,
       restart_delay: 5000,
 
-      max_memory_restart: '300M',
+      // 768M (2026-12-08; was 300M): publishing a listing decodes its photos
+      // to raw pixels for the colour correction, and a 12-megapixel set took
+      // the engine past 300M — 162 restarts from 1 to 8 December, some in the
+      // middle of a publish. Uploads now run two at a time (supabaseStorage.js)
+      // and peak around 370M; the VPS has ~6 GB free.
+      max_memory_restart: '768M',
 
       env: {
         NODE_ENV: 'production',

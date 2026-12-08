@@ -215,6 +215,18 @@ GOLDEN TOUCH (#142) pasted four Limete properties and 20 photos. "Tout publier" 
 - Log line: `[sync-retry] listing #N: sync did not finish`. verify-pipeline §135.
 - Deploying the engine still interrupts whatever it is doing. Look at the last minute of `logs/pm2-out.log` for a `published` or `stored N photo(s)` line before restarting.
 
+## Engine memory: photos two at a time, 768M cap (2026-12-08)
+
+The engine restarted for memory 162 times from 1 to 8 December (PM2 `max_memory_restart`
+was 300M), several during a listing publish. Cause: `supabaseStorage.uploadListingPhotos`
+decoded every photo to raw pixels for the colour correction at once — 20 photos of 12
+megapixels peaked near 1 GB (measured locally; the log shows 712 and 747 MB restarts).
+Uploads now run `PHOTO_UPLOAD_CONCURRENCY` (2) at a time (`mapLimited`), ~240 MB above
+idle at worst, and `ecosystem.config.js` gives the engine 768M (the VPS has ~6 GB free).
+`pm2 restart` does not re-read ecosystem.config.js: apply a new cap with
+`pm2 delete lukka-place-engine && pm2 start ecosystem.config.js --only lukka-place-engine`,
+then `pm2 save`. Check: `grep "restarted because it exceeds" ~/.pm2/pm2.log | grep "Process 0"`. §148.
+
 ## Ops alerts: WhatsApp refusals and a Chakra that stopped forwarding (2026-11-26)
 
 Two more incidents in `services/opsAlerts.js` `evaluateHealth`, both critical:

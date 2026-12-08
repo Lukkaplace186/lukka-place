@@ -21,6 +21,9 @@ const { createClient } = require('@supabase/supabase-js');
 const { UPLOADS_ROOT } = require('./mediaStorage');
 const { enhanceImageBuffer, enhancedObjectName, isEnhanceableExtension } = require('./photoEnhance');
 
+/** Photos decoded and uploaded at once when a listing is published (see uploadListingPhotos). */
+const PHOTO_UPLOAD_CONCURRENCY = 2;
+
 const BUCKET = process.env.SUPABASE_STORAGE_BUCKET || 'Property_images';
 
 const CONTENT_TYPE_BY_EXT = {
@@ -79,53 +82,68 @@ async function uploadListingPhotos(localWebPaths, propertyId) {
   const storage = getClient().storage.from(BUCKET);
 
   // Each path's own try/catch already logs-and-skips on failure rather than
-  // throwing, so running the uploads concurrently (instead of the previous
-  // sequential for-await loop) is safe and cuts real wall-clock time for a
-  // multi-photo listing.
-  const urls = await Promise.all(
-    localWebPaths.map(async (webPath) => {
-      const localPath = resolveLocalPath(webPath);
-      let buffer;
-      try {
-        buffer = fs.readFileSync(localPath);
-      } catch (err) {
-        console.warn(`[supabaseStorage] could not read ${localPath}: ${err.message}`);
-        return null;
-      }
+  // throwing. At most PHOTO_UPLOAD_CONCURRENCY at once (2026-12-08): every
+  // photo is decoded to raw pixels for the colour correction (~36 MB for a
+  // 12-megapixel photo), and all 20 at once took the engine to ~1 GB and past
+  // its PM2 memory limit, restarting it mid-publish. Two at a time peaks
+  // ~240 MB above idle, about the same as one at a time.
+  const uploadOne = async (webPath) => {
+    const localPath = resolveLocalPath(webPath);
+    let buffer;
+    try {
+      buffer = fs.readFileSync(localPath);
+    } catch (err) {
+      console.warn(`[supabaseStorage] could not read ${localPath}: ${err.message}`);
+      return null;
+    }
 
-      const ext = path.extname(localPath).slice(1).toLowerCase() || 'jpg';
-      // The name hashes the ORIGINAL bytes, so a re-sync lands on the same
-      // object; a corrected photo gets the versioned _eN.jpg name
-      // (services/photoEnhance.js), never the original's. The local file in
-      // UPLOADS_DIR is not touched — the original is always kept.
-      const originalPath = `properties/${propertyId}/whatsapp_${contentHash(buffer)}.${ext}`;
-      let body = buffer;
-      let storagePath = originalPath;
-      let uploadExt = ext;
-      if (isEnhanceableExtension(ext)) {
-        const result = await enhanceImageBuffer(buffer);
-        if (result.enhanced) {
-          body = result.buffer;
-          storagePath = enhancedObjectName(originalPath);
-          uploadExt = 'jpg';
-        }
+    const ext = path.extname(localPath).slice(1).toLowerCase() || 'jpg';
+    // The name hashes the ORIGINAL bytes, so a re-sync lands on the same
+    // object; a corrected photo gets the versioned _eN.jpg name
+    // (services/photoEnhance.js), never the original's. The local file in
+    // UPLOADS_DIR is not touched — the original is always kept.
+    const originalPath = `properties/${propertyId}/whatsapp_${contentHash(buffer)}.${ext}`;
+    let body = buffer;
+    let storagePath = originalPath;
+    let uploadExt = ext;
+    if (isEnhanceableExtension(ext)) {
+      const result = await enhanceImageBuffer(buffer);
+      if (result.enhanced) {
+        body = result.buffer;
+        storagePath = enhancedObjectName(originalPath);
+        uploadExt = 'jpg';
       }
+    }
 
-      const { error: uploadError } = await storage.upload(storagePath, body, {
-        contentType: CONTENT_TYPE_BY_EXT[uploadExt] || 'application/octet-stream',
-        upsert: true,
-      });
-      if (uploadError) {
-        console.warn(`[supabaseStorage] upload failed for ${storagePath}: ${uploadError.message}`);
-        return null;
-      }
+    const { error: uploadError } = await storage.upload(storagePath, body, {
+      contentType: CONTENT_TYPE_BY_EXT[uploadExt] || 'application/octet-stream',
+      upsert: true,
+    });
+    if (uploadError) {
+      console.warn(`[supabaseStorage] upload failed for ${storagePath}: ${uploadError.message}`);
+      return null;
+    }
 
-      const { data } = storage.getPublicUrl(storagePath);
-      return data?.publicUrl || null;
-    }),
-  );
+    const { data } = storage.getPublicUrl(storagePath);
+    return data?.publicUrl || null;
+  };
+  const urls = await mapLimited(localWebPaths, PHOTO_UPLOAD_CONCURRENCY, uploadOne);
 
   return urls.filter(Boolean);
+}
+
+/** `fn` over `items`, at most `limit` at a time; results in input order. */
+async function mapLimited(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return results;
 }
 
 /**
@@ -191,4 +209,6 @@ module.exports = {
   getClient,
   resolveLocalPath,
   BUCKET,
+  mapLimited,
+  PHOTO_UPLOAD_CONCURRENCY,
 };

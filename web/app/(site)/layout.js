@@ -144,8 +144,11 @@ export default async function SiteLayout({ children }) {
         </SiteShell>
         <ImpersonationBanner />
         <DemoBanner />
-        {/* Meta / TikTok pixels, and the consent banner in Europe (lib/adTrackingRules.js). */}
-        <AdTracking metaPixelId={growth.metaPixelId} tiktokPixelId={growth.tiktokPixelId} />
+        {/* Meta / TikTok pixels, and the consent banner in Europe (lib/adTrackingRules.js).
+            Never in the store app (2026-12-09, App Review 5.1.2): ad tracking in an
+            iOS app needs Apple's App Tracking Transparency prompt, and the app does
+            not ask; lib/adServerContext.js sends no server copy from the app either. */}
+        {app ? null : <AdTracking metaPixelId={growth.metaPixelId} tiktokPixelId={growth.tiktokPixelId} />}
         {/* Our own page_view on every page but a listing's (that one sends its own). */}
         <SitePageViewTracker />
         {/* "Créez un compte…" at the right moments (growth plan item 24). */}

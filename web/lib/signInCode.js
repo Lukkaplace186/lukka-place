@@ -1,6 +1,8 @@
 import 'server-only';
-import { sendCustomerOtp } from './customers';
+import { sendCustomerOtp, setCustomerOtp } from './customers';
 import { canSendCode, noteCodeSent } from './signInCodeLimits';
+import { isDemoPhone } from './demoPhone';
+import { hashOtp, otpExpiresAt } from './authCrypto';
 
 /**
  * Signing in to an EXISTING customer account by a code we send to its
@@ -32,8 +34,22 @@ export function signInCodeEnabled() {
  * @returns {Promise<'sent'|'busy'|'failed'|'off'>}
  */
 export async function sendSignInCode(customer) {
-  if (!signInCodeEnabled()) return 'off';
   const id = Number(customer.id);
+  // A demo account (lib/demoAccounts.js) never receives WhatsApp, so its code
+  // is fixed: DEMO_SIGNIN_CODE, six digits, read at call time, unset = off
+  // (2026-12-09, App Review 2.1(a): the reviewer could not get a code).
+  const fixed = demoSignInCode(customer.phone);
+  if (fixed) {
+    try {
+      await setCustomerOtp(id, { codeHash: hashOtp(fixed), expiresAt: otpExpiresAt() });
+      console.log(`[signin-code] demo customer #${id}: fixed code set, nothing sent`);
+      return 'sent';
+    } catch (err) {
+      console.error(`[signin-code] demo customer #${id}: fixed code not set: ${err.message}`);
+      return 'failed';
+    }
+  }
+  if (!signInCodeEnabled()) return 'off';
   if (!canSendCode(id)) return 'busy';
   try {
     await sendCustomerOtp(id, customer.phone);
@@ -44,4 +60,11 @@ export async function sendSignInCode(customer) {
     console.error(`[signin-code] code for customer #${id} could not be sent: ${err.message}`);
     return 'failed';
   }
+}
+
+/** The fixed code of a demo number, or null (not a demo number, or DEMO_SIGNIN_CODE unset or not six digits). */
+export function demoSignInCode(phone) {
+  if (!isDemoPhone(phone)) return null;
+  const code = String(process.env.DEMO_SIGNIN_CODE || '').trim();
+  return /^\d{6}$/.test(code) ? code : null;
 }

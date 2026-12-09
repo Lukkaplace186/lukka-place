@@ -7,6 +7,7 @@ import { sendAdServerEvent } from './adServerEvents';
 import { VISITOR_COOKIE, cleanVisitorId } from './trackIngest';
 import { clientIpFrom } from './salesReferral';
 import { DEMO_COOKIE, isDemoPhone } from './demoPhone';
+import { isAppRequest } from './appMode';
 
 /**
  * Who the visitor is, for an ad event's matching: IP, user agent, visitor id,
@@ -16,6 +17,9 @@ import { DEMO_COOKIE, isDemoPhone } from './demoPhone';
 export async function adUserFromRequest({ phone = null } = {}) {
   const cookieStore = await cookies();
   if (!consentAllowsAds(cookieStore.get(CONSENT_COOKIE)?.value)) return null;
+  // Nothing from the store app (2026-12-09, App Review 5.1.2): it does not ask
+  // for App Tracking Transparency, so no ad platform may receive its events.
+  if (await isAppRequest()) return null;
   const headerList = await headers();
   const visitorId = cleanVisitorId(cookieStore.get(VISITOR_COOKIE)?.value);
   let fbc = cookieStore.get('_fbc')?.value || null;

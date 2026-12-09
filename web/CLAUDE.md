@@ -528,6 +528,18 @@ cascade; engine leads and visits stay).
   opens the dialog instead of the form at the limit. **Production's Free plan
   allows 2 listings while the launch policy needs 3 to qualify an agent** —
   a pricing decision, not changed in code.
+  - **The team sees who is near the limit (2026-12-09, owner)**: the four
+    agents who sent the most listings reached Pilot's 150 between 1 and 7 Dec
+    and their WhatsApp listings waited unpublished, unseen. `/admin/agents`
+    has the sort "Plus proches de la limite" (`?sort=quota`: share of the cap
+    used, then slots, no-cap agencies last) and every row shows "136/150 du
+    forfait", amber from 80 %, red at the limit (`quotaTone`, the Abonnement
+    bar's). The dashboard's Offre tab lists the agencies at 80 % or more, one
+    row per agency, with a WhatsApp link to call them. The count is the
+    agency's slots built from the same SQL fragments as the check
+    (`QUOTA_USED_SQL`, `QUOTA_PLAN_LATERAL` in `lib/listingQuota.js`), not
+    `listing_count`, which also counts rejected and archived listings.
+    `tests/unit/admin-agent-quota.test.js`.
 - **Viewings and leads always name an agent when one exists.** A request with
   no `agent_id` (pre-routing, or central fallback) shows the listing's own agent
   marked "non alerté" / "non attribué", with WhatsApp links to customer and

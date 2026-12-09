@@ -4,6 +4,7 @@ import { getPool } from './db';
 import { keysetClause, pageCursors } from './adminPagination';
 import { vendorNameSql } from './vendorName';
 import { repAgentCondition } from './salesScopeSql';
+import { QUOTA_PLAN_LATERAL, QUOTA_USED_SQL } from './listingQuota';
 import { generateOtpCode, hashOtp, otpExpiresAt } from './agentAuth';
 import { sendWhatsAppMessage, claimListingsForPhone } from './adminApi';
 import { sendOtpViaWhatsApp, otpFallbackText } from './otpDelivery';
@@ -121,6 +122,11 @@ const AGENT_SORTS = {
   name: "LOWER(COALESCE(NULLIF(TRIM(CONCAT_WS(' ', ai.first_name, ai.last_name)), ''), v.username, '')) ASC, a.id ASC",
   listings: 'listing_count DESC, a.id DESC',
   live: 'live_listing_count DESC, a.id DESC',
+  // Closest to the plan's listing limit first (share of the cap used, then
+  // slots used); agencies with no cap last. The figure the limit is enforced
+  // on — the agency's live + pending listings (lib/listingQuota.js), not
+  // listing_count, which also counts rejected and archived ones.
+  quota: '(q.listing_limit IS NULL), qu.used::numeric / NULLIF(q.listing_limit, 0) DESC NULLS LAST, qu.used DESC, a.id DESC',
 };
 export const ADMIN_AGENT_SORTS = Object.keys(AGENT_SORTS);
 
@@ -219,8 +225,11 @@ export async function listAgentsForAdmin({
     pool.query(`SELECT COUNT(*)::int AS total ${AGENT_SEARCH_JOINS} ${whereClause}`, params),
     pool.query(
       `SELECT ${AGENT_FIELDS}, a.direct_routing_enabled, a.serviced_communes, a.created_at,
-              ${AGENT_CREATED_KEY}::text AS cursor_ts, ${ADMIN_AGENT_NAME}${branchFields}
+              ${AGENT_CREATED_KEY}::text AS cursor_ts, ${ADMIN_AGENT_NAME}${branchFields},
+              q.listing_limit AS quota_limit, qu.used AS quota_used
        ${AGENT_JOINS}
+       ${QUOTA_PLAN_LATERAL}
+       LEFT JOIN LATERAL (SELECT ${QUOTA_USED_SQL} AS used) qu ON true
        ${pageWhere.length ? `WHERE ${pageWhere.join(' AND ')}` : ''}
        ORDER BY ${keyset.orderBy}
        LIMIT $${pageParams.length + 1} OFFSET $${pageParams.length + 2}`,

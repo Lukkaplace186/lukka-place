@@ -58,6 +58,10 @@ export function toAgentTableRows(rows = [], loginSummaries = null, locale = 'fr'
     live: agent.live_listing_count ?? 0,
     total: agent.listing_count ?? 0,
     limit: agent.listing_limit ?? null,
+    // The agency's slots against its plan's limit — what WhatsApp "OK" and the
+    // dashboard refuse on (lib/listingQuota.js). null limit = no cap.
+    quotaUsed: agent.quota_used ?? null,
+    quotaLimit: agent.quota_limit ?? null,
     packageTitle: agent.package_title || null,
     expireLabel: formatDay(agent.expire_date),
     status: agent.status,

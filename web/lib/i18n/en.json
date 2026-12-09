@@ -4885,7 +4885,13 @@
         "phoneVerified": "Verified",
         "phoneUnverified": "Unverified",
         "tierVerified": "Agent verified by Lukka Place",
-        "clickedTitle": "Most-Clicked Listings"
+        "clickedTitle": "Most-Clicked Listings",
+        "quotaTitle": "Near the Listing Limit",
+        "quotaNote": "Agencies using 80 % or more of their plan's listings. At the limit, their new WhatsApp listings wait unpublished: contact them.",
+        "quotaTable": "Agencies Near Their Limit",
+        "seeQuota": "All agents by limit",
+        "colContact": "WhatsApp",
+        "colUsage": "Used"
       },
       "market": {
         "indexTitle": "Median Rent Index",
@@ -5268,7 +5274,11 @@
         "activated": "Account activated"
       },
       "replies": "Alert Replies",
-      "repliesHint": "\"Un client vous contacte\" alerts in the last 30 days that the agent answered (their word, not their WhatsApp chat) out of the alerts sent. Rate from 3 alerts."
+      "repliesHint": "\"Un client vous contacte\" alerts in the last 30 days that the agent answered (their word, not their WhatsApp chat) out of the alerts sent. Rate from 3 alerts.",
+      "sortQuota": "Closest to listing limit",
+      "quotaUsed": "{used}/{limit} on the plan",
+      "quotaFull": "{used}/{limit} — limit reached",
+      "quotaUsedHint": "Listings online or pending across the agency, against its plan's limit. At the limit, new WhatsApp listings wait unpublished."
     },
     "actions": {
       "approve": "Approve",

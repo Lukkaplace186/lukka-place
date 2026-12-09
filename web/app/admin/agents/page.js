@@ -24,6 +24,7 @@ const SORT_LABEL_KEYS = {
   name: 'admin.agents.sortName',
   listings: 'admin.agents.sortListings',
   live: 'admin.agents.sortLive',
+  quota: 'admin.agents.sortQuota',
 };
 
 /**

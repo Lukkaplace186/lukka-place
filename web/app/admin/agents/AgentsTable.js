@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { ICON_STROKE_WIDTH } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
+import { quotaTone } from '@/lib/listingQuotaRules';
 import { Chip } from '../LeadRoutingUI';
 import { EmptyRow, TD_DENSE, TD_DENSE_RIGHT, TH_STICKY, TH_STICKY_RIGHT, TR_DENSE, TableFrame } from '../table/TableFrame';
 import { reassignAgentVendorAction, updateAgentStatusAction } from './actions';
@@ -40,6 +41,26 @@ const BUTTON =
  * `branchContext` ({vendorId, branches}) is passed on an agency's own page and
  * adds "move to branch" to the bulk bar — branches only exist within an agency.
  */
+/**
+ * The agency's slots against its plan's limit ("136/150 du forfait"): amber
+ * from 80 %, red when full (quotaTone, as on the agent's Abonnement page) — at that point WhatsApp "OK" is refused and the
+ * agent's new listings wait unpublished. Without a used count (another page
+ * reusing the table), the bare limit as before.
+ */
+function QuotaUsage({ used, limit, t }) {
+  if (limit == null) return null;
+  if (used == null) return <div className="text-ink-45">{t('admin.agents.quota', { limit })}</div>;
+  const tone = quotaTone(used, limit);
+  return (
+    <div
+      className={tone === 'full' ? 'font-semibold text-danger' : tone === 'warn' ? 'font-semibold text-warning' : 'text-ink-45'}
+      title={t('admin.agents.quotaUsedHint')}
+    >
+      {t(tone === 'full' ? 'admin.agents.quotaFull' : 'admin.agents.quotaUsed', { used, limit })}
+    </div>
+  );
+}
+
 export default function AgentsTable({
   rows, vendors, footer, branchContext = null, canImpersonate = false, canDelete = false, canManage = true, sharedSession = false,
 }) {
@@ -241,7 +262,8 @@ export default function AgentsTable({
                 </td>
                 <td className={TD_DENSE_RIGHT}>
                   <span className="font-semibold text-ink">{agent.live}</span>
-                  <span className="text-ink-45"> / {agent.total}{agent.limit != null ? ` · ${t('admin.agents.quota', { limit: agent.limit })}` : ''}</span>
+                  <span className="text-ink-45"> / {agent.total}</span>
+                  <QuotaUsage used={agent.quotaUsed} limit={agent.quotaLimit ?? agent.limit} t={t} />
                 </td>
                 <td className={TD_DENSE}>
                   {agent.packageTitle ? (

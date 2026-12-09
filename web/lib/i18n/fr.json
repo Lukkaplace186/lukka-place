@@ -4885,7 +4885,13 @@
         "phoneVerified": "Vérifié",
         "phoneUnverified": "Non vérifié",
         "tierVerified": "Agent vérifié par Lukka Place",
-        "clickedTitle": "Annonces les plus cliquées"
+        "clickedTitle": "Annonces les plus cliquées",
+        "quotaTitle": "Proches de la limite d'annonces",
+        "quotaNote": "Agences qui utilisent 80 % ou plus des annonces de leur forfait. À la limite, leurs nouvelles annonces WhatsApp restent en attente : contactez-les.",
+        "quotaTable": "Agences proches de leur limite",
+        "seeQuota": "Tous les agents par limite",
+        "colContact": "WhatsApp",
+        "colUsage": "Utilisé"
       },
       "market": {
         "indexTitle": "Indice des loyers médians",
@@ -5268,7 +5274,11 @@
         "activated": "Compte activé"
       },
       "replies": "Réponses aux alertes",
-      "repliesHint": "« Un client vous contacte » des 30 derniers jours : alertes auxquelles l'agent a répondu (sa parole, pas sa conversation WhatsApp) sur les alertes parties. Taux à partir de 3 alertes."
+      "repliesHint": "« Un client vous contacte » des 30 derniers jours : alertes auxquelles l'agent a répondu (sa parole, pas sa conversation WhatsApp) sur les alertes parties. Taux à partir de 3 alertes.",
+      "sortQuota": "Plus proches de la limite",
+      "quotaUsed": "{used}/{limit} du forfait",
+      "quotaFull": "{used}/{limit} — limite atteinte",
+      "quotaUsedHint": "Annonces en ligne ou en attente de toute l'agence, sur la limite de son forfait. À la limite, les nouvelles annonces WhatsApp restent en attente."
     },
     "actions": {
       "approve": "Approuver",

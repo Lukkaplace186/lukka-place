@@ -21175,18 +21175,18 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     else process.env.COVER_AI_PICK = before146;
     fs.rmSync(dir146, { recursive: true, force: true });
   // ---------------------------------------------------------------------------
-  // §147 Customer sign-up terms tick (2026-12-03) — web components/TermsConsent.js
+  // §149 Customer sign-up terms tick (2026-12-03) — web components/TermsConsent.js
   // ---------------------------------------------------------------------------
-  console.log('\n§147 customer sign-up: the terms tick is required for a new account and stamped with its version');
+  console.log('\n§149 customer sign-up: the terms tick is required for a new account and stamped with its version');
   {
     const web147 = (rel) => fs.readFileSync(path.join(__dirname, '..', 'web', rel), 'utf8');
-    check('§147 the migration adds terms_accepted_at and terms_version, idempotent, no backfill', () => {
+    check('§149 the migration adds terms_accepted_at and terms_version, idempotent, no backfill', () => {
       const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261203_customer_terms_acceptance.sql'), 'utf8');
       assert.match(sql, /ALTER TABLE customers ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz/);
       assert.match(sql, /ALTER TABLE customers ADD COLUMN IF NOT EXISTS terms_version text/);
       assert.doesNotMatch(sql, /UPDATE\s+customers/i);
     });
-    check('§147 the checkbox is required, posts terms=1 and links /conditions and /confidentialite', () => {
+    check('§149 the checkbox is required, posts terms=1 and links /conditions and /confidentialite', () => {
       const src = web147('components/TermsConsent.js');
       assert.match(src, /name="terms"/);
       assert.match(src, /value="1"/);
@@ -21194,7 +21194,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.match(src, /href="\/conditions"/);
       assert.match(src, /href="\/confidentialite"/);
     });
-    check('§147 both sign-up forms render it and both actions refuse a new account without it', () => {
+    check('§149 both sign-up forms render it and both actions refuse a new account without it', () => {
       for (const f of ['app/(site)/compte/connexion/WhatsAppSignInForm.js', 'app/(site)/compte/inscription/SignupForm.js']) {
         assert.match(web147(f), /<TermsConsent /, f);
       }
@@ -21205,7 +21205,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.match(pw, /if \(formData\.get\('terms'\) !== '1'\) return refuse\('terms', formData\)/);
       assert.match(pw, /fullName, termsAccepted: true \}\)/);
     });
-    check('§147 the stamp carries TERMS_VERSION, never overwrites, and tolerates the missing column', () => {
+    check('§149 the stamp carries TERMS_VERSION, never overwrites, and tolerates the missing column', () => {
       const src = web147('lib/customers.js');
       assert.match(src, /SET terms_accepted_at = NOW\(\), terms_version = \$2\s+WHERE id = \$1 AND terms_accepted_at IS NULL/);
       assert.match(src, /\[customerId, TERMS_VERSION\]/);

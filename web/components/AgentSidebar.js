@@ -209,7 +209,11 @@ export default function AgentSidebar({
       >
         {/* Columns follow NAV's length (inline, since Tailwind cannot see a
             composed grid-cols-N) so adding an entry never needs this line. */}
-        <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+        {/* 2026-12-09 (owner: "the corners in the agent space are weird"):
+            the customer tab bar's spacing (components/AppTabBar.js) — a 72px
+            bar, tabs kept off the phone's rounded corners (max-w-md px-4),
+            22px icons, 6px to an 11px label. */}
+        <div className="mx-auto grid h-[4.5rem] max-w-md px-4" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
           {tabs.map((item) => {
             const active = isActive(pathname, item);
             const count = item.countKey ? counts[item.countKey] : null;
@@ -220,8 +224,8 @@ export default function AgentSidebar({
                 // Full prefetch: see the sidebar link above.
                 prefetch
                 aria-current={active ? 'page' : undefined}
-                className={`u-press relative flex min-h-[3.625rem] flex-col items-center justify-center gap-1 ${appMode ? 'pb-1.5 pt-4' : 'py-2'} text-[0.6875rem] font-semibold transition-colors ${
-                  active ? 'text-blue' : 'text-ink-45'
+                className={`u-press relative flex h-full flex-col items-center justify-center gap-1.5 text-[0.6875rem] leading-tight tracking-tight transition-colors ${
+                  active ? 'font-semibold text-blue' : 'font-medium text-ink-45'
                 }`}
               >
                 {/* The active tab carries a short bar on its top edge; in the
@@ -234,7 +238,7 @@ export default function AgentSidebar({
                   </svg>
                 )}
                 <span className="relative">
-                  <item.icon strokeWidth={ICON_STROKE_WIDTH} className="h-[1.375rem] w-[1.375rem]" />
+                  <item.icon strokeWidth={ICON_STROKE_WIDTH} className="h-[22px] w-[22px]" />
                   {!!count && (
                     // Listings: a quiet grey total. Demandes: blue, because
                     // it counts what is waiting on the agent.

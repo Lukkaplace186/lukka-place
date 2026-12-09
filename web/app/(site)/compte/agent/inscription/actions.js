@@ -6,7 +6,7 @@ import { phoneFromForm } from '@/lib/phone';
 import { normaliseReferralCode } from '@/lib/launchCommission';
 import { attributeNewAgent, checkReferralForSignup, recordReferralRefusal } from '@/lib/salesLaunch';
 import { REFERRAL_COOKIE, clientIpFrom, hashReferralIp, parseReferralCookie } from '@/lib/salesReferral';
-import { getAgentByPhone, createAgent, reclaimUnverifiedAgent } from '@/lib/agents';
+import { getAgentByPhone, createAgent, reclaimUnverifiedAgent, recordAgentTermsAcceptance } from '@/lib/agents';
 import { startAgentPasswordSetup } from '@/lib/agentPasswordSetup';
 import { updateAgentIdentity } from '@/lib/agencies';
 import { hashPassword } from '@/lib/agentAuth';
@@ -66,6 +66,8 @@ export async function agentSignupAction(_prevState, formData) {
   // and agentPublicName fall back to agent_infos) — never a copy stored as an
   // agency that does not exist.
   if (!contactName) return refuse('name', formData);
+  // Terms, privacy and the commissionnaires' charter (owner, 2026-12-09), before the account exists.
+  if (formData.get('terms') !== '1') return refuse('terms', formData);
   if (!phone) return refuse('phone', formData);
   if (password.length < 8) return refuse('password', formData);
 
@@ -136,6 +138,7 @@ export async function agentSignupAction(_prevState, formData) {
     console.log(`[agent-auth] sign-up took over unverified agent #${reclaimed.id} (${phone})`);
   }
   const agent = reclaimed || (await createAgent({ phone, passwordHash: hashPassword(password) }));
+  await recordAgentTermsAcceptance(agent.id);
 
   // Store both names straight away. Without this the account is created with
   // `username` = the phone digits, and the public page renders a 12-digit

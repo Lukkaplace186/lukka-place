@@ -8,6 +8,8 @@ import { QUOTA_PLAN_LATERAL, QUOTA_USED_SQL } from './listingQuota';
 import { generateOtpCode, hashOtp, otpExpiresAt } from './agentAuth';
 import { sendWhatsAppMessage, claimListingsForPhone } from './adminApi';
 import { sendOtpViaWhatsApp, otpFallbackText } from './otpDelivery';
+import { TERMS_VERSION } from './legal/termsFr';
+import { CHARTER_VERSION } from './legal/charterFr';
 
 /**
  * Reads/writes against the real Laravel/Zipprr schema that already lives in
@@ -462,6 +464,26 @@ export async function createAgent({ phone, passwordHash }) {
     [phone, passwordHash],
   );
   return rows[0];
+}
+
+/**
+ * The agent sign-up tick (owner request 2026-12-09): terms, privacy policy and
+ * the commissionnaires' charter, with the versions accepted
+ * (lib/legal/termsFr.js, lib/legal/charterFr.js). Never stamped for an account
+ * that did not tick — no backfill. Never throws: before
+ * migrations/20261209_agent_terms_acceptance.sql runs the columns are missing
+ * (42703) and the account is still created.
+ */
+export async function recordAgentTermsAcceptance(agentId) {
+  try {
+    await getPool().query(
+      `UPDATE agents SET terms_accepted_at = NOW(), terms_version = $2, charter_version = $3
+       WHERE id = $1`,
+      [agentId, TERMS_VERSION, CHARTER_VERSION],
+    );
+  } catch (err) {
+    console.error(`[agent-auth] terms acceptance for agent #${agentId} not recorded: ${err.code || ''} ${err.message}`);
+  }
 }
 
 export async function recordAgentFailedLogin(agentId, { lockUntil } = {}) {

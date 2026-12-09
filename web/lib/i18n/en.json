@@ -3493,7 +3493,10 @@
       "title": "Add a Property",
       "body": "Send the photos and the description on WhatsApp to {number}. We read your listing and check it before it goes live.",
       "cta": "Send on WhatsApp",
-      "unavailable": "Sending on WhatsApp is not available right now. Try again later."
+      "unavailable": "Sending on WhatsApp is not available right now. Try again later.",
+      "bodyWithForm": "Fill in the form here, or send the photos and description on WhatsApp to {number}. We check every listing before publishing it.",
+      "bodyFormOnly": "Fill in the form here. We check every listing before publishing it.",
+      "ctaAlt": "Or send on WhatsApp"
     }
   },
   "status": {
@@ -9510,6 +9513,8 @@
         "termsLink": "Terms of Use",
         "between": "and",
         "privacyLink": "Privacy Policy",
+        "listSeparator": ",",
+        "charterLink": "Charter for Agents",
         "after": "."
       }
     }

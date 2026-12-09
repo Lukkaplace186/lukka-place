@@ -75,7 +75,7 @@ const DRAFT_FIELDS = [
  * A server verdict (a missing field, an invalid price) is NOT a network
  * failure: the draft is un-queued and the dialog reopens with the error.
  */
-export default function CreateListingDialog({ communes, categories, draftKey = null, quota = null, primary = false }) {
+export default function CreateListingDialog({ communes, categories, draftKey = null, quota = null, primary = false, block = false }) {
   const t = useT();
   // Lazy initializer: reads (and clears) the one-shot flag exactly once, at
   // first render — not in an effect. `typeof window` guards the server
@@ -495,7 +495,7 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next) setOpen(true); else closeWithoutDiscarding(); }}>
-      <div className="flex items-center gap-2">
+      <div className={block ? 'flex w-full flex-col gap-2' : 'flex items-center gap-2'}>
         {queued && (
           <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-canvas-alt px-3 text-xs font-semibold text-ink-70" role="status">
             <CloudOff strokeWidth={ICON_STROKE_WIDTH} className="h-3.5 w-3.5" />
@@ -506,15 +506,18 @@ export default function CreateListingDialog({ communes, categories, draftKey = n
           type="button"
           onClick={openForm}
           className={
-            primary
+            block
+              ? // The store app's "Ajouter un bien" card (2026-12-09): full width, label shown.
+                'u-btn-primary u-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue px-4 text-[0.9375rem] font-semibold text-white'
+              : primary
               ? // Icon-only on a phone: the header is one row there (AgentPageHeader).
                 'u-btn-primary u-press inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-blue text-[0.8125rem] font-bold text-white sm:h-11 sm:w-auto sm:px-5 sm:text-sm'
               : 'u-btn-secondary u-press inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-[0.8125rem] font-bold text-ink'
           }
-          aria-label={primary ? t('agent.editor.addListing') : undefined}
+          aria-label={primary && !block ? t('agent.editor.addListing') : undefined}
         >
-          <Plus strokeWidth={ICON_STROKE_WIDTH} className={primary ? 'h-5 w-5 sm:h-4 sm:w-4' : 'h-4 w-4'} />
-          <span className={primary ? 'hidden sm:inline' : undefined}>{t('agent.editor.addListing')}</span>
+          <Plus strokeWidth={ICON_STROKE_WIDTH} className={block ? 'h-5 w-5' : primary ? 'h-5 w-5 sm:h-4 sm:w-4' : 'h-4 w-4'} />
+          <span className={primary && !block ? 'hidden sm:inline' : undefined}>{t('agent.editor.addListing')}</span>
         </button>
       </div>
 

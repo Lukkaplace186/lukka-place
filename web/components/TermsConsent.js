@@ -13,7 +13,7 @@ import { useT } from '@/lib/i18n/client';
  * Keys live under auth.whatsappSignIn.terms: every layout that ships the
  * sign-in form ships them with it.
  */
-export default function TermsConsent({ id = 'terms-consent', defaultChecked = false }) {
+export default function TermsConsent({ id = 'terms-consent', defaultChecked = false, charter = false }) {
   const t = useT();
   const link = 'font-semibold text-blue-deep underline underline-offset-2';
   return (
@@ -29,9 +29,16 @@ export default function TermsConsent({ id = 'terms-consent', defaultChecked = fa
       />
       <span>
         {t('auth.whatsappSignIn.terms.before')}{' '}
-        <a href="/conditions" target="_blank" rel="noopener" className={link}>{t('auth.whatsappSignIn.terms.termsLink')}</a>{' '}
-        {t('auth.whatsappSignIn.terms.between')}{' '}
+        <a href="/conditions" target="_blank" rel="noopener" className={link}>{t('auth.whatsappSignIn.terms.termsLink')}</a>
+        {/* Agents also accept the charter (2026-12-09): "…, la politique… et la charte…". */}
+        {charter ? `${t('auth.whatsappSignIn.terms.listSeparator')} ` : ` ${t('auth.whatsappSignIn.terms.between')} `}
         <a href="/confidentialite" target="_blank" rel="noopener" className={link}>{t('auth.whatsappSignIn.terms.privacyLink')}</a>
+        {charter ? (
+          <>
+            {` ${t('auth.whatsappSignIn.terms.between')} `}
+            <a href="/charte-commissionnaires" target="_blank" rel="noopener" className={link}>{t('auth.whatsappSignIn.terms.charterLink')}</a>
+          </>
+        ) : null}
         {t('auth.whatsappSignIn.terms.after')}
       </span>
     </label>

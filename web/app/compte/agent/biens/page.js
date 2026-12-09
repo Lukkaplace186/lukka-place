@@ -194,7 +194,20 @@ export default async function AgentListingsPage({ searchParams }) {
         ) : quota?.capped ? (
           <p className="text-xs text-ink-45">{t('agent.quota.usage', { used: quota.used, limit: quota.limit })}</p>
         ) : null}
-        {app ? <AppAddListingWhatsApp /> : null}
+        {/* The app's "Ajouter un bien" (2026-12-09): the form first, WhatsApp second. */}
+        {app ? (
+          <AppAddListingWhatsApp
+            form={
+              <CreateListingDialog
+                block
+                communes={communes}
+                categories={categories}
+                draftKey={`agent:${agentId}:new-listing`}
+                quota={quota ? { atLimit: quota.atLimit, limit: quota.limit, used: quota.used, planTitle: quota.planTitle } : null}
+              />
+            }
+          />
+        ) : null}
         {statusSuggestions && (
           <AgentStatusOfTheDayLauncher
             items={statusSuggestions.items.map(serialiseSuggestion)}

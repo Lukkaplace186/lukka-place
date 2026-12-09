@@ -3493,7 +3493,10 @@
       "title": "Ajouter un bien",
       "body": "Envoyez les photos et la description sur WhatsApp au {number}. Nous lisons votre annonce et la vérifions avant de la publier.",
       "cta": "Envoyer sur WhatsApp",
-      "unavailable": "L’envoi sur WhatsApp n’est pas disponible pour le moment. Réessayez plus tard."
+      "unavailable": "L’envoi sur WhatsApp n’est pas disponible pour le moment. Réessayez plus tard.",
+      "bodyWithForm": "Remplissez le formulaire ici, ou envoyez les photos et la description sur WhatsApp au {number}. Nous vérifions chaque annonce avant de la publier.",
+      "bodyFormOnly": "Remplissez le formulaire ici. Nous vérifions chaque annonce avant de la publier.",
+      "ctaAlt": "Ou envoyer sur WhatsApp"
     }
   },
   "status": {
@@ -9510,6 +9513,8 @@
         "termsLink": "conditions d’utilisation",
         "between": "et la",
         "privacyLink": "politique de confidentialité",
+        "listSeparator": ", la",
+        "charterLink": "charte des commissionnaires",
         "after": " de Lukka Place."
       }
     }

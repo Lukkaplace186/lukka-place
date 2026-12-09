@@ -659,7 +659,7 @@ export default function AgentListingEditor({ listing, communes, cdfRate, ameniti
         <ListingVideoPicker initialVideos={listing.videos || []} onStateChange={setVideoState} />
       </div>
 
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface/95 px-1 py-4 lg:backdrop-blur-md">
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface/95 px-1 py-4 lg:bottom-0 lg:backdrop-blur-md">
         <Link
           href="/compte/agent/biens"
           className="u-press inline-flex h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold text-ink-45 hover:bg-canvas-alt hover:text-ink"

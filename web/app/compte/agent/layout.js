@@ -122,7 +122,7 @@ export default async function AgentDashboardLayout({ children }) {
           {/* The router keeps a page 3 minutes: a return shows it at once, then its latest inbox. */}
           <RefreshOnReturn />
           {/* Inside the store app: motion for the app components (the chat). */}
-          <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">{app ? <AppMotion>{children}</AppMotion> : children}</div>
+          <div className="flex min-w-0 flex-1 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">{app ? <AppMotion>{children}</AppMotion> : children}</div>
           {/* Inside the provider: the share dialog it opens shows toasts. */}
           <SoldShareHost />
         </ToastProvider>

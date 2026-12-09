@@ -5,6 +5,7 @@ import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import PhoneField from '@/components/PhoneField';
 import PasswordInput from '@/components/PasswordInput';
+import TermsConsent from '@/components/TermsConsent';
 import { phoneFieldLabels } from '@/lib/phoneFieldLabels';
 import { useLocale, useT } from '@/lib/i18n/client';
 
@@ -18,6 +19,7 @@ const ERROR_MESSAGE_KEYS = {
   exists: 'auth.errors.accountExists',
   otp_failed: 'auth.errors.otpFailed',
   ref: 'auth.errors.referralUnknown',
+  terms: 'auth.whatsappSignIn.errors.terms',
 };
 
 /** 16px on a phone (a smaller input makes iOS zoom on focus), 44px tall. */
@@ -156,6 +158,9 @@ export default function AgentSignupForm({ action, next, error: initialError, cou
           <p id="referral_code_hint" className="mt-1 text-xs text-ink-45">{t('auth.referralCodeHint')}</p>
         </div>
       </details>
+
+      {/* Terms, privacy and the commissionnaires' charter (owner, 2026-12-09); the action checks it again. */}
+      <TermsConsent id="agent-terms" charter />
 
       {error === 'exists' ? (
         <div role="alert" className="rounded-md border border-blue/30 bg-blue-tint px-3 py-2.5 text-[0.8125rem] text-ink">

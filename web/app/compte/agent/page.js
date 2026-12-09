@@ -11,7 +11,6 @@ import { listLeads } from '@/lib/adminApi';
 import { SITE_URL } from '@/lib/constants';
 import AgentPageHeader from '@/components/AgentPageHeader';
 import CreateListingDialog from '@/components/CreateListingDialog';
-import AppAddListingWhatsApp from '@/components/app/AppAddListingWhatsApp';
 import { isAppRequest } from '@/lib/appMode';
 import { getLocationHierarchyWithFallback } from '@/lib/locations';
 import { getPropertyCategories } from '@/lib/agentListings';
@@ -182,8 +181,9 @@ async function OverviewMilestones({ agentId, propertyIds }) {
 }
 
 async function OverviewCreateAction({ agentId }) {
-  // In the store app "+" opens the WhatsApp intake (owner, 2026-11-26).
-  if (await isAppRequest()) return <AppAddListingWhatsApp variant="icon" />;
+  // "+" opens the listing form, in the store app too (owner, 2026-12-09; it
+  // opened the WhatsApp intake from 2026-11-26). WhatsApp is offered beside the
+  // form on Mes biens.
   // Same degrade posture as Mes biens: a failed read costs the dialog its
   // options, never the overview.
   const [listingQuota, createHierarchy, createCategories] = await Promise.all([

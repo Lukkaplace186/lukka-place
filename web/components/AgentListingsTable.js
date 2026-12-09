@@ -554,9 +554,10 @@ export default function AgentListingsTable({ listings, perListingStats, gapsByLi
       })}
 
       {selected.size > 0 && (
-        // bottom-20 clears the phone's fixed bottom nav (AgentSidebar); at
+        // Clears the phone's fixed bottom nav (AgentSidebar, 4.5rem + the home
+        // indicator's safe area, 2026-12-09); at
         // bottom-5 the bulk bar sat on top of it.
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-3 lg:bottom-8 lg:pl-[260px]">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 lg:bottom-8 lg:pl-[260px]">
           <div className="u-lift pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl bg-ink px-4 py-3 text-white sm:gap-3 sm:rounded-full sm:px-5">
             <span className="u-tabular text-[0.8125rem] font-bold">
               {selected.size} sélectionné{selected.size === 1 ? '' : 's'}

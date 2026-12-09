@@ -5,9 +5,10 @@ import { getT } from '@/lib/i18n/server';
 import { formatPhoneDisplay } from '@/lib/phone';
 
 /**
- * "Ajouter un bien" in the store app (owner decision 2026-11-26): an agent
- * publishes by sending the listing on WhatsApp to our intake number, never
- * through the website's form (CreateListingDialog stays on the website).
+ * "Ajouter un bien" in the store app. 2026-11-26 (owner): WhatsApp only.
+ * 2026-12-09 (owner: "ability to add properties in the app"): the website's
+ * form comes first when the page passes it as `form`
+ * (CreateListingDialog block), and WhatsApp stays as the second way.
  * The chat opens with no text: whatever the agent writes is read as the
  * listing, so we put nothing in their mouth.
  *
@@ -17,7 +18,7 @@ import { formatPhoneDisplay } from '@/lib/phone';
  * No number configured (NEXT_PUBLIC_WHATSAPP_NUMBER) means no link: the card
  * says so and the icon is not drawn, never a wa.me link to nowhere.
  */
-export default async function AppAddListingWhatsApp({ variant = 'card' }) {
+export default async function AppAddListingWhatsApp({ variant = 'card', form = null }) {
   const t = await getT();
   // Our intake number (the central one). Built here rather than with
   // lib/whatsapp.js buildWhatsAppLink, which always adds ?text= — an empty
@@ -49,21 +50,30 @@ export default async function AppAddListingWhatsApp({ variant = 'card' }) {
         <div className="min-w-0">
           <h2 className="u-title-card">{t('agent.appAdd.title')}</h2>
           <p className="u-micro mt-0.5">
-            {href
+            {form && href
+              ? t('agent.appAdd.bodyWithForm', { number: formatPhoneDisplay(number) || `+${number}` })
+              : form
+              ? t('agent.appAdd.bodyFormOnly')
+              : href
               ? t('agent.appAdd.body', { number: formatPhoneDisplay(number) || `+${number}` })
               : t('agent.appAdd.unavailable')}
           </p>
         </div>
       </div>
+      {form}
       {href ? (
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="u-press u-focus-ring inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-green px-4 text-[0.9375rem] font-semibold text-white"
+          className={
+            form
+              ? 'u-press u-focus-ring inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-surface px-4 text-[0.9375rem] font-semibold text-green-ink ring-1 ring-inset ring-line'
+              : 'u-press u-focus-ring inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-green px-4 text-[0.9375rem] font-semibold text-white'
+          }
         >
           <WhatsAppIcon className="h-5 w-5" />
-          {t('agent.appAdd.cta')}
+          {form ? t('agent.appAdd.ctaAlt') : t('agent.appAdd.cta')}
         </a>
       ) : null}
     </section>

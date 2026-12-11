@@ -1066,6 +1066,13 @@
       "more": "Voir le marché à {commune}",
       "guide": "Guide des loyers :"
     },
+    "pricePosition": {
+      "below": "Moins cher que 3 annonces comparables sur 4",
+      "usual": "Loyer dans la fourchette habituelle",
+      "above": "Plus cher que 3 annonces comparables sur 4",
+      "range": "{type}, {beds}, {commune} : la moitié des loyers demandés sont entre {low} et {high} / mois.",
+      "basis": "D'après {count} annonces, sur Lukka Place et ailleurs. Loyers demandés, pas loyers signés."
+    },
     "utilityFilters": {
       "label": "Services",
       "electricite": "Électricité",

@@ -4,6 +4,7 @@ import { getMarketPositionOnce } from '@/lib/listingPerformance';
 import { cachedLiveListingsCount } from '@/lib/listingsCached';
 import { ICON_STROKE_WIDTH } from '@/lib/iconStyle';
 import { marketChipPct } from '@/lib/marketChip';
+import { getPricePosition } from '@/lib/pricePosition';
 import { MARKET_MEDIAN_MIN_LIVE_LISTINGS } from './MarketMedianLine';
 
 /**
@@ -15,6 +16,10 @@ import { MARKET_MEDIAN_MIN_LIVE_LISTINGS } from './MarketMedianLine';
  * landlord, not a judgement to print on their page (MarketMedianLine keeps
  * the neutral median further down for everyone). Same gate as that line:
  * nothing until the site has MARKET_MEDIAN_MIN_LIVE_LISTINGS live listings.
+ *
+ * Silent where PricePosition says the rent is in the usual range (owner,
+ * 2026-12-11): "23 % sous le loyer médian" over "fourchette habituelle" are
+ * two answers to one question.
  */
 export default async function MarketPriceChip({ listing }) {
   if (!['rent', 'sale'].includes(listing?.purpose) || !listing.commune) return null;
@@ -23,6 +28,8 @@ export default async function MarketPriceChip({ listing }) {
   const position = await getMarketPositionOnce(listing).catch(() => null);
   const pct = marketChipPct(position);
   if (pct == null) return null;
+  const label = (await getPricePosition(listing))?.label;
+  if (label && label !== 'below') return null;
   const t = await getT();
   return (
     <p

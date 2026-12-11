@@ -45,6 +45,9 @@ import {
  * moves the figure, never the number of adverts we say it rests on.
  */
 
+/** French category names: language_id 26 in property_category_contents. */
+const CATEGORY_LANGUAGE_ID = 26;
+
 const COMMUNE_EXPR = `(
   SELECT ac.name FROM property_amenities pa
   JOIN amenity_contents ac ON ac.amenity_id = pa.amenity_id AND ac.language_id = 20
@@ -52,9 +55,20 @@ const COMMUNE_EXPR = `(
   LIMIT 1
 )`;
 
+/**
+ * A Lukka listing's kind in the observations' vocabulary (RESIDENTIAL_KINDS):
+ * the French category name, lowercased. A Maison Type Locataire is its own
+ * kind, because an outside advert never says whether its "maison" is one.
+ */
+const LUKKA_KIND_EXPR = `(CASE WHEN p.parcelle_subtype = 'maison_type_locataire' THEN 'maison_type_locataire' ELSE (
+  SELECT LOWER(catc.name) FROM property_category_contents catc
+   WHERE catc.category_id = p.category_id AND catc.language_id = ${CATEGORY_LANGUAGE_ID} LIMIT 1
+) END)`;
+
 /** Lukka Place's own live long-term rentals, one row each. */
 export const LUKKA_RENTS_SQL = `
-  SELECT ${COMMUNE_EXPR} AS commune, p.beds::int AS beds,
+  SELECT p.id::bigint AS ref_id, ${LUKKA_KIND_EXPR} AS kind,
+         ${COMMUNE_EXPR} AS commune, p.beds::int AS beds,
          (CASE WHEN p.price_period = 'an' THEN p.price / 12.0 ELSE p.price END)::numeric AS amount,
          'lukka'::text AS src,
          (GREATEST(p.created_at, COALESCE(p.moderated_at, p.created_at))
@@ -73,7 +87,8 @@ export const LUKKA_RENTS_SQL = `
 
 /** Market observations that count, one row each. $2 = residential kinds. */
 export const MARKET_RENTS_SQL = `
-  SELECT o.commune, o.beds::int AS beds, o.monthly_usd::numeric AS amount, o.source AS src,
+  SELECT o.id::bigint AS ref_id, o.property_kind::text AS kind,
+         o.commune, o.beds::int AS beds, o.monthly_usd::numeric AS amount, o.source AS src,
          (COALESCE(o.posted_at, o.first_seen_at) >= NOW() - INTERVAL '${RECENT_DAYS} days') AS recent,
          -- Last confirmed online by the nightly collection (or recorded by hand).
          o.last_seen_at::timestamptz AS seen_at

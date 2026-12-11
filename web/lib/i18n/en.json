@@ -1066,6 +1066,13 @@
       "more": "See the market in {commune}",
       "guide": "Rent guide:"
     },
+    "pricePosition": {
+      "below": "Cheaper than 3 in 4 comparable listings",
+      "usual": "Rent within the usual range",
+      "above": "More expensive than 3 in 4 comparable listings",
+      "range": "{type}, {beds}, {commune}: half of asking rents are between {low} and {high} / month.",
+      "basis": "Based on {count} adverts, on Lukka Place and elsewhere. Asking rents, not agreed rents."
+    },
     "utilityFilters": {
       "label": "Services",
       "electricite": "Power",

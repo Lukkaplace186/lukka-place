@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from '@/components/LocaleLink';
 import { BarChart3 } from 'lucide-react';
 import { getT } from '@/lib/i18n/server';
@@ -18,6 +19,24 @@ import { communeLabel } from '@/lib/cities';
  * once the catalogue reaches the threshold — nothing to deploy.
  */
 export const MARKET_MEDIAN_MIN_LIVE_LISTINGS = 1000;
+
+/**
+ * The links that go with a market figure: the commune's market page, then the
+ * price guide for its commune × bedrooms when one is published. Shared with
+ * PricePosition, which takes this line's place on a labelled rental.
+ */
+export function marketLinks({ listing, guide, t }) {
+  const className = 'font-semibold text-blue-deep underline-offset-2 hover:underline';
+  const href = communeHref(listing);
+  return [
+    href ? <Link key="commune" href={href} className={className}>{t('listings.marketMedian.more', { commune: listing.commune })}</Link> : null,
+    guide ? (
+      <Link key="guide" href={`/combien-coute/${guide.slug}`} className={className}>
+        {priceQuestion(t, { beds: guide.beds, commune: communeLabel(guide.commune) })}
+      </Link>
+    ) : null,
+  ].filter(Boolean);
+}
 
 /**
  * "Loyer médian demandé à Limete (appartement, 2 chambres) : 1 200 $ / mois —
@@ -52,11 +71,6 @@ export default async function MarketMedianLine({ listing }) {
   const showMedian = Boolean(position) && position.median != null && ['beds', 'type'].includes(position.scope);
   if (!showMedian && !guide) return null;
   const t = await getT();
-  const guideLink = guide ? (
-    <Link href={`/combien-coute/${guide.slug}`} className="font-semibold text-blue-deep underline-offset-2 hover:underline">
-      {priceQuestion(t, { beds: guide.beds, commune: communeLabel(guide.commune) })}
-    </Link>
-  ) : null;
   if (!showMedian) {
     return (
       <p className="u-micro flex items-start gap-2 text-ink-70">
@@ -64,7 +78,7 @@ export default async function MarketMedianLine({ listing }) {
         <span>
           {t('listings.marketMedian.guide')}
           {' '}
-          {guideLink}
+          {marketLinks({ listing: {}, guide, t })}
         </span>
       </p>
     );
@@ -78,26 +92,12 @@ export default async function MarketMedianLine({ listing }) {
     median: formatPrice(position.median, listing.purpose, 'mois'),
     count: position.n,
   };
-  const href = communeHref(listing);
   return (
     <p className="u-micro flex items-start gap-2 text-ink-70">
       <BarChart3 size={16} strokeWidth={ICON_STROKE_WIDTH} className="mt-0.5 flex-none text-ink-45" aria-hidden="true" />
       <span>
         {t(`listings.marketMedian.${position.scope}`, vars)}
-        {href ? (
-          <>
-            {' · '}
-            <Link href={href} className="font-semibold text-blue-deep underline-offset-2 hover:underline">
-              {t('listings.marketMedian.more', { commune: listing.commune })}
-            </Link>
-          </>
-        ) : null}
-        {guideLink ? (
-          <>
-            {' · '}
-            {guideLink}
-          </>
-        ) : null}
+        {marketLinks({ listing, guide, t }).map((link) => <Fragment key={link.key}>{' · '}{link}</Fragment>)}
       </span>
     </p>
   );

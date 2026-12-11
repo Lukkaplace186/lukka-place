@@ -2652,6 +2652,23 @@ and the code writes correctly before and after it runs). Write side is
   from 5 comparables, and no percentage against the listing — pricing is the
   agent's conversation with the landlord. `SELECT_FIELDS` now carries
   `p.category_id`. Landing pages already show a median once a type is chosen.
+  **Since 2026-12-11 this line is the fallback of the price position** (next
+  bullet), which keeps its links (`marketLinks`).
+- **Price position on a rental's page** (2026-12-11, owner; reverses "no
+  judgement on the agent's own page"): « Moins cher que 3 annonces comparables
+  sur 4 » / « Loyer dans la fourchette habituelle » / « Plus cher que 3… »,
+  with the p25–p75 range and the count (`components/listings/PricePosition.js`,
+  `lib/pricePosition.js` reads, `lib/pricePositionRules.js` pure). Rows and
+  filters are the price guide's (`LUKKA_RENTS_SQL` + `MARKET_RENTS_SQL`, which
+  now carry `ref_id` and `kind`), one read per 5 min. Comparable = same
+  commune, bedrooms AND kind. **Our listings and the outside adverts are judged
+  apart (≥ 10 prices each, the listing left out) and must give the same answer**:
+  SmartImmo alone was ~100 of Lingwala's 2-bedroom adverts at 700 $ against our
+  1 000 $, which no sampling interval shows. A Maison Type Locataire is never
+  labelled (outside adverts don't say which houses are one); no sales. On
+  launch day 535 of 1,041 rentals in scope: 92 / 309 / 134. `PRICE_POSITION=off`
+  hides it (restart web). `tests/unit/price-position.test.js`; data check:
+  `reports/2026-12-11-price-position-labels-data-check.md`.
 - **Share kit → Propriétaire** starts with `ReportLinkQuick`: copy the live
   report link (created on first tap, idempotent) or send it from the agent's
   own WhatsApp; managing / revoking stays on `/compte/agent/biens/[id]`. The
@@ -5797,7 +5814,8 @@ the same day (c22b2f70). `tests/unit/trust-features.test.js`.
   guarantee, never a total; no hooks, so the server page and the client app
   card share it) and `components/listings/MarketPriceChip.js` ("40 % sous le
   loyer médian à Ngaliema"). The chip only says good news: like-for-like
-  median (beds or type scope), 10–60 % below (`lib/marketChip.js`), same
+  median (beds or type scope), 10–60 % below (`lib/marketChip.js`), hidden
+  where the price position says "usual" (owner, 2026-12-11), same
   1,000-live-listings gate as MarketMedianLine; above the median, nothing.
   `getMarketPositionOnce` (React cache) serves both.
 - **App card**: the move-in line replaces the agency line; the agency stays

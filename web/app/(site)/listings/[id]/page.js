@@ -36,11 +36,11 @@ import PropertyDescription from '@/components/listings/PropertyDescription';
 import ListingAlertCard from '@/components/ListingAlertCard';
 import AvailabilityConfirmedBadge from '@/components/listings/AvailabilityConfirmedBadge';
 import ListingDatesLine from '@/components/listings/ListingDatesLine';
-import MarketMedianLine from '@/components/listings/MarketMedianLine';
 import MarketPriceChip from '@/components/listings/MarketPriceChip';
 import EntrySummaryLine from '@/components/listings/EntrySummaryLine';
 import ReportListingButton from '@/components/listings/ReportListingButton';
 import PriceHistory from '@/components/listings/PriceHistory';
+import PricePosition from '@/components/listings/PricePosition';
 import ListingExploreLinks from '@/components/listings/ListingExploreLinks';
 import ListingEquipment from '@/components/listings/ListingEquipment';
 import PracticalFacts from '@/components/listings/PracticalFacts';
@@ -509,11 +509,11 @@ export default async function ListingDetailPage({ params, searchParams }) {
               <ListingAlertCard query={alertQuery} app={app} />
             </div>
 
-            {/* Streams in: a like-for-like median of live listings in the
-                commune, only from 5 comparables up — and nothing at all
-                until the site has 1,000 live listings (MarketMedianLine). */}
+            {/* Streams in: where a rental's price sits against comparable
+                adverts (below / in / above the usual range) when the data
+                carries it, else the like-for-like median line. */}
             <Suspense fallback={null}>
-              <MarketMedianLine listing={listing} />
+              <PricePosition listing={listing} />
             </Suspense>
 
             {/* "Historique du prix" (2026-11-27): recorded changes only,

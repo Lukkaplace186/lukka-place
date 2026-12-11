@@ -1964,7 +1964,7 @@ async function processGroup(messages) {
     // believing they had fixed a price the public still sees wrong.
     if (!extracted.is_listing && !pending && recentlyPublished && extracted.is_correction) {
       applyListingCorrection(recentlyPublished.id, extracted, text, wamids, photoPaths, videoPaths);
-      resyncListing(recentlyPublished.id);
+      resyncListing(recentlyPublished.id, { agentEdit: true });
       const corrected = getListing(recentlyPublished.id);
       if (!listingCard.isGroupedListing(corrected)) {
         // No "déjà en ligne": `published` here may still be awaiting moderation.

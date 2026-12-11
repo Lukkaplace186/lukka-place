@@ -1032,7 +1032,7 @@ function findRecentPublishedListing(waId, windowMs = CORRECTION_WINDOW_MS) {
  * agent's confirmation must not wait on a network round trip, and a Postgres
  * outage must not make the local correction fail.
  */
-function resyncListing(id) {
+function resyncListing(id, { agentEdit = false } = {}) {
   const row = getListing(id);
   if (!row) return false;
   if (!row.remote_property_id) {
@@ -1041,8 +1041,18 @@ function resyncListing(id) {
     console.warn(`[db] listing #${id} has no remote_property_id — correction stays local`);
     return false;
   }
+  // `agentEdit`: the agent's own correction on WhatsApp. "Mise à jour le …"
+  // (services/agentEdits.js) is stamped only if what the customer reads
+  // actually changed between before and after the sync, photos included.
   Promise.resolve()
-    .then(() => require('./postgres').syncListingToPostgres(row))
+    .then(async () => {
+      const pg = require('./postgres');
+      const edits = require('./agentEdits');
+      const pool = agentEdit && pg.isConfigured() ? pg.getPool() : null;
+      const before = pool ? await edits.readContentFingerprint(pool, row.remote_property_id) : null;
+      await pg.syncListingToPostgres(row);
+      if (pool) await edits.stampAgentEditIfChanged(pool, row.remote_property_id, before, { source: 'whatsapp_correction', label: `listing #${id}` });
+    })
     .catch((err) => console.error(`[postgres] re-sync of listing #${id} failed: ${err.message}`));
   return true;
 }

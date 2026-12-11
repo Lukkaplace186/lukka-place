@@ -79,6 +79,7 @@ import { validateAgreedSlot } from '@/lib/visitAgenda';
 import { findOwnedViewingRequest } from '@/lib/agentViewingOwnership';
 import { recordDashboardAvailabilityAnswer } from '@/lib/listingAvailability';
 import { PriceSyncError } from '@/lib/enginePrice';
+import { readOwnListingFingerprint, stampOwnListingIfChanged } from '@/lib/agentEdits';
 import { normaliseUtilities } from '@/lib/utilityTags';
 import { isExtractionFailureText } from '@/lib/moderation';
 import {
@@ -1264,6 +1265,9 @@ export async function updateListingAction(propertyId, validCommunes, formData) {
 
   // What the listing is placed from, before the edit (null if not theirs).
   const locationBefore = await getListingLocationText(agentId, propertyId).catch(() => null);
+  // What the customer reads, before the edit: "Mise à jour le …" is stamped
+  // only if it differs after every write below (lib/agentEdits.js). Never throws.
+  const contentBefore = await readOwnListingFingerprint(agentId, propertyId);
 
   let owned;
   try {
@@ -1338,6 +1342,8 @@ export async function updateListingAction(propertyId, validCommunes, formData) {
   const videoWarning = touchedVideos
     ? await saveListingVideos(agentId, propertyId, keptVideos, stagedVideos.paths)
     : false;
+
+  await stampOwnListingIfChanged(agentId, propertyId, contentBefore);
 
   revalidateListingSurfaces(agentId, propertyId);
   return { ok: true, photoWarning, videoWarning };

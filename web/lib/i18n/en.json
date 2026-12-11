@@ -836,6 +836,11 @@
       "yesterday": "Listed yesterday",
       "on": "Listed on {date}"
     },
+    "updated": {
+      "today": "Updated today",
+      "yesterday": "Updated yesterday",
+      "on": "Updated on {date}"
+    },
     "detail": {
       "viewAgentProfile": "View agent profile",
       "description": "Description",

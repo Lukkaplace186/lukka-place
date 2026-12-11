@@ -191,6 +191,45 @@ export function formatFreshness(createdAt, t) {
   return t('listings.freshness.on', { date: dateFormatter(t.locale).format(date) });
 }
 
+function validDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * When the listing's own agent last touched it, for "Mise à jour le …" on the
+ * listing page (owner request 2026-12-11): the later of
+ * `last_agent_updated_at` (a change to what the customer reads — price,
+ * terms, description, photos; lib/agentEdits.js) and
+ * `availability_confirmed_at` ("Toujours disponible", which says the listing
+ * is still current even when nothing changed).
+ *
+ * Null when neither exists, and when it falls on the publication's own
+ * Kinshasa day ("Publiée aujourd'hui · Mise à jour aujourd'hui" says
+ * nothing). Never `updated_at`: moderation, geocoding and backfills move it.
+ */
+export function listingUpdatedAt(listing, published = listing?.created_at) {
+  const stamps = [listing?.last_agent_updated_at, listing?.availability_confirmed_at]
+    .map(validDate)
+    .filter(Boolean);
+  if (!stamps.length) return null;
+  const latest = new Date(Math.max(...stamps.map((d) => d.getTime())));
+  const publishedAt = validDate(published);
+  if (publishedAt && kinshasaDayNumber(latest) <= kinshasaDayNumber(publishedAt)) return null;
+  return latest;
+}
+
+/** "Mise à jour aujourd'hui" / "hier" / "le 11 décembre 2026", Kinshasa days. */
+export function formatUpdated(date, t) {
+  const when = validDate(date);
+  if (!when || !t) return null;
+  const days = Math.round(kinshasaDayNumber(new Date()) - kinshasaDayNumber(when));
+  if (days <= 0) return t('listings.updated.today');
+  if (days === 1) return t('listings.updated.yesterday');
+  return t('listings.updated.on', { date: dateFormatter(t.locale).format(when) });
+}
+
 
 /**
  * `area` is a TEXT column and carries '0' rather than NULL when unknown, so

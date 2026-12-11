@@ -35,6 +35,7 @@ import ListingViewTracker from '@/components/ListingViewTracker';
 import PropertyDescription from '@/components/listings/PropertyDescription';
 import ListingAlertCard from '@/components/ListingAlertCard';
 import AvailabilityConfirmedBadge from '@/components/listings/AvailabilityConfirmedBadge';
+import ListingDatesLine from '@/components/listings/ListingDatesLine';
 import MarketMedianLine from '@/components/listings/MarketMedianLine';
 import MarketPriceChip from '@/components/listings/MarketPriceChip';
 import EntrySummaryLine from '@/components/listings/EntrySummaryLine';
@@ -444,6 +445,10 @@ export default async function ListingDetailPage({ params, searchParams }) {
                   <ListingFactsRow listing={listing} />
                 </div>
               )}
+
+              {/* "Publiée le … · Mise à jour le …": when it went up, and
+                  when its agent last changed it or confirmed it. */}
+              <ListingDatesLine listing={listing} />
 
               {/* The agent's own weekly "still available" answer — only a
                   real one, at most 30 days old; nothing otherwise. */}

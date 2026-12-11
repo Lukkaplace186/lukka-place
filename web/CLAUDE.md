@@ -5815,3 +5815,23 @@ the same day (c22b2f70). `tests/unit/trust-features.test.js`.
   IntersectionObserver band a fling could skip.
 - App home guide covers on our own storage go through next/image.
 - Tests: `tests/unit/app-review-fixes.test.js`.
+
+## "Mise à jour le …" — the agent's own changes (2026-12-11)
+
+Engine detail: root `docs/claude/listing-data.md`, "Agent updates".
+
+- `/listings/[id]` shows "Publiée le … · Mise à jour le …" under the facts row
+  (`components/listings/ListingDatesLine.js`). Publiée = `created_at`, like the
+  card. Mise à jour = the later of `properties.last_agent_updated_at` and
+  `availability_confirmed_at` (`listingUpdatedAt`), only on a later Kinshasa
+  day; nothing when the agent never touched it. Never `updated_at`.
+- `getListingById` reads `last_agent_updated_at` in its own statement
+  (`readLastAgentUpdatedAt`, public gate, 42703 = null) beside the main query;
+  fold it into the SELECT once the migration is applied everywhere.
+- `updateListingAction` reads `readOwnListingFingerprint` before its first
+  write and calls `stampOwnListingIfChanged` after the videos
+  (`lib/agentEdits.js`, twin of the engine's `services/agentEdits.js`, same
+  fingerprint text — verify §150). Price-only writes are stamped by the
+  engine's `setListingPrice`. The admin console never stamps. Each stamp also
+  writes a `listing_agent_edits` row (source `editor`) in the same statement.
+  `tests/unit/listing-agent-updates.test.js`.

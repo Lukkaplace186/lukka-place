@@ -1943,17 +1943,39 @@ export async function getListingById(id) {
   const pool = getPool();
   // availability_confirmed_at (the "Disponibilité confirmée le …" badge,
   // lib/listingAvailability.js) is in SELECT_FIELDS since 2026-11-09.
-  const { rows } = await pool.query(
-    `SELECT ${SELECT_FIELDS},
-       (to_jsonb(p.development_id) #>> '{}') AS development_id,
-       (to_jsonb(p.unit_label) #>> '{}') AS unit_label,
-       ${VIDEOS_SQL} AS videos
-     ${FROM_JOINS}
-     WHERE p.id = $1 AND ${APPROVED_FILTER}`,
-    [numericId],
-  );
+  const [{ rows }, lastAgentUpdatedAt] = await Promise.all([
+    pool.query(
+      `SELECT ${SELECT_FIELDS},
+         (to_jsonb(p.development_id) #>> '{}') AS development_id,
+         (to_jsonb(p.unit_label) #>> '{}') AS unit_label,
+         ${VIDEOS_SQL} AS videos
+       ${FROM_JOINS}
+       WHERE p.id = $1 AND ${APPROVED_FILTER}`,
+      [numericId],
+    ),
+    readLastAgentUpdatedAt(pool, numericId),
+  ]);
 
-  return rows[0] || null;
+  return rows[0] ? { ...rows[0], last_agent_updated_at: lastAgentUpdatedAt } : null;
+}
+
+/**
+ * properties.last_agent_updated_at ("Mise à jour le …", lib/agentEdits.js),
+ * read on its own so the listing page cannot 42703 before the engine's
+ * migrations/20261211_listing_agent_updated_at.sql runs: a missing column is
+ * just "no date". Fold it into getListingById's SELECT once applied everywhere.
+ */
+async function readLastAgentUpdatedAt(pool, id) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT p.last_agent_updated_at FROM properties p WHERE p.id = $1 AND ${APPROVED_FILTER}`,
+      [id],
+    );
+    return rows[0]?.last_agent_updated_at ?? null;
+  } catch (err) {
+    if (err?.code !== '42703') console.warn(`[listings] last_agent_updated_at of #${id}: ${err?.message || err}`);
+    return null;
+  }
 }
 
 const MODERATION_STATUS_FILTERS = {

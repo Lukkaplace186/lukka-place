@@ -830,15 +830,25 @@ async function setListingPrice(propertyId, price, {
     const { rows } = await client.query(
       `UPDATE properties p
           SET price = $1, price_original = $3, currency = $4, updated_at = NOW()
-         FROM (SELECT id, price AS previous_price FROM properties
+         FROM (SELECT id, price AS previous_price, price_original AS previous_original, currency AS previous_currency
+                 FROM properties
                 WHERE id = $2 AND ($5::bigint IS NULL OR agent_id = $5::bigint) FOR UPDATE) prev
         WHERE p.id = prev.id
-        RETURNING prev.previous_price`,
+        RETURNING prev.previous_price, prev.previous_original, prev.previous_currency`,
       [amount, id, original, currency, owner],
     );
     if (!rows.length) {
       await client.query('ROLLBACK');
       return { updated: false, previousPrice: null, sqliteRows: 0 };
+    }
+
+    // "Mise à jour le …" (services/agentEdits.js): the agent changed the
+    // price they authored. Never for an admin's change, never for the same
+    // figure saved again.
+    if (source !== 'ADMIN_DASHBOARD' && authoredPriceChanged(rows[0], original, currency)) {
+      await require('./agentEdits').stampAgentEditInTransaction(
+        client, id, source === 'WHATSAPP_AGENT_REPLY' ? 'price_whatsapp' : 'price_dashboard',
+      );
     }
 
     sqliteBefore = local
@@ -869,6 +879,19 @@ async function setListingPrice(propertyId, price, {
   } finally {
     client.release();
   }
+}
+
+/**
+ * Did the figure the agent typed change? Compared on the authored price
+ * (price_original, else the USD price of a legacy row) and its currency, so a
+ * franc listing re-saved at the same figure is not an update because the USD
+ * conversion moved.
+ */
+function authoredPriceChanged(previous, original, currency) {
+  const before = previous?.previous_original ?? previous?.previous_price;
+  if (before == null) return true;
+  const beforeCurrency = previous.previous_currency || 'USD';
+  return Number(before) !== Number(original) || beforeCurrency !== currency;
 }
 
 /**
@@ -1365,6 +1388,7 @@ module.exports = {
   closeListingFromAgent,
   archivePropertyAsWithdrawn,
   setListingPrice,
+  authoredPriceChanged,
   PRICE_CHANGE_SOURCES,
   markPropertySold,
   recordSoldPrice,

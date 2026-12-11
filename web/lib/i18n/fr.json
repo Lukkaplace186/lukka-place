@@ -836,6 +836,11 @@
       "yesterday": "Publiée hier",
       "on": "Publiée le {date}"
     },
+    "updated": {
+      "today": "Mise à jour aujourd'hui",
+      "yesterday": "Mise à jour hier",
+      "on": "Mise à jour le {date}"
+    },
     "detail": {
       "viewAgentProfile": "Voir le profil de l'agent",
       "description": "Description",

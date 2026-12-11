@@ -124,6 +124,57 @@ three in `web/CLAUDE.md`, and the distinction is the whole point:
 - Appended to `LISTING_EXPORT_COLUMNS` — **appended**, since that list is the
   CSV column order and a consumer's spreadsheet is keyed on it.
 
+## Agent updates — "Mise à jour le …" (2026-12-11, owner)
+
+Owner request: the listing page showed no date at all (the card says
+"Publiée le …"), and customers should see whether a listing is current. Later
+use: tell an agent "in your area, listings updated in the last N days get X %
+more contacts" — that figure needs this column's history first; nothing
+computes it yet, and none may be quoted before it does.
+
+`properties.last_agent_updated_at` (`migrations/20261211_listing_agent_updated_at.sql`,
+**no backfill**, NULL = no agent change recorded). Not `updated_at` (moderation,
+geocoding, backfills, reassignment move it) and not a trigger (it cannot tell the
+agent from a moderator, and the content spans `properties`, `property_contents`
+and `property_slider_images`).
+
+- **Stamped by the agent's own change only**, and only when what a customer
+  reads changed: a fingerprint (`CONTENT_FINGERPRINT_SQL`, `services/agentEdits.js`
+  ↔ `web/lib/agentEdits.js`, same text) of the authored price + currency,
+  period, rooms, area, quartier, reference, entry costs, photos, videos,
+  utilities, details, commercial specs, title, description and amenities is
+  read before the save; the stamp's WHERE compares it after. The editor
+  resubmits every field and rewrites every photo row, so a no-op save stamps
+  nothing. The authored price is compared, not `price`: a franc listing's USD
+  figure moves with the rate on every save.
+- **Writers**: the dashboard editor (`updateListingAction`), every price write
+  from an agent (`setListingPrice` with `AGENT_DASHBOARD` or
+  `WHATSAPP_AGENT_REPLY` — inline price cell, "Faites le point", the WhatsApp
+  "Prix modifié" answer; inside the transaction behind a SAVEPOINT), and a
+  WhatsApp correction to a published listing (`resyncListing(id, { agentEdit: true })`
+  — not the media-retry resync of late photos). Never `ADMIN_DASHBOARD`, the
+  admin console, moderation or a job.
+- **"Toujours disponible" keeps its own column** (`availability_confirmed_at`),
+  so a confirmation and an edit stay separate facts for the analysis above.
+  The listing page shows the later of the two: "Publiée le 9 décembre 2026 ·
+  Mise à jour aujourd'hui" (`components/listings/ListingDatesLine.js`,
+  `listingUpdatedAt` in `web/lib/listingView.js`); nothing when neither exists
+  or it is the publication's own Kinshasa day. Detail page only, read in its
+  own statement so the page cannot 42703 before the migration.
+- Never throws into the save; before the migration nothing is stamped and the
+  log says `(42703)`. `UP_TO_DATE_SQL` (search order, "Confirmée le") is
+  unchanged: it still reads the confirmation only.
+- **Every stamp is logged** in `listing_agent_edits` (same migration; `source`
+  `editor` / `price_dashboard` / `price_whatsapp` / `whatsapp_correction`), in
+  the SAME statement as the stamp (`WITH stamped AS (UPDATE … RETURNING) INSERT
+  …`), so a row exists exactly when the column moved. Why: the column keeps
+  only the latest edit, and the 2026-12-11 contact-lift study
+  (`reports/2026-12-11-contact-lift-up-to-date-listings.md`) needs "edited in
+  the 14 days before week W" for past weeks. A dashboard save that also
+  changes the price writes two rows: count edit days, not rows. No FK to
+  `properties` (history outlives a deleted listing), RLS on, no anon grants.
+- verify §150; web `tests/unit/listing-agent-updates.test.js`.
+
 ## Listing videos and 20 photos (2026-10-21)
 
 After launch, agents were seen sending videos with their photos; videos were

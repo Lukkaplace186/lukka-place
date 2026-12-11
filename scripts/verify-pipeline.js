@@ -21421,6 +21421,149 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // §150 "Mise à jour le …": properties.last_agent_updated_at, stamped only by
+  // the listing's own agent changing what a customer reads (2026-12-11, owner)
+  // ---------------------------------------------------------------------------
+  console.log('\n§150 last_agent_updated_at — agent price answers and WhatsApp corrections stamp it, admins and no-op saves do not');
+  {
+    const edits150 = require('../services/agentEdits');
+    const pg150 = require('../services/postgres');
+    const norm150 = (sql) => String(sql).replace(/\s+/g, ' ').trim();
+
+    check('the fingerprint SQL is the same text in the engine and web/lib/agentEdits.js', () => {
+      const web = fs.readFileSync(path.join(__dirname, '..', 'web', 'lib', 'agentEdits.js'), 'utf8');
+      const match = web.match(/export const CONTENT_FINGERPRINT_SQL = `([\s\S]*?)`;/);
+      assert.ok(match, 'web twin found');
+      assert.strictEqual(match[1], edits150.CONTENT_FINGERPRINT_SQL);
+    });
+
+    check('the fingerprint never reads the whole row, updated_at or the embedding', () => {
+      assert.doesNotMatch(edits150.CONTENT_FINGERPRINT_SQL, /to_jsonb\(p\)|updated_at|embedding/);
+      assert.match(edits150.STAMP_IF_CHANGED_SQL, /IS DISTINCT FROM \$2::text\s+RETURNING p\.id, p\.agent_id\s+\)\s+INSERT INTO listing_agent_edits/);
+    });
+
+    check('authoredPriceChanged compares the typed figure and its currency, not the USD conversion', () => {
+      assert.strictEqual(pg150.authoredPriceChanged({ previous_price: '1500.00', previous_original: null, previous_currency: 'USD' }, 1500, 'USD'), false);
+      assert.strictEqual(pg150.authoredPriceChanged({ previous_price: '1500.00', previous_original: null, previous_currency: 'USD' }, 1350, 'USD'), true);
+      assert.strictEqual(pg150.authoredPriceChanged({ previous_price: '550.12', previous_original: '1500000', previous_currency: 'CDF' }, 1500000, 'CDF'), false);
+      assert.strictEqual(pg150.authoredPriceChanged({ previous_price: '550.12', previous_original: '1500000', previous_currency: 'CDF' }, 1500000, 'USD'), true);
+    });
+
+    const priceClient150 = (previous, { stampFails = false } = {}) => {
+      const statements = [];
+      const client = {
+        statements,
+        async query(sql, params) {
+          const text = norm150(sql);
+          statements.push({ sql: text, params });
+          if (text.startsWith('UPDATE properties p SET price')) return { rows: [previous], rowCount: 1 };
+          if (stampFails && text.startsWith('WITH stamped AS')) {
+            throw Object.assign(new Error('column "last_agent_updated_at" does not exist'), { code: '42703' });
+          }
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+      return client;
+    };
+    const local150 = dbService.db;
+
+    await checkAsync('an agent\'s price change stamps inside the same transaction, before COMMIT', async () => {
+      for (const source of ['WHATSAPP_AGENT_REPLY', 'AGENT_DASHBOARD']) {
+        const client = priceClient150({ previous_price: '1500.00', previous_original: '1500', previous_currency: 'USD' });
+        const result = await pg150.setListingPrice(15001, 1350, {
+          source, agentId: 9, pool: { connect: async () => client, query: client.query }, sqlite: local150,
+        });
+        assert.strictEqual(result.updated, true);
+        const sqls = client.statements.map((s) => s.sql);
+        const stampAt = sqls.findIndex((q) => q.startsWith('WITH stamped AS ( UPDATE properties SET last_agent_updated_at = NOW() WHERE id = $1'));
+        assert.ok(stampAt > 0, `${source} stamps`);
+        assert.match(sqls[stampAt], /INSERT INTO listing_agent_edits \(property_id, agent_id, source\) SELECT id, agent_id, \$2::text FROM stamped$/);
+        assert.deepStrictEqual(client.statements[stampAt].params, [15001, source === 'WHATSAPP_AGENT_REPLY' ? 'price_whatsapp' : 'price_dashboard']);
+        assert.strictEqual(sqls[stampAt - 1], 'SAVEPOINT agent_edit_stamp');
+        assert.strictEqual(sqls[stampAt + 1], 'RELEASE SAVEPOINT agent_edit_stamp');
+        assert.strictEqual(sqls[sqls.length - 1], 'COMMIT');
+      }
+    });
+
+    await checkAsync('an admin\'s price change, or the same figure saved again, stamps nothing', async () => {
+      const admin = priceClient150({ previous_price: '1500.00', previous_original: '1500', previous_currency: 'USD' });
+      await pg150.setListingPrice(15002, 1350, { source: 'ADMIN_DASHBOARD', pool: { connect: async () => admin, query: admin.query }, sqlite: local150 });
+      assert.ok(!admin.statements.some((s) => /last_agent_updated_at|SAVEPOINT/.test(s.sql)));
+      const same = priceClient150({ previous_price: '1500.00', previous_original: '1500', previous_currency: 'USD' });
+      await pg150.setListingPrice(15003, 1500, { source: 'AGENT_DASHBOARD', agentId: 9, pool: { connect: async () => same, query: same.query }, sqlite: local150 });
+      assert.ok(!same.statements.some((s) => /last_agent_updated_at/.test(s.sql)));
+    });
+
+    await checkAsync('before the migration the stamp rolls back to its savepoint and the price still commits', async () => {
+      const client = priceClient150({ previous_price: '1500.00', previous_original: '1500', previous_currency: 'USD' }, { stampFails: true });
+      const result = await pg150.setListingPrice(15004, 1200, { source: 'WHATSAPP_AGENT_REPLY', pool: { connect: async () => client, query: client.query }, sqlite: local150 });
+      assert.strictEqual(result.updated, true);
+      const sqls = client.statements.map((s) => s.sql);
+      assert.ok(sqls.includes('ROLLBACK TO SAVEPOINT agent_edit_stamp'));
+      assert.strictEqual(sqls[sqls.length - 1], 'COMMIT');
+    });
+
+    await checkAsync('stampAgentEditIfChanged: no "before" sends nothing; a failure is false, never thrown', async () => {
+      const seen = [];
+      const pool = { async query(sql, params) { seen.push(params); throw Object.assign(new Error('boom'), { code: '42703' }); } };
+      assert.strictEqual(await edits150.stampAgentEditIfChanged(pool, 15005, null), false);
+      assert.strictEqual(seen.length, 0);
+      assert.strictEqual(await edits150.stampAgentEditIfChanged(pool, 15005, 'abc'), false);
+      assert.deepStrictEqual(seen[0], [15005, 'abc', null, 'whatsapp_correction']);
+      const tx150 = []; // an unknown source writes nothing and never throws into the price write
+      assert.strictEqual(await edits150.stampAgentEditInTransaction({ query: async (q) => { tx150.push(norm150(q)); return {}; } }, 15005, 'admin'), false);
+      assert.ok(!tx150.some((q) => q.startsWith('WITH stamped')));
+      assert.strictEqual(await edits150.readContentFingerprint(pool, 15005), null);
+    });
+
+    await checkAsync('a WhatsApp correction resync reads the fingerprint before the sync and stamps after it', async () => {
+      const rowId = Number(local150.prepare("INSERT INTO listings (wa_id, raw_text, price, currency, status, remote_property_id) VALUES (?, ?, ?, ?, 'published', ?)")
+        .run('243990150150', 'Appartement Kintambo', 900, 'USD', 15006).lastInsertRowid);
+      const saved = { sync: pg150.syncListingToPostgres, configured: pg150.isConfigured, pool: pg150.getPool };
+      const order = [];
+      const pool = {
+        async query(sql, params) {
+          const text = norm150(sql);
+          if (text.startsWith('SELECT md5(')) { order.push('read'); return { rows: [{ fingerprint: 'before' }] }; }
+          if (text.startsWith('WITH stamped AS ( UPDATE properties p SET last_agent_updated_at')) { order.push(`stamp:${params[1]}:${params[3]}`); return { rows: [], rowCount: 1 }; }
+          return { rows: [], rowCount: 0 };
+        },
+      };
+      const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
+      try {
+        pg150.isConfigured = () => true;
+        pg150.getPool = () => pool;
+        pg150.syncListingToPostgres = async () => { order.push('sync'); return 15006; };
+        assert.strictEqual(dbService.resyncListing(rowId, { agentEdit: true }), true);
+        await settle();
+        assert.deepStrictEqual(order, ['read', 'sync', 'stamp:before:whatsapp_correction']);
+        order.length = 0;
+        dbService.resyncListing(rowId);
+        await settle();
+        assert.deepStrictEqual(order, ['sync'], 'a resync that is not the agent\'s edit (late photos) stamps nothing');
+      } finally {
+        pg150.syncListingToPostgres = saved.sync;
+        pg150.isConfigured = saved.configured;
+        pg150.getPool = saved.pool;
+      }
+    });
+
+    check('the webhook marks a correction to a published listing as the agent\'s edit; the sync never names the column', () => {
+      const webhook = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
+      assert.match(webhook, /resyncListing\(recentlyPublished\.id, \{ agentEdit: true \}\)/);
+      const postgres = fs.readFileSync(path.join(__dirname, '..', 'services', 'postgres.js'), 'utf8');
+      assert.doesNotMatch(postgres, /last_agent_updated_at/);
+      const migration = fs.readFileSync(path.join(__dirname, '..', 'migrations', '20261211_listing_agent_updated_at.sql'), 'utf8');
+      assert.match(migration, /ADD COLUMN IF NOT EXISTS last_agent_updated_at timestamptz/);
+      assert.doesNotMatch(migration, /UPDATE properties|INSERT INTO listing_agent_edits/, 'no backfill');
+      assert.match(migration, /CREATE TABLE IF NOT EXISTS listing_agent_edits/);
+      assert.match(migration, /ALTER TABLE listing_agent_edits ENABLE ROW LEVEL SECURITY/);
+      for (const source of edits150.EDIT_SOURCES) assert.ok(migration.includes(`'${source}'`), `CHECK allows ${source}`);
+    });
+  }
+
   console.log(`\n${'-'.repeat(60)}`);
   console.log(`${passed} passed, ${failed} failed`);
   console.log(`${'-'.repeat(60)}`);

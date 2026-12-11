@@ -21205,6 +21205,14 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.match(pw, /if \(formData\.get\('terms'\) !== '1'\) return refuse\('terms', formData\)/);
       assert.match(pw, /fullName, termsAccepted: true \}\)/);
     });
+    check('§149 the WhatsApp sign-in form shows the tick only when it opens an account (2026-12-11)', () => {
+      const src = web147('app/(site)/compte/connexion/WhatsAppSignInForm.js');
+      assert.match(src, /const opensAccount = needName \|\| nameTyped;/);
+      assert.match(src, /\{opensAccount \? \(\s*<TermsConsent /);
+      assert.match(src, /onChange=\{\(e\) => setNameTyped\(Boolean\(e\.target\.value\.trim\(\)\)\)\}/);
+      // Agents tick at sign-up only: the agent sign-in form carries no tick.
+      assert.doesNotMatch(web147('app/(site)/compte/agent/connexion/AgentLoginForm.js'), /TermsConsent|name="terms"/);
+    });
     check('§149 the stamp carries TERMS_VERSION, never overwrites, and tolerates the missing column', () => {
       const src = web147('lib/customers.js');
       assert.match(src, /SET terms_accepted_at = NOW\(\), terms_version = \$2\s+WHERE id = \$1 AND terms_accepted_at IS NULL/);

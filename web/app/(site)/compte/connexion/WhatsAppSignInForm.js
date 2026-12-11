@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 import PhoneField from '@/components/PhoneField';
@@ -53,6 +53,16 @@ export default function WhatsAppSignInForm({ next, entry = 'whatsapp', defaultCo
   const phoneValue = values ? values.phone : startPhone;
   const needName = Boolean(state?.needName);
   const errorKey = state?.error ? ERROR_KEYS[state.error] : null;
+  // The terms tick shows only when this screen opens an account (owner,
+  // 2026-12-11): a name typed, or the server saying the number is new. A
+  // known number signing in with the name left empty is never asked.
+  const [nameTyped, setNameTyped] = useState(Boolean(String(values?.name || defaultName || '').trim()));
+  const [shownFor, setShownFor] = useState(state);
+  if (shownFor !== state) {
+    setShownFor(state);
+    setNameTyped(Boolean(String(values?.name || defaultName || '').trim()));
+  }
+  const opensAccount = needName || nameTyped;
 
   return (
     <form action={formAction} onSubmit={onSubmit} className="mt-6 flex flex-col gap-3">
@@ -89,6 +99,7 @@ export default function WhatsAppSignInForm({ next, entry = 'whatsapp', defaultCo
           required={needName}
           maxLength={80}
           defaultValue={values?.name || defaultName}
+          onChange={(e) => setNameTyped(Boolean(e.target.value.trim()))}
           className="w-full rounded-md border border-line bg-surface px-3 py-2.5 text-[0.9375rem] text-ink outline-none focus:border-blue"
         />
         <p className="mt-1 text-[0.8125rem] text-ink-70">
@@ -112,10 +123,13 @@ export default function WhatsAppSignInForm({ next, entry = 'whatsapp', defaultCo
           />
         </div>
       ) : null}
-      {/* The terms tick (owner request 2026-12-03): this form opens an
-          account for a new number, so every place it appears asks for it.
-          Kept ticked across a refusal so a typo in the number costs nothing. */}
-      <TermsConsent id="wa-terms" key={`terms-${state?.attempt || 'first'}`} defaultChecked={values?.terms === true} />
+      {/* The terms tick (owner request 2026-12-03), only when this screen
+          opens an account (2026-12-11): a known number signing in is not
+          asked, here or on the server. Kept ticked across a refusal so a
+          typo in the number costs nothing. */}
+      {opensAccount ? (
+        <TermsConsent id="wa-terms" key={`terms-${state?.attempt || 'first'}`} defaultChecked={values?.terms === true} />
+      ) : null}
       {errorKey ? (
         <p className="text-sm text-red-600" role="alert">{t(errorKey)}</p>
       ) : null}

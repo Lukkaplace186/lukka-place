@@ -14,7 +14,7 @@ export default function AppRelatedRail({ title, lead = null, listings = [] }) {
     <section className="mt-10 border-t border-line pt-7">
       <h2 className="px-4 text-[1.0625rem] font-bold text-ink">{title}</h2>
       {lead ? <p className="mt-1 px-4 text-[0.8125rem] text-ink-45">{lead}</p> : null}
-      <div className="no-scrollbar mt-3 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+      <div className="app-stagger no-scrollbar mt-3 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
         {listings.map((listing) => (
           <AppRailCard key={listing.id} listing={listing} />
         ))}

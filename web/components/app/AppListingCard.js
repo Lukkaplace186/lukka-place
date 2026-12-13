@@ -58,7 +58,7 @@ export default function AppListingCard({ listing, priority = false, fetchPriorit
     // No entrance (2026-12-03): the server HTML drew the card 24px low until
     // the motion code arrived, then it sprang up seconds later on 3G; on a
     // list seen tens of times a day it was also motion with no purpose.
-    <article className="overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]">
+    <article className="app-press-card overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]">
       {/* Tapped, this photo grows into the listing's (lib/appPhotoHandoff.js). */}
       <ViewTransition name={listingPhotoTransitionName(listing.id)} share="morph" default="none">
       <div ref={photoBox} className="relative aspect-[16/10] bg-canvas-alt">

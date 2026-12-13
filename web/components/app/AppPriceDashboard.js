@@ -51,7 +51,7 @@ export default function AppPriceDashboard({ communes, table, note }) {
               <span className="w-20 text-right">{t('appShell.prices.listings')}</span>
               <span className="w-4" />
             </div>
-            <ul className="divide-y divide-line">
+            <ul className="app-stagger divide-y divide-line">
               {table.map((row) => {
                 const on = row.commune === current.commune;
                 return (

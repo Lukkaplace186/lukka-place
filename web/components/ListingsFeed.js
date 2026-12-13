@@ -214,7 +214,7 @@ export default function ListingsFeed({
 
   return (
     <div onClickCapture={() => saveRef.current?.()}>
-      <div className={`${stagger ? 'u-stagger-in-view ' : ''}flex flex-col gap-5`}>
+      <div className={`${stagger ? 'u-stagger-in-view ' : 'app-stagger '}flex flex-col gap-5`}>
         {exact.map((listing, i) => renderCard(listing, i))}
       </div>
 

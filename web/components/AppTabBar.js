@@ -134,7 +134,7 @@ export default function AppTabBar() {
                         }
                       : () => appHaptic('selection')
                   }
-                  className={`flex h-full flex-col items-center justify-center gap-1.5 text-[0.6875rem] leading-tight tracking-tight transition-colors duration-150 ${
+                  className={`u-press flex h-full flex-col items-center justify-center gap-1.5 text-[0.6875rem] leading-tight tracking-tight transition-colors duration-150 ${
                     isActive ? 'font-semibold text-blue' : 'font-medium text-ink-45'
                   }`}
                 >

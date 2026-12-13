@@ -21,7 +21,7 @@ export default function AppSavedRow({ listing }) {
   const promo = cardPromoBadge(listing);
 
   return (
-    <article className="relative flex overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]">
+    <article className="app-press-card relative flex overflow-hidden rounded-card bg-surface shadow-[var(--shadow-card)]">
       <Link href={listingPath(listing)} className="relative block w-24 flex-none self-stretch bg-canvas-alt" aria-hidden="true" tabIndex={-1}>
         <SafeImage src={image} alt="" fill sizes="96px" className="object-cover" />
       </Link>

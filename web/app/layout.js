@@ -2,6 +2,7 @@ import { Plus_Jakarta_Sans } from 'next/font/google';
 import { headers } from 'next/headers';
 import { isAppUserAgent } from '@/lib/appModeRules';
 import { isAppRequest } from '@/lib/appMode';
+import AppTouch from '@/components/app/AppTouch';
 import Script from 'next/script';
 import './globals.css';
 import { SITE_URL } from '@/lib/constants';
@@ -237,6 +238,7 @@ plausible.init()`}
         </Script>
         <I18nProvider locale={locale} messages={messages}>
           <LocaleSync />
+          {inApp ? <AppTouch /> : null}
           {/* Mobile resilience and measurement, on every surface: the offline
               pill, the service worker (public/sw.js) and real-user Web
               Vitals (/api/telemetry/vitals). Each renders nothing. */}

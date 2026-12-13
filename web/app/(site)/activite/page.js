@@ -135,7 +135,7 @@ export default async function ActivityPage() {
         days.map(({ day, items }) => (
           <section key={day} className="mt-6">
             <h2 className="px-5 text-[0.8125rem] font-semibold text-ink-45">{dayLabel(day)}</h2>
-            <ul className="mt-2 divide-y divide-line border-y border-line bg-surface">
+            <ul className="app-stagger mt-2 divide-y divide-line border-y border-line bg-surface">
               {items.map((item) => {
                 const Icon = KIND_ICONS[item.kind] || Bell;
                 return (

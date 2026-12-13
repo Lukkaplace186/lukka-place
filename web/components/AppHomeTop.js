@@ -167,7 +167,7 @@ export default function AppHomeTop({
           </div>
           {/* Swiped sideways; each card stops on the left gutter. The last
               one leaves a gutter too, so it can come fully into view. */}
-          <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
+          <div className="app-stagger no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1">
             {rail.map((listing, index) => (
               <div key={listing.id} className="flex-none snap-start">
                 <AppRailCard listing={listing} priority={index === 0} />

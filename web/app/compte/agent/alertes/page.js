@@ -73,7 +73,7 @@ export default async function AgentAlertsPage({ searchParams }) {
             </p>
           </div>
         ) : (
-          <ul className="u-card divide-y divide-line overflow-hidden rounded-card bg-surface">
+          <ul className="app-stagger u-card divide-y divide-line overflow-hidden rounded-card bg-surface">
             {inbox.items.map((item) => {
               const Icon = KIND_ICONS[item.kind] || Bell;
               return (

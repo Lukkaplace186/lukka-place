@@ -1059,19 +1059,13 @@
       "gt12": "> 12 months"
     },
     "marketMedian": {
+      "market": "Median asking {label} in {commune} ({type}, {beds}): {median}, based on {count} comparable adverts, on Lukka Place and elsewhere",
       "beds": "Median asking {label} in {commune} ({type}, {beds}): {median} — {count} comparable live listings",
-      "type": "Median asking {label} in {commune} ({type}): {median} — {count} comparable live listings",
+      "type": "Median asking {label} in {commune} ({type}, all sizes): {median} — {count} comparable live listings",
       "rent": "rent",
       "sale": "price",
       "more": "See the market in {commune}",
       "guide": "Rent guide:"
-    },
-    "pricePosition": {
-      "below": "Cheaper than 3 in 4 comparable listings",
-      "usual": "Rent within the usual range",
-      "above": "More expensive than 3 in 4 comparable listings",
-      "range": "{type}, {beds}, {commune}: half of asking rents are between {low} and {high} / month.",
-      "basis": "Based on {count} adverts, on Lukka Place and elsewhere. Asking rents, not agreed rents."
     },
     "utilityFilters": {
       "label": "Services",
@@ -1418,9 +1412,10 @@
       "deposit": "Deposit"
     },
     "marketChip": {
-      "rent": "{pct}% below the median rent in {commune}",
-      "sale": "{pct}% below the median price in {commune}",
-      "basis": "Median of {count} comparable listings online"
+      "below": "{pct}% below the median rent in {commune}",
+      "level": "In line with the median rent in {commune}",
+      "above": "{pct}% above the median rent in {commune}",
+      "basis": "Median of {count} comparable adverts, on Lukka Place and elsewhere"
     }
   },
   "enquiry": {

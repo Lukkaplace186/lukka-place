@@ -101,10 +101,11 @@ minimum; the market is mostly posted elsewhere. §72 of verify-pipeline.
   without text → no call. Reader photos already on disk stay on the first
   row; relay photos are not stored. `GROUP_PRICE_MODEL` (call time, default
   gpt-4o). §109 of verify-pipeline.
-- **These rents also label listings** (2026-12-11): the rental page's price
-  position compares with them, our side and the outside side separately — a
-  source that runs far from our prices silences the label in that cell. Rules:
-  `web/CLAUDE.md`, "Price position on a rental's page".
+- **These rents also decide the chip under a rental's price** (2026-12-13):
+  "20 % au-dessus du loyer médian à Limete", from ours and the outside adverts
+  together, 20 or more of the same commune, kind and bedrooms, no outside site
+  above half. Rules: web `lib/rentMedianRules.js` and `web/CLAUDE.md`
+  (`MarketPriceChip`). Excluding a wrong observation corrects the chip too.
 - **Recent rents weigh double** (2026-11-05, owner): in a guide's median and
   p25–p75, an advert posted in the last 92 days (web `RECENT_DAYS`,
   `RECENT_WEIGHT` = 2; posted_at, else first_seen_at; a Lukka listing's later

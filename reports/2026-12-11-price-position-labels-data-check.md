@@ -1,5 +1,10 @@
 # Can a listing say "below / at / above the usual price"? (2026-12-11)
 
+> **Replaced on 2026-12-13 (owner: too confusing).** The page now gives one
+> answer from one median: every price we hold, ours and outside, for the same
+> commune, type and bedrooms, at least 20 adverts, no outside site above half.
+> What follows is the history.
+
 **Owner's question:** do we have enough data to show, on a listing, whether its
 price is below, at or above the median?
 

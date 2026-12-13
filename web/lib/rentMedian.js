@@ -4,7 +4,7 @@ import { memo } from './memo';
 import { LUKKA_RENTS_SQL, MARKET_RENTS_SQL } from './marketGuide';
 import { RESIDENTIAL_KINDS } from './marketObservationRules';
 import { comparableAmount } from './listingPerformance';
-import { pricePosition } from './pricePositionRules';
+import { rentPosition } from './rentMedianRules';
 
 /**
  * Every asking rent the price guide counts, one row each, under the guide's
@@ -28,19 +28,26 @@ const rentPoints = () => memo('rent-points', 5 * 60_000, async () => {
 });
 
 /**
- * Where this rental's price sits (lib/pricePositionRules.js), or null. The
- * listing's scope is its own row among the points; its price is the page's,
- * so a price change shows at once. `PRICE_POSITION=off` hides it everywhere.
- * Never throws.
+ * How this rental sits against the market median (lib/rentMedianRules.js), or
+ * null. A Maison Type Locataire has no kind here: an outside advert never says
+ * whether its "maison" is one. `PRICE_POSITION=off` switches it off (the chip
+ * goes, the median line falls back to our own listings). Never throws.
  */
-export async function getPricePosition(listing) {
+export async function getRentPosition(listing) {
   if (process.env.PRICE_POSITION === 'off' || listing?.purpose !== 'rent') return null;
+  if (['jour', 'semaine'].includes(listing.price_period)) return null;
   const amount = comparableAmount(listing);
-  if (amount == null) return null;
+  const home = {
+    id: Number(listing.id),
+    commune: listing.commune,
+    beds: Number(listing.beds),
+    kind: listing.parcelle_subtype === 'maison_type_locataire' ? null : String(listing.category_name || '').toLowerCase(),
+  };
+  if (amount == null || !home.commune || !RESIDENTIAL_KINDS.includes(home.kind)) return null;
   try {
-    return pricePosition(await rentPoints(), listing.id, amount);
+    return rentPosition(await rentPoints(), home, amount);
   } catch (err) {
-    console.error(`[price-position] #${listing.id}: ${err.message}`);
+    console.error(`[rent-median] #${listing.id}: ${err.message}`);
     return null;
   }
 }

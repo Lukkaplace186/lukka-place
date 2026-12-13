@@ -2652,23 +2652,6 @@ and the code writes correctly before and after it runs). Write side is
   from 5 comparables, and no percentage against the listing — pricing is the
   agent's conversation with the landlord. `SELECT_FIELDS` now carries
   `p.category_id`. Landing pages already show a median once a type is chosen.
-  **Since 2026-12-11 this line is the fallback of the price position** (next
-  bullet), which keeps its links (`marketLinks`).
-- **Price position on a rental's page** (2026-12-11, owner; reverses "no
-  judgement on the agent's own page"): « Moins cher que 3 annonces comparables
-  sur 4 » / « Loyer dans la fourchette habituelle » / « Plus cher que 3… »,
-  with the p25–p75 range and the count (`components/listings/PricePosition.js`,
-  `lib/pricePosition.js` reads, `lib/pricePositionRules.js` pure). Rows and
-  filters are the price guide's (`LUKKA_RENTS_SQL` + `MARKET_RENTS_SQL`, which
-  now carry `ref_id` and `kind`), one read per 5 min. Comparable = same
-  commune, bedrooms AND kind. **Our listings and the outside adverts are judged
-  apart (≥ 10 prices each, the listing left out) and must give the same answer**:
-  SmartImmo alone was ~100 of Lingwala's 2-bedroom adverts at 700 $ against our
-  1 000 $, which no sampling interval shows. A Maison Type Locataire is never
-  labelled (outside adverts don't say which houses are one); no sales. On
-  launch day 535 of 1,041 rentals in scope: 92 / 309 / 134. `PRICE_POSITION=off`
-  hides it (restart web). `tests/unit/price-position.test.js`; data check:
-  `reports/2026-12-11-price-position-labels-data-check.md`.
 - **Share kit → Propriétaire** starts with `ReportLinkQuick`: copy the live
   report link (created on first tap, idempotent) or send it from the agent's
   own WhatsApp; managing / revoking stays on `/compte/agent/biens/[id]`. The
@@ -5813,11 +5796,28 @@ the same day (c22b2f70). `tests/unit/trust-features.test.js`.
   from `lib/listingView.js` `entrySummary` — a guarantee alone is said as a
   guarantee, never a total; no hooks, so the server page and the client app
   card share it) and `components/listings/MarketPriceChip.js` ("40 % sous le
-  loyer médian à Ngaliema"). The chip only says good news: like-for-like
-  median (beds or type scope), 10–60 % below (`lib/marketChip.js`), hidden
-  where the price position says "usual" (owner, 2026-12-11), same
-  1,000-live-listings gate as MarketMedianLine; above the median, nothing.
-  `getMarketPositionOnce` (React cache) serves both.
+  loyer médian à Ngaliema"). Since 2026-12-12 (owner) it answers on either
+  side: below (green), "Au niveau du loyer médian" within 10 %, or above
+  (blue, no warning colour). Rentals only. One median
+  (`lib/rentMedian.js`, rules in `rentMedianRules.js`, since 2026-12-13,
+  owner: every price we hold): our listings and the outside adverts under the
+  price guide's filters, same commune, kind AND bedrooms, 20 adverts or
+  nothing (under 20 the median is ± 20 % by chance alone). An outside site
+  with more adverts than all the others together is brought down to their
+  weight (SmartImmo, 61 % of Lingwala's 2-bedroom flats, a third below the
+  rest), BEFORE equal prices are merged: after, Limete's median fell below
+  every source's. "At the median" is ± 10 %, ± 15 % under 40 adverts; past
+  60 % below or 100 % above nothing; a furnished home is never called above;
+  a Maison Type Locataire has no chip (an outside advert never says it is
+  one), nor has the commune of Kinshasa (the advert may mean the city).
+  `MarketMedianLine` prints the same median; without one it falls back to our
+  own listings (`getMarketPositionOnce`, "toutes tailles" when it mixes
+  sizes), which the chip never uses: #2565 (2 bedrooms, 320 $) read "39 %
+  below" when the other 2-bedroom houses asked 300 $ and 350 $. The guide page
+  can differ: it mixes kinds and caps no site. `PRICE_POSITION=off` removes
+  the chip. Same 1,000-live-listings gate as MarketMedianLine. The label "Plus
+  cher que 3 annonces comparables sur 4" (2026-12-11) is gone: two yardsticks
+  on one page confused the owner.
 - **App card**: the move-in line replaces the agency line; the agency stays
   for a listing that states no entry cost.
 - **Map, several communes** (`?communes=Ngaliema,Gombe`): opens on the extent

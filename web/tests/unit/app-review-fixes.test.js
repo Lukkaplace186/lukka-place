@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { entrySummary } from '../../lib/listingView.js';
-import { marketChipPct } from '../../lib/marketChip.js';
+import { marketChip } from '../../lib/marketChip.js';
 import { chosenCommunes, opensOnCommunes } from '../../lib/mapViewport.js';
 import { equipmentConcepts, repeatsEquipment, withoutEquipmentRepeats } from '../../lib/equipmentOverlap.js';
 import { activeSectionId } from '../../lib/sectionSpy.js';
@@ -33,14 +33,23 @@ test('move-in cost: the itemised total, a guarantee said as a guarantee, nothing
   assert.equal(entrySummary({ ...rent, deposit_months: 9000 }), null);
 });
 
-test('price chip: only a real, like-for-like gap below the median', () => {
-  assert.equal(marketChipPct({ scope: 'beds', n: 53, median: 750, differencePct: -40 }), 40);
-  assert.equal(marketChipPct({ scope: 'type', n: 8, median: 700, differencePct: -12 }), 12);
-  assert.equal(marketChipPct({ scope: 'beds', n: 53, median: 750, differencePct: -5 }), null, 'noise');
-  assert.equal(marketChipPct({ scope: 'beds', n: 53, median: 750, differencePct: 25 }), null, 'never a judgement above the median');
-  assert.equal(marketChipPct({ scope: 'beds', n: 53, median: 750, differencePct: -80 }), null, 'a gap that size is a typo');
-  assert.equal(marketChipPct({ scope: 'commune', n: 90, median: 600, differencePct: -40 }), null, 'never the whole-commune mix');
-  assert.equal(marketChipPct(null), null);
+test('price chip: below, at or above the median of the same type and bedrooms', () => {
+  const chip = (differencePct, over = {}, options) => marketChip({ scope: 'market', n: 53, sample: 53, median: 750, differencePct, ...over }, options);
+  assert.deepEqual(chip(-40), { kind: 'below', pct: 40 });
+  assert.deepEqual(chip(-10), { kind: 'below', pct: 10 });
+  for (const diff of [-9, 0, 9]) assert.deepEqual(chip(diff), { kind: 'level', pct: 0 }, `${diff} % is at the median`);
+  assert.deepEqual(chip(25), { kind: 'above', pct: 25 });
+  // A median over fewer adverts is less sure: "at the median" is wider.
+  assert.deepEqual(chip(14, { sample: 39 }), { kind: 'level', pct: 0 });
+  assert.deepEqual(chip(-15, { sample: 39 }), { kind: 'below', pct: 15 });
+  assert.equal(chip(-80), null, 'a gap that size is a typo');
+  assert.equal(chip(150), null, 'another class of home');
+  assert.equal(chip(25, {}, { furnished: true }), null, 'furnished is not called dear');
+  assert.deepEqual(chip(0, {}, { furnished: true }), { kind: 'level', pct: 0 });
+  // #2565: a 2-bedroom house against six houses of 1 to 4 bedrooms.
+  for (const scope of ['type', 'beds', 'commune']) assert.equal(chip(-39, { scope }), null, 'only the like-for-like market median');
+  assert.equal(marketChip(null), null);
+  for (const dict of [fr, en]) assert.deepEqual(Object.keys(dict.listings.marketChip), ['below', 'level', 'above', 'basis']);
 });
 
 test('the listing page: move-in cost and chip under the price, one alert card in the app', () => {
@@ -56,8 +65,8 @@ test('the listing page: move-in cost and chip under the price, one alert card in
   assert.doesNotMatch(main, /<SimilarAlertButton/, 'no second alert card in the main column');
   const chipSrc = web('components/listings/MarketPriceChip.js');
   assert.match(chipSrc, /MARKET_MEDIAN_MIN_LIVE_LISTINGS/, 'same gate as the median line');
-  assert.match(chipSrc, /getMarketPositionOnce/);
-  assert.match(web('components/listings/MarketMedianLine.js'), /getMarketPositionOnce/, 'one query for both');
+  assert.match(chipSrc, /getRentPosition/);
+  assert.match(web('components/listings/MarketMedianLine.js'), /\(await getRentPosition\(listing\)\) \|\| await getMarketPositionOnce/, 'the line prints the median the chip used');
 });
 
 test('map: several communes open on their listings, one commune and no commune unchanged', () => {

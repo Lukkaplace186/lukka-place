@@ -1059,19 +1059,13 @@
       "gt12": "> 12 mois"
     },
     "marketMedian": {
+      "market": "{label} médian demandé à {commune} ({type}, {beds}) : {median}, d’après {count} annonces comparables, sur Lukka Place et ailleurs",
       "beds": "{label} médian demandé à {commune} ({type}, {beds}) : {median} — {count} annonces comparables en ligne",
-      "type": "{label} médian demandé à {commune} ({type}) : {median} — {count} annonces comparables en ligne",
+      "type": "{label} médian demandé à {commune} ({type}, toutes tailles) : {median} — {count} annonces comparables en ligne",
       "rent": "Loyer",
       "sale": "Prix",
       "more": "Voir le marché à {commune}",
       "guide": "Guide des loyers :"
-    },
-    "pricePosition": {
-      "below": "Moins cher que 3 annonces comparables sur 4",
-      "usual": "Loyer dans la fourchette habituelle",
-      "above": "Plus cher que 3 annonces comparables sur 4",
-      "range": "{type}, {beds}, {commune} : la moitié des loyers demandés sont entre {low} et {high} / mois.",
-      "basis": "D'après {count} annonces, sur Lukka Place et ailleurs. Loyers demandés, pas loyers signés."
     },
     "utilityFilters": {
       "label": "Services",
@@ -1418,9 +1412,10 @@
       "deposit": "Garantie"
     },
     "marketChip": {
-      "rent": "{pct} % sous le loyer médian à {commune}",
-      "sale": "{pct} % sous le prix médian à {commune}",
-      "basis": "Médiane de {count} annonces comparables en ligne"
+      "below": "{pct} % sous le loyer médian à {commune}",
+      "level": "Au niveau du loyer médian à {commune}",
+      "above": "{pct} % au-dessus du loyer médian à {commune}",
+      "basis": "Médiane de {count} annonces comparables, sur Lukka Place et ailleurs"
     }
   },
   "enquiry": {

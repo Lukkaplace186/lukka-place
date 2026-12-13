@@ -5815,7 +5815,8 @@ the same day (c22b2f70). `tests/unit/trust-features.test.js`.
   sizes), which the chip never uses: #2565 (2 bedrooms, 320 $) read "39 %
   below" when the other 2-bedroom houses asked 300 $ and 350 $. The guide page
   can differ: it mixes kinds and caps no site. `PRICE_POSITION=off` removes
-  the chip. Same 1,000-live-listings gate as MarketMedianLine. The label "Plus
+  the chip and that median line, sales included (the guide link stays), and is
+  SET in production since 2026-12-13: the owner wants more data first. Same 1,000-live-listings gate as MarketMedianLine. The label "Plus
   cher que 3 annonces comparables sur 4" (2026-12-11) is gone: two yardsticks
   on one page confused the owner.
 - **App card**: the move-in line replaces the agency line; the agency stays

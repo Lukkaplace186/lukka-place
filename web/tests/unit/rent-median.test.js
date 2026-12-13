@@ -1,7 +1,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RENT_MEDIAN_MIN_SAMPLE, mergeAdverts, rentPosition, sourceShares, weightedMedian } from '@/lib/rentMedianRules';
-import { RENT_POINTS_SQL, getRentPosition } from '@/lib/rentMedian';
+import { RENT_POINTS_SQL, getRentPosition, pricePositionOff } from '@/lib/rentMedian';
 import { RESIDENTIAL_KINDS } from '@/lib/marketObservationRules';
 import { forget } from '@/lib/memo';
 import { calls, enqueue, reset } from '../support/fakePool.js';
@@ -85,7 +85,11 @@ test('getRentPosition: one read for every page, the page\'s own price, the kill 
     assert.equal(await getRentPosition({ ...listing, ...over }), null);
   }
   process.env.PRICE_POSITION = 'off';
-  try { assert.equal(await getRentPosition(listing), null); } finally { delete process.env.PRICE_POSITION; }
+  try {
+    assert.equal(await getRentPosition(listing), null);
+    assert.equal(pricePositionOff(), true, 'MarketMedianLine hides its median on the same switch');
+  } finally { delete process.env.PRICE_POSITION; }
+  assert.equal(pricePositionOff(), false, 'unset is on');
 });
 
 test('the read keeps the guide\'s filters', () => {

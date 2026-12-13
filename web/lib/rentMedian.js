@@ -21,6 +21,9 @@ export const RENT_POINTS_SQL = `
    WHERE commune IS NOT NULL AND kind IS NOT NULL
 `;
 
+/** Read at call time: an .env line and a restart, no build. */
+export const pricePositionOff = () => process.env.PRICE_POSITION === 'off';
+
 /** Five minutes, like cachedPriceGuides: one read serves every listing page. */
 const rentPoints = () => memo('rent-points', 5 * 60_000, async () => {
   const { rows } = await getPool().query(RENT_POINTS_SQL, [RESIDENTIAL_KINDS]);
@@ -30,11 +33,11 @@ const rentPoints = () => memo('rent-points', 5 * 60_000, async () => {
 /**
  * How this rental sits against the market median (lib/rentMedianRules.js), or
  * null. A Maison Type Locataire has no kind here: an outside advert never says
- * whether its "maison" is one. `PRICE_POSITION=off` switches it off (the chip
- * goes, the median line falls back to our own listings). Never throws.
+ * whether its "maison" is one. `PRICE_POSITION=off` switches it off: the chip
+ * and the median line both go (2026-12-13). Never throws.
  */
 export async function getRentPosition(listing) {
-  if (process.env.PRICE_POSITION === 'off' || listing?.purpose !== 'rent') return null;
+  if (pricePositionOff() || listing?.purpose !== 'rent') return null;
   if (['jour', 'semaine'].includes(listing.price_period)) return null;
   const amount = comparableAmount(listing);
   const home = {

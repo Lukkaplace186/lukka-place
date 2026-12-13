@@ -2,7 +2,7 @@ import Link from '@/components/LocaleLink';
 import { BarChart3 } from 'lucide-react';
 import { getT } from '@/lib/i18n/server';
 import { getMarketPositionOnce } from '@/lib/listingPerformance';
-import { getRentPosition } from '@/lib/rentMedian';
+import { getRentPosition, pricePositionOff } from '@/lib/rentMedian';
 import { formatPrice } from '@/lib/format';
 import { typeLabel } from '@/lib/listingView';
 import { communeHref } from '@/lib/listingSeo';
@@ -35,6 +35,10 @@ export const MARKET_MEDIAN_MIN_LIVE_LISTINGS = 1000;
  * median over every source we hold (scope 'market', lib/rentMedian.js), the
  * one the chip uses. The levels above, our listings only, are the fallback.
  *
+ * `PRICE_POSITION=off` hides the median with the chip, sales included (owner,
+ * 2026-12-13, until there is more data): not a fallback to our own listings,
+ * which would be the thinner figure. The price guide link stays.
+ *
  * Nothing renders otherwise, and a failed read renders nothing.
  *
  * Since 2026-11-21 the line also links the price guide page for the listing's
@@ -51,7 +55,7 @@ export default async function MarketMedianLine({ listing }) {
   // when one is published: a link only, no figure, so it does not bring back
   // the median the owner hid below MARKET_MEDIAN_MIN_LIVE_LISTINGS.
   const guide = guideForListing(guides, listing);
-  const position = live >= MARKET_MEDIAN_MIN_LIVE_LISTINGS
+  const position = live >= MARKET_MEDIAN_MIN_LIVE_LISTINGS && !pricePositionOff()
     ? (await getRentPosition(listing)) || await getMarketPositionOnce(listing).catch(() => null)
     : null;
   const showMedian = Boolean(position) && position.median != null && (position.scope === 'market' || ['beds', 'type'].includes(position.scope));

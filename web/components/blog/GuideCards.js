@@ -129,7 +129,7 @@ function Tile({ article: a, priority }) {
       {/* A cover is the picture under the title; without one the summary fills the
           card. The open card always shows it. */}
       {a.summary && !a.coverUrl ? (
-        <m.div layout="position" className="absolute inset-x-0 bottom-0 bg-[linear-gradient(to_top,rgb(0_0_0/0.62)_0%,rgb(0_0_0/0.38)_55%,rgb(0_0_0/0)_100%)] p-5 pt-14">
+        <m.div layout="position" className="u-scrim-up absolute inset-x-0 bottom-0 p-5 pt-14 [--scrim-a:0.72]">
           <p lang={a.lang} className="line-clamp-2 text-[0.875rem] leading-snug text-white/90">
             {a.summary}
           </p>
@@ -209,7 +209,7 @@ function OpenCard({ article: a, labels, phone, onClose }) {
               {a.intro ? (
                 <div className="relative mt-4">
                   <p className="whitespace-pre-line text-[0.9375rem] leading-relaxed text-ink-70">{a.intro}</p>
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-surface to-transparent" />
+                  <div aria-hidden="true" className="pointer-events-none u-scrim-up absolute inset-x-0 bottom-0 h-12 [--scrim-rgb:255_255_255]" />
                 </div>
               ) : null}
               <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -266,7 +266,7 @@ function Media({ article: a, priority = false, className }) {
       )}
       {/* The white title over the blue ground gets a dark fade; a cover sits under its
           title, so nothing is drawn over the picture. */}
-      {fixed ? <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(0_0_0/0.42)_0%,rgb(0_0_0/0)_40%)]" /> : null}
+      {fixed ? <div aria-hidden="true" className="u-scrim-down absolute inset-x-0 top-0 h-1/2 [--scrim-a:0.5]" /> : null}
     </m.div>
   );
 }

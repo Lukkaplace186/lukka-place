@@ -61,7 +61,7 @@ export default function MobileMapChrome({ params, propertyTypes = [] }) {
         showClear
         rowClassName="flex h-10 min-w-0 flex-1 items-center gap-2"
         inputClassName="min-w-0 flex-1 bg-transparent text-[0.875rem] text-ink placeholder:text-ink-25 focus:outline-none"
-        className="lkp-map-control pointer-events-auto min-w-0 flex-1 rounded-[20px] px-3.5"
+        className="lkp-map-control pointer-events-auto min-w-0 flex-1 rounded-[20px] px-3.5 focus-within:outline-2 focus-within:outline-blue"
       />
 
       <button

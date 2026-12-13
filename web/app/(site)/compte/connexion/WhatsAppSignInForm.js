@@ -131,7 +131,7 @@ export default function WhatsAppSignInForm({ next, entry = 'whatsapp', defaultCo
         <TermsConsent id="wa-terms" key={`terms-${state?.attempt || 'first'}`} defaultChecked={values?.terms === true} />
       ) : null}
       {errorKey ? (
-        <p className="text-sm text-red-600" role="alert">{t(errorKey)}</p>
+        <p className="text-sm text-danger" role="alert">{t(errorKey)}</p>
       ) : null}
       <ContinueButton label={t('auth.whatsappSignIn.button')} />
       <p className="text-center text-[0.8125rem] text-ink-70">{t('auth.whatsappSignIn.lead')}</p>

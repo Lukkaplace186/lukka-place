@@ -81,9 +81,13 @@ export default function AgencyLogo({ logoUrl, name, variant = 'default' }) {
   // lives here and not on the spec rail below.
   if (agencyName) {
     return (
-      <span className="flex shrink-0 items-center gap-1.5">
+      <span className="flex shrink-0 items-center gap-1.5" title={agencyName}>
         <AgentMonogram logoUrl={logoUrl} name={agencyName} className="h-6 w-6 text-[0.625rem]" />
-        <span className="max-w-[7.5rem] truncate text-[0.8125rem] font-semibold leading-tight text-ink-70">
+        {/* On a narrow card (four across on a laptop) the name left the place
+            3 letters wide. The place is what people scan for, so the agency
+            keeps its logo or initials there and the name goes to the tooltip
+            and to screen readers. */}
+        <span className="max-w-[7.5rem] truncate @max-[18rem]:sr-only text-[0.8125rem] font-semibold leading-tight text-ink-70">
           {agencyName}
         </span>
       </span>

@@ -55,7 +55,7 @@ export default function ShareListingsDialog({ open, onOpenChange, listings, onSh
           <p className="rounded-lg bg-canvas-alt px-4 py-6 text-center text-[0.9375rem] text-ink-70">{t('chat.agent.shareNone')}</p>
         ) : (
           <>
-            <label className="flex h-11 items-center gap-2.5 rounded-lg border border-line px-3.5 text-ink-45 focus-within:border-blue">
+            <label className="flex h-11 items-center gap-2.5 rounded-lg border border-line px-3.5 text-ink-45 focus-within:border-blue focus-within:shadow-[var(--shadow-focus)]">
               <Search strokeWidth={ICON_STROKE_WIDTH} className="h-[1.125rem] w-[1.125rem] flex-none" aria-hidden="true" />
               <span className="sr-only">{t('chat.agent.shareSearch')}</span>
               <input

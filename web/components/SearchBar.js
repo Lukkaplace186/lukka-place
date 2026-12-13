@@ -134,7 +134,7 @@ const COUNT_DEBOUNCE_MS = 350;
  */
 const FIELD_BOX =
   'relative flex min-h-[3.25rem] min-w-0 items-center lg:min-h-11 2xl:min-h-[3.25rem] gap-2 rounded-xl border border-ink-25 bg-surface px-4 transition-colors ' +
-  'focus-within:border-blue focus-within:shadow-[0_0_0_3px_var(--blue-tint)]';
+  'focus-within:border-blue focus-within:shadow-[var(--shadow-focus)]';
 
 const FIELD_LABEL = 'mb-2 block text-[0.9375rem] font-bold text-ink lg:mb-1.5 lg:text-sm 2xl:mb-2 2xl:text-[0.9375rem]';
 

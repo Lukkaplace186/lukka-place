@@ -97,7 +97,7 @@ export default function WhatsAppCTA({ listing, variant = 'compact', placement = 
       <WhatsAppIntentButton
         listing={listing}
         placement={placement}
-        className="u-press inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-green px-4 text-[0.875rem] font-semibold text-white shadow-sm transition-colors hover:bg-green-deep"
+        className="u-press inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-green px-4 text-[0.875rem] @max-[18rem]:gap-1.5 @max-[18rem]:px-2 @max-[18rem]:text-[0.8125rem] font-semibold text-white shadow-sm transition-colors hover:bg-green-deep"
       >
         <WhatsAppIcon className="h-4 w-4" />
         {t('common.shared.whatsapp')}

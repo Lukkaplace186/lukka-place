@@ -37,7 +37,7 @@ export default async function HomeGuidesRail() {
           <MoveHorizontal strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" aria-hidden="true" />
           {t('listings.gallery.swipeHint')}
         </p>
-        <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:gap-5 sm:px-0">
+        <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:scroll-px-0 sm:gap-5 sm:px-0">
           {articles.map((article) => (
             <li key={article.slug} className="w-[72%] shrink-0 snap-start sm:w-[18rem]">
               <Link href={`/guides/${article.slug}`} className="u-press group flex h-full flex-col gap-2.5">

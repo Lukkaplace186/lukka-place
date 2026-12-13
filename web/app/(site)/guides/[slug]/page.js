@@ -99,7 +99,7 @@ export default async function GuidePage({ params }) {
               dateModified: article.updatedAt,
               mainEntityOfPage: url,
               url,
-              image: article.coverUrl || `${base}/og-image.png?v=2`,
+              image: article.coverUrl || `${base}/og-image.png?v=3`,
               author: { '@type': 'Organization', name: 'Lukka Place', url: base },
               publisher: { '@type': 'Organization', name: 'Lukka Place', url: base, logo: { '@type': 'ImageObject', url: `${base}/brand/icon-square-512.png` } },
             },

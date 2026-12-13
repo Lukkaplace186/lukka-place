@@ -162,7 +162,7 @@ function PreviewRow({ item, t }) {
         {item.tags?.length ? (
           <span className="mt-0.5 flex flex-wrap gap-1">
             {item.tags.map((tag) => (
-              <span key={`${tag.kind}-${tag.pct ?? tag.commune}`} className="rounded-full bg-amber-50 px-2 py-0.5 text-[0.71875rem] font-bold text-amber-800">
+              <span key={`${tag.kind}-${tag.pct ?? tag.commune}`} className="rounded-full bg-warning-tint px-2 py-0.5 text-[0.71875rem] font-bold text-warning-ink">
                 {tagText(tag)}
               </span>
             ))}
@@ -689,7 +689,7 @@ export default function MoveOnboarding({
 
   return (
     <div
-      className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-md flex-col px-4 pb-6 pt-3"
+      className="mx-auto flex min-h-[calc(100svh-4rem)] w-full max-w-md flex-col px-4 pb-6 pt-3"
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
@@ -778,7 +778,7 @@ export default function MoveOnboarding({
                   className={FIELD}
                 />
               </div>
-              {saveError ? <p className="text-sm text-red-600" role="alert">{t('account.move.edit.error')}</p> : null}
+              {saveError ? <p className="text-sm text-danger" role="alert">{t('account.move.edit.error')}</p> : null}
               <SaveButton label={t('account.move.edit.save')} pendingLabel={t('account.move.edit.saving')} />
             </form>
           ) : null}

@@ -87,7 +87,7 @@ export default async function CustomerVerifyOtpPage({ searchParams }) {
       <div className="w-full max-w-sm rounded-card border border-line bg-surface p-6 u-lift sm:p-8">
         <h1 className="u-title-section text-ink">{t('auth.numberVerification')}</h1>
         {reverseFirst ? (reversePanel || (codeless ? (
-          <p className="mt-4 text-sm text-red-600" role="alert">{t('auth.whatsappVerify.noNumber')}</p>
+          <p className="mt-4 text-sm text-danger" role="alert">{t('auth.whatsappVerify.noNumber')}</p>
         ) : null)) : null}
 
         {codeless ? null : (
@@ -126,7 +126,7 @@ export default async function CustomerVerifyOtpPage({ searchParams }) {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-danger" role="alert">
               {(ERROR_MESSAGE_KEYS[error] ? t(ERROR_MESSAGE_KEYS[error]) : null) || t(ERROR_MESSAGE_KEYS[1])}
             </p>
           )}

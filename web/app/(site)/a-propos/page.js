@@ -73,7 +73,7 @@ export default async function AboutPage() {
           />
           <div
             aria-hidden="true"
-            className="absolute inset-y-0 left-0 hidden w-1/3 bg-gradient-to-r from-canvas to-transparent lg:block"
+            className="u-scrim-right absolute inset-y-0 left-0 hidden w-1/3 [--scrim-rgb:255_255_255] lg:block"
           />
           {/* Pexels licence: no credit required; given anyway, as for every
               photo on this site. */}

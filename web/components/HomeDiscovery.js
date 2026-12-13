@@ -45,10 +45,10 @@ export default async function HomeDiscovery() {
   return (
     <section className="bg-canvas">
       <div className={HOME_SECTION}>
-        <HomeSectionHeader title={t('home.explore.title')} href="/listings" linkLabel={t('listings.empty.seeAll')} />
+        <HomeSectionHeader title={t('home.explore.title')} href="/listings" linkLabel={t('listings.empty.seeAll')} linkLabelShort={t('appShell.home.seeAll')} />
 
         {shownTiles.length ? (
-          <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+          <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 lg:grid-cols-4">
             {shownTiles.map((tile) => {
               const cover = tile.cover ? listingImages(tile.cover)[0] : null;
               return (
@@ -66,7 +66,7 @@ export default async function HomeDiscovery() {
                         className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : null}
-                    <span aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(0deg,rgba(11,17,32,0.78)_0%,rgba(11,17,32,0.1)_55%,rgba(11,17,32,0)_100%)]" />
+                    <span aria-hidden="true" className="u-scrim-up absolute inset-x-0 bottom-0 h-2/3 [--scrim-a:0.78]" />
                     <span className="absolute inset-x-4 bottom-4 flex flex-col gap-0.5 sm:inset-x-5">
                       <span className="text-[1.0625rem] font-bold leading-snug sm:text-[1.125rem]">{t(tile.titleKey)}</span>
                       <span className="u-tabular text-[0.8125rem] text-white/85">{t('home.types.count', { count: tile.total })}</span>

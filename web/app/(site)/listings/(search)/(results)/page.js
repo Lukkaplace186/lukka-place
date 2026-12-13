@@ -95,7 +95,7 @@ export async function generateMetadata({ searchParams }) {
 }
 
 /** app/layout.js's OG_IMAGE — the share card a city search previews with. */
-const CITY_SHARE_IMAGE = '/og-image.png?v=2';
+const CITY_SHARE_IMAGE = '/og-image.png?v=3';
 
 export default async function ListingsPage({ searchParams }) {
   const params = await searchParams;

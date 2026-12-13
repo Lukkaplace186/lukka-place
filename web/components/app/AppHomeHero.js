@@ -57,7 +57,7 @@ export default function AppHomeHero({ image = null }) {
       </div>
       {/* A navy scrim from the top down to below the category line, so the
           three white lines stay crisp on a bright sky (2026-12-04). */}
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[72%] bg-gradient-to-b from-blue-900/70 via-blue-900/35 to-transparent" />
+      <div aria-hidden="true" className="u-scrim-down absolute inset-x-0 top-0 h-[78%] [--scrim-a:0.7]" />
       {image?.credit ? (
         <span className="absolute bottom-[4.25rem] right-3 z-10 max-w-[60%] truncate text-[0.6875rem] text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0_/_0.8)]">
           {image.credit}

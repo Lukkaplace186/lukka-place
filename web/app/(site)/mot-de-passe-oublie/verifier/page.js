@@ -101,7 +101,7 @@ export default async function ResetVerifyPage({ searchParams }) {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-danger" role="alert">
               {(errorKeys[error] ? t(errorKeys[error]) : null) || t('common.shared.somethingWentWrong')}
             </p>
           )}

@@ -77,7 +77,7 @@ export default function AppWelcome({ communes = [] }) {
 
   if (done) {
     return (
-      <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-lg flex-col px-5 pb-10 pt-10">
+      <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-lg flex-col px-5 pb-10 pt-10">
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-blue-tint text-blue">
           <Bell strokeWidth={ICON_STROKE_WIDTH} className="h-7 w-7" aria-hidden="true" />
         </span>

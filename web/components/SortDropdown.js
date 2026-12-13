@@ -48,7 +48,7 @@ export default function SortDropdown() {
         <button
           type="button"
           aria-label={t('listings.sort.label')}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3.5 py-2 text-[0.8125rem] font-medium text-ink-70 transition-colors hover:border-ink-25 hover:text-ink focus:outline-none"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3.5 py-2 text-[0.8125rem] font-medium text-ink-70 transition-colors hover:border-ink-25 hover:text-ink"
         >
           {t('listings.sort.current', { label: currentLabel })}
           <ChevronDown strokeWidth={ICON_STROKE_WIDTH} className="h-3.5 w-3.5 opacity-50" />

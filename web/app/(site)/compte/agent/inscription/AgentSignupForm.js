@@ -182,7 +182,7 @@ export default function AgentSignupForm({ action, next, error: initialError, cou
           </div>
         </div>
       ) : error ? (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-danger" role="alert">
           {(ERROR_MESSAGE_KEYS[error] ? t(ERROR_MESSAGE_KEYS[error]) : null) || t(ERROR_MESSAGE_KEYS.phone)}
         </p>
       ) : null}

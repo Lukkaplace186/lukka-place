@@ -280,11 +280,11 @@ A fixed white header (64px) runs across the top of every page with a bottom hair
 
 ## Elevation & Depth
 
-A hybrid: surfaces are separated by hairlines and a faint micro-shadow, and only things that truly float get real elevation. Shadows are tinted with the ink colour, not pure black, except the card shadows, which follow a common portal standard at 6–8% black.
+A hybrid: surfaces are separated by hairlines and a faint micro-shadow, and only things that truly float get real elevation. Shadows are tinted with Midnight Royal or ink, never pure black: grey shadows look dirty on the royal bands and over photos. Tailwind's own `shadow-sm` to `shadow-2xl` are redefined in navy in `@theme`.
 
 ### Shadow Vocabulary
-- **Card rest** (`box-shadow: inset 0 0 0 1px #e2e6ef, 0 2px 8px rgba(0,0,0,0.06)`): every card and photo frame (`.u-card`, `.u-media-frame`).
-- **Card hover** (`box-shadow: inset 0 0 0 1px #e2e6ef, 0 4px 16px rgba(0,0,0,0.08)`, plus a 2px lift): interactive cards on devices with a real pointer (`.u-card-interactive`).
+- **Card rest** (`box-shadow: inset 0 0 0 1px #e2e6ef, 0 2px 8px rgba(12,29,80,0.07)`): every card and photo frame (`.u-card`, `.u-media-frame`).
+- **Card hover** (`box-shadow: inset 0 0 0 1px #e2e6ef, 0 4px 16px rgba(12,29,80,0.10)`, plus a 2px lift): interactive cards on devices with a real pointer (`.u-card-interactive`).
 - **Lift** (`box-shadow: 0 1px 2px rgb(11 17 32 / 0.06), 0 8px 24px -6px rgb(11 17 32 / 0.1)`): popovers, dropdowns, menus (`.u-lift`).
 - **Lift large** (`box-shadow: 0 2px 4px rgb(11 17 32 / 0.06), 0 24px 48px -12px rgb(11 17 32 / 0.18)`): the listing preview panel that floats over the map (`.u-lift-lg`).
 - **Royal panel** (`box-shadow: 0 24px 60px -24px rgba(12, 29, 80, 0.35)`): only the hero search panel floating over the home photograph (`.u-shadow-panel`).
@@ -295,6 +295,10 @@ A hybrid: surfaces are separated by hairlines and a faint micro-shadow, and only
 Short metadata over a photo (photo count "1/23") sits in a frosted royal capsule (`.u-glass-royal`); round controls over a photo (gallery arrows, close) sit in a frosted white capsule (`.u-glass-white`). On touch screens the blur is replaced by a more opaque fill, because blur on every card stutters on budget phone GPUs. Card photos get only a faint fade on the bottom edge (ink at 0 → 26%) so white carousel dots stay visible.
 
 ### Named Rules
+**The Eased Fade Rule.** A fade over a photo, or into the page, uses `.u-scrim-up`, `.u-scrim-down` or `.u-scrim-right` (`--scrim-a` for strength, `--scrim-rgb` for colour, navy by default), sized to the text it protects. A two-stop `bg-gradient-to-*` leaves a visible line where it starts.
+
+**The Shared Edge Rule.** Content in a column starts on one left edge. A highlighted row's fill sticks out past the text; the text never moves in. A rail that bleeds to the screen edge (`-mx-4 px-4`) and snaps needs `scroll-px-4`, or its first card slides flush to the screen.
+
 **The Hairline First Rule.** A card is separated by its 1px inset hairline and a faint resting shadow, never by a visible outlined border or a big drop shadow.
 
 **The Bright Photos Rule.** Never darken a property photo to make text readable. Long text over an image uses the short bottom fade; short metadata uses a capsule; never both on the same edge.
@@ -328,7 +332,7 @@ Confident and tactile: they lift on hover and give a little on press.
 
 ### Inputs / Fields
 - **Style:** white fill, 1px hairline border, 8px radius, 40px tall, 14px ink text (13px in dense filter rows).
-- **Focus:** royal border plus the soft royal focus ring (`.u-focus-ring`). The outline is never removed without that ring replacing it.
+- **Focus:** royal border plus the soft royal focus ring (`.u-focus-ring`). The outline is never removed without that ring (`var(--shadow-focus)`) replacing it; a ring too pale to see does not count.
 - **Touch:** text fields render at 16px or more on touch screens so iOS never zooms in.
 
 ### Navigation

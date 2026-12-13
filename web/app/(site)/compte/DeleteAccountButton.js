@@ -21,7 +21,7 @@ export default function DeleteAccountButton({ action }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-red-600 hover:underline"
+        className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-danger hover:underline"
       >
         <Trash2 strokeWidth={ICON_STROKE_WIDTH} className="h-3.5 w-3.5" />
         {t('account.profile.deleteAccount')}
@@ -40,7 +40,7 @@ export default function DeleteAccountButton({ action }) {
             </button>
           </DialogClose>
           <form action={action}>
-            <button type="submit" className="w-full rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">
+            <button type="submit" className="w-full rounded-full bg-danger px-4 py-2 text-sm font-semibold text-white hover:bg-danger/90">
               {t('common.shared.deletePermanently')}
             </button>
           </form>

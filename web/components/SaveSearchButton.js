@@ -216,6 +216,7 @@ export default function SaveSearchButton({ variant = 'default', tone = 'plain' }
         type="button"
         onClick={handleClick}
         aria-pressed={saved}
+        aria-label={saved ? t('listings.alert.created') : t('listings.alert.create')}
         className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-[0.8125rem] font-semibold transition-colors ${
           saved
             ? 'border border-blue bg-blue-tint text-blue-deep'
@@ -228,7 +229,11 @@ export default function SaveSearchButton({ variant = 'default', tone = 'plain' }
           strokeWidth={ICON_STROKE_WIDTH}
           className="h-4 w-4"
         />
-        {saved ? t('listings.alert.created') : t('listings.alert.create')}
+        {/* The short word until the bar has room: the long one pushed the row
+            past the screen between 1024 and 1200px and the page scrolled
+            sideways. */}
+        <span aria-hidden="true" className="xl:hidden">{saved ? t('listings.alert.shortOn') : t('listings.alert.short')}</span>
+        <span className="hidden xl:inline">{saved ? t('listings.alert.created') : t('listings.alert.create')}</span>
       </button>
       {authPrompt}
       {confirmModal}

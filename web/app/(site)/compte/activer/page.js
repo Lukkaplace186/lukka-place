@@ -41,7 +41,7 @@ export default async function ActivateCustomerPage({ searchParams }) {
             {t('auth.activateCustomer.confirm')}
             <input type="password" name="password_confirm" autoComplete="new-password" minLength={CUSTOMER_PASSWORD_MIN} required className="u-focus-ring w-full rounded-md border border-line bg-white px-3 py-2 text-sm normal-case tracking-normal text-ink" />
           </label>
-          {error ? <p className="text-sm text-red-600" role="alert">{t(error)}</p> : null}
+          {error ? <p className="text-sm text-danger" role="alert">{t(error)}</p> : null}
           <button type="submit" className="u-btn-primary mt-1 rounded-md bg-blue px-4 py-2 text-sm font-semibold text-white hover:bg-blue-deep">
             {t('auth.activateCustomer.submit')}
           </button>

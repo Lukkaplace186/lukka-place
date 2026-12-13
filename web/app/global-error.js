@@ -30,7 +30,7 @@ export default function GlobalError({ error, retry }) {
         }}
       >
         <main style={{ maxWidth: 360, width: '100%' }}>
-          <p style={{ fontWeight: 800, fontSize: 20, color: '#1D5BD8', margin: '0 0 24px' }}>Lukka Place</p>
+          <p style={{ fontWeight: 800, fontSize: 20, color: '#144FC5', margin: '0 0 24px' }}>Lukka Place</p>
           <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>La page n’a pas pu se charger</h1>
           <p style={{ fontSize: 15, lineHeight: 1.55, color: '#4A5468', margin: 0 }}>
             Vérifiez votre connexion puis réessayez.
@@ -41,7 +41,7 @@ export default function GlobalError({ error, retry }) {
             onClick={() => (retry ? retry() : window.location.reload())}
             style={{
               width: '100%', minHeight: 48, marginTop: 24, border: 0, borderRadius: 999,
-              background: '#1D5BD8', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer',
+              background: '#144FC5', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer',
             }}
           >
             Réessayer

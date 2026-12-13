@@ -21,7 +21,13 @@ export async function generateMetadata({ params }) {
   const commune = communeFromSlug(slug);
   // The commune's page for search engines is /location/<commune>; this one is
   // the app's guide to the same place and is not indexed.
-  return { title: commune ? `${commune} — Lukka Place` : 'Lukka Place', robots: { index: false, follow: true } };
+  if (!commune) return { title: 'Lukka Place', robots: { index: false, follow: true } };
+  const t = await getT();
+  return {
+    title: `${commune} — Lukka Place`,
+    description: t('appShell.commune.metaDescription', { commune }),
+    robots: { index: false, follow: true },
+  };
 }
 
 const SECTION_TITLE = 'text-[1.25rem] font-bold leading-tight text-ink';
@@ -74,7 +80,7 @@ export default async function CommuneGuidePage({ params }) {
           <SafeImage src={photo} alt="" fill priority sizes="100vw" className="object-cover" />
           {/* The name sits on the lower edge of the photo: a royal tint there
               only, so the home itself stays untouched. */}
-          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-blue-900/80 to-transparent" />
+          <div aria-hidden="true" className="u-scrim-up absolute inset-x-0 bottom-0 h-3/5 [--scrim-a:0.8]" />
           <div className="absolute inset-x-0 bottom-0 px-5 pb-5 text-white">
             <h1 className="text-[2.25rem] font-bold leading-none tracking-[-0.02em]">{commune}</h1>
             <p className="mt-2 text-[0.9375rem] font-medium text-white">

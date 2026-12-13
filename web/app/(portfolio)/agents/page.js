@@ -386,7 +386,7 @@ function DirectoryCard({ agent, t, locale }) {
           <p className="u-tabular mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-45">
             {rating ? (
               <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
-                <Star className="h-3.5 w-3.5 fill-current text-amber-500" strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" />
+                <Star className="h-3.5 w-3.5 fill-current text-warning" strokeWidth={ICON_STROKE_WIDTH} aria-hidden="true" />
                 {formatAverage(rating.average, locale)}
                 <span className="font-normal text-ink-45">({rating.count})</span>
               </span>

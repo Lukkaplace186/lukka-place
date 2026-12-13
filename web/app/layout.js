@@ -38,13 +38,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 // Real brand asset: public/brand/logo-dark.png (the client-supplied white
 // wordmark, alpha-transparent — see Brand.js's own doc comment) composited
-// onto a solid #1D5BD8 fill, at the three sizes each surface actually
+// onto a solid #144FC5 fill, at the three sizes each surface actually
 // needs. Not a placeholder or a re-drawn logo — same lockup pixels the
 // header/footer already render, just given a real background instead of
 // transparency for the surfaces (favicon tiles, share-card previews) that
 // need one. Regenerate by re-running the compositing script (sharp is
 // already a project dependency) if the source lockup ever changes.
-const OG_IMAGE = '/og-image.png?v=2';
+const OG_IMAGE = '/og-image.png?v=3';
 
 /*
  * generateMetadata rather than a static object: the site title, description
@@ -80,9 +80,12 @@ export async function generateMetadata() {
     metadataBase: new URL(SITE_URL),
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    // No title or description here or in `twitter`: Next then fills both from
+    // the page's own title and description. Set here, they won on every page
+    // without its own openGraph, so the price guide, the agents directory and
+    // the guides all shared into WhatsApp under the site's generic title
+    // (2026-12-13).
     openGraph: {
-      title: SITE_TITLE,
-      description: SITE_DESCRIPTION,
       siteName: t('footer.columns.brand'),
       locale,
       type: 'website',
@@ -97,8 +100,6 @@ export async function generateMetadata() {
       // banner would have X crop it down oddly instead of showing the full
       // wide card the image is actually sized for.
       card: 'summary_large_image',
-      title: SITE_TITLE,
-      description: SITE_DESCRIPTION,
       images: [defaults.image || OG_IMAGE],
     },
     // app/favicon.ico and app/icon.png both exist now (both regenerated as
@@ -135,7 +136,7 @@ const VIEWPORT = {
   // already pad with env(safe-area-inset-bottom). No maximumScale on purpose —
   // see the 16px field rule in globals.css for how input zoom is prevented.
   viewportFit: 'cover',
-  themeColor: '#1D5BD8',
+  themeColor: '#144FC5',
 };
 
 /**

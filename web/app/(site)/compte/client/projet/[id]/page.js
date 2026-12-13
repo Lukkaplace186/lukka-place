@@ -102,7 +102,7 @@ async function ResultsSection({ project, t, closeMode = 'auto' }) {
                 <ClientMiniListingCard listing={listing} t={t} />
                 <div className="flex w-[15.625rem] flex-wrap gap-1">
                   {tags.map((tag) => (
-                    <span key={`${tag.kind}-${tag.pct ?? tag.commune}`} className="rounded-full bg-amber-50 px-2 py-0.5 text-[0.75rem] font-bold text-amber-800">
+                    <span key={`${tag.kind}-${tag.pct ?? tag.commune}`} className="rounded-full bg-warning-tint px-2 py-0.5 text-[0.75rem] font-bold text-warning-ink">
                       {closeTagText(tag, t)}
                     </span>
                   ))}
@@ -222,7 +222,7 @@ export default async function MoveProjectPage({ params: routeParams, searchParam
         <p className="rounded-xl bg-green-tint px-4 py-3 text-[0.9375rem] font-semibold text-green-deep" role="status">{t('account.move.checkin.thanks')}</p>
       ) : null}
       {params?.error === 'status' ? (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{t('account.move.status.error')}</p>
+        <p className="rounded-xl bg-danger-tint px-4 py-3 text-sm text-danger" role="alert">{t('account.move.status.error')}</p>
       ) : null}
       {checkinDue(project) || (params?.installe === '1' && project.status === 'found' && !project.settledAt) ? <CheckinCard action={settleCheckinAction.bind(null, project.id)} t={t} /> : null}
 

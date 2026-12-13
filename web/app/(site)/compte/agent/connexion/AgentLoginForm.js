@@ -87,7 +87,7 @@ export default function AgentLoginForm({ action, next, error: initialError, defa
       </div>
 
       {error && (
-        <div className="text-sm text-red-600" role="alert">
+        <div className="text-sm text-danger" role="alert">
           <p>{(ERROR_MESSAGE_KEYS[error] ? t(ERROR_MESSAGE_KEYS[error]) : null) || t(ERROR_MESSAGE_KEYS[1])}</p>
           {error === 'locked' ? (
             <Link href={FORGOT_HREF} className="mt-1.5 inline-flex min-h-10 items-center font-semibold text-blue-deep underline">

@@ -88,6 +88,26 @@ Scan fast to find, linger to decide.
   - **2026-09-23:** resting pins are white speech bubbles, only the active one is blue; on `/listings` they are HTML pills (`lib/mapPinLayer.js`) and every listing always shows its price (`$1.5k` format) — no clusters, no dots. The basemap is vibrant (`lib/mapStyle.js`: green parks, vivid blue water, local street names and land parcels off). Every pill has the same solid edge. Root CLAUDE.md, "Markers".
 - **`/listings`' map is a viewport map, not a view of the page** (`components/ListingsMap.js`, `GET /api/listings/map`, `lib/mapViewport.js`). It shows every listing matching the URL filters inside the visible area and refetches when the map comes to rest; the 12-card list pane beside it stays paginated. On the map, commune/quartier/radius decide where it OPENS and then give way to the viewport, so panning out of Bandal still applies "2 chambres" to what comes into view. Root CLAUDE.md, "Interactive Property Map", has the full model; the detail page's single-listing map is still `PropertyMap`.
 
+### Design polish pass (2026-12-13)
+
+From the owner's "17 design polish tips" video; rules in `web/DESIGN.md`,
+guard in `tests/unit/design-polish.test.js`.
+
+- **The root layout sets no `title` / `description` in `openGraph` or
+  `twitter`.** Next fills them from each page's own; set at the root they won
+  everywhere and every page shared into WhatsApp under the site's title.
+- **Share image and icons are the owner's logo on `#144FC5`** (`og-image.png`,
+  `app/icon.png`, `public/brand/icon-*`). Change the image → bump `?v=` in its
+  four callers, or WhatsApp keeps the old one.
+- **Header**: its side padding equals the pages' (`lg:px-8`), so the logo sits
+  on the content's left edge. The roomy spacing starts at 1360px: at 1280 the
+  French row used to push "Publier un bien" off the screen. The header is
+  fixed, so an overflow there never shows in `scrollWidth`; measure it.
+- **`/listings` filter row** says "Alerte" below `xl` and may wrap from `lg`:
+  the long label made the page scroll sideways from 1024 to 1200px.
+- **`PropertyCard` on a narrow card (< 18rem)**: the agency keeps its mark and
+  loses its name, so the place stays readable; buttons tighten, never wrap.
+
 ## Typography — one scale, four surfaces
 
 **Before this, the app ran four typographic dialects on one font stack**, which

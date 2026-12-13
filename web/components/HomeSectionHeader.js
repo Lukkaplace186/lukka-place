@@ -13,12 +13,15 @@ import { ICON_STROKE_WIDTH } from '@/lib/constants';
  * HOME_SECTION is the band's container, so every section has the same width,
  * gutters and vertical rhythm. Sections are told apart by their ground
  * (white, the royal alert band, the chalk market band), never by a border.
+ *
+ * `linkLabelShort` ("Tout voir") is the phone's wording: the long one left a
+ * three-word title three lines tall beside it at 360px.
  */
 // Half the vertical rhythm it had on a phone (py-10 → py-6, owner
 // 2026-11-18: a shorter, smoother landing page, as on the listing page).
 export const HOME_SECTION = 'mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10';
 
-export default function HomeSectionHeader({ title, href, linkLabel, className = '' }) {
+export default function HomeSectionHeader({ title, href, linkLabel, linkLabelShort, className = '' }) {
   return (
     <div className={`mb-4 flex items-end justify-between gap-4 sm:mb-5 ${className}`}>
       <h2 className="u-title-storefront min-w-0 text-ink">{title}</h2>
@@ -27,7 +30,12 @@ export default function HomeSectionHeader({ title, href, linkLabel, className = 
           href={href}
           className="group inline-flex shrink-0 items-center gap-1.5 text-[0.875rem] font-semibold text-blue-deep hover:text-ink"
         >
-          {linkLabel}
+          {linkLabelShort ? (
+            <>
+              <span className="sm:hidden">{linkLabelShort}</span>
+              <span className="hidden sm:inline">{linkLabel}</span>
+            </>
+          ) : linkLabel}
           <ArrowRight
             strokeWidth={ICON_STROKE_WIDTH}
             aria-hidden="true"

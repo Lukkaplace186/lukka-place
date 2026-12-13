@@ -91,7 +91,7 @@ export default function FeedAlertCard({ params = {}, communes = [], app = false 
           <label htmlFor="feed-alert-commune" className="mb-1 block text-[0.8125rem] font-semibold text-ink">
             {t('listings.feedAlert.commune')}
           </label>
-          <div className="relative flex min-h-11 items-center rounded-xl border border-ink-25 bg-surface px-3 focus-within:border-blue">
+          <div className="relative flex min-h-11 items-center rounded-xl border border-ink-25 bg-surface px-3 focus-within:border-blue focus-within:shadow-[var(--shadow-focus)]">
             <select
               id="feed-alert-commune"
               value={commune}

@@ -195,8 +195,8 @@ export default function Header({ hiddenHrefs = [] }) {
 
   return (
     <header data-site-header className="u-header-elevate fixed inset-x-0 top-0 z-[60] h-16 border-b border-line bg-surface shadow-sm">
-      <div className="mx-auto flex h-full max-w-[1600px] items-center gap-4 px-4 sm:px-6 lg:gap-3 lg:px-6 xl:gap-4 xl:px-8">
-        <div className="flex items-center gap-3 lg:hidden xl:flex xl:w-[76px] xl:shrink-0 xl:pl-0">
+      <div className="mx-auto flex h-full max-w-[1600px] items-center gap-4 px-4 sm:px-6 lg:gap-2 lg:px-8 xl:gap-4">
+        <div className="flex items-center gap-3 lg:hidden">
           {/* Mobile menu. A plain button: the drawer (components/HeaderDrawer.js,
               Radix Sheet — it owns focus trapping, Escape and outside-click)
               is fetched on hover / focus / touch and mounted on first open. */}
@@ -230,7 +230,7 @@ export default function Header({ hiddenHrefs = [] }) {
 
         <Wordmark className="shrink-0" size="lg" />
 
-        <nav className="hidden items-center gap-4 lg:ml-1 lg:flex xl:ml-6 xl:gap-7">
+        <nav className="hidden items-center gap-3 lg:flex min-[1360px]:ml-6 min-[1360px]:gap-7">
           {primaryLinks.map(({ href, labelKey }) => (
             <Link
               key={href}
@@ -242,7 +242,7 @@ export default function Header({ hiddenHrefs = [] }) {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2 sm:gap-3 lg:gap-2 xl:gap-3">
+        <div className="ml-auto flex items-center gap-2 sm:gap-3 lg:gap-1.5 min-[1360px]:gap-3">
           {/* On /listings the sticky FilterBar owns search, and on the
               homepage the hero panel does, so this only appears where there
               is no other way in. */}
@@ -344,7 +344,7 @@ export default function Header({ hiddenHrefs = [] }) {
 
           <Link
             href={agentSignedIn ? '/compte/agent' : '/compte/agent/inscription'}
-            className="u-press u-btn-secondary hidden h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[0.8125rem] font-bold text-ink lg:inline-flex xl:px-4"
+            className="u-press u-btn-secondary hidden h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[0.8125rem] font-bold text-ink lg:inline-flex min-[1360px]:px-4"
           >
             {t(agentSignedIn ? 'nav.agentSpace' : 'nav.publishListing')}
             <ArrowRight strokeWidth={ICON_STROKE_WIDTH} className="hidden h-4 w-4 xl:block" />

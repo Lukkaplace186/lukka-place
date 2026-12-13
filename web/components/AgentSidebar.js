@@ -108,7 +108,9 @@ export default function AgentSidebar({
   return (
     <>
       <aside className="sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col gap-7 border-r border-line bg-surface px-4 py-6 lg:flex">
-        <div className="px-2">
+        {/* px-3 everywhere in the rail: the logo, the tabs and the account share
+            one left edge, and the active tab's fill sticks out past it. */}
+        <div className="px-3">
           <Wordmark />
           <div className="mt-1 text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-ink-35">{t('agent.nav.eyebrow')}</div>
         </div>
@@ -183,12 +185,12 @@ export default function AgentSidebar({
             The rail is `hidden lg:flex` (see the doc comment), so on mobile
             the dashboard's toggle is the public header's — every
             /compte/agent route still renders inside the root layout. */}
-        <div className={`flex items-center justify-between gap-3 px-2 ${completion ? '' : 'mt-auto'}`}>
+        <div className={`flex items-center justify-between gap-3 px-3 ${completion ? '' : 'mt-auto'}`}>
           <span className="text-[0.8125rem] font-medium text-ink-45">{t('common.language.label')}</span>
           <LanguageToggle />
         </div>
 
-        <div className="flex items-center gap-2.5 px-2">
+        <div className="flex items-center gap-2.5 px-3">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-tint text-[0.8125rem] font-extrabold text-blue-deep">
             {agentInitials || <Building2 strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />}
           </div>

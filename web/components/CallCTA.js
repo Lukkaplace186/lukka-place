@@ -98,9 +98,9 @@ export default function CallCTA({ listing, variant = 'pill' }) {
       <button
         type="button"
         onClick={handleClick}
-        className="u-press inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-line px-4 text-[0.875rem] font-semibold text-ink-70 transition-colors hover:bg-canvas-alt"
+        className="u-press inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line px-4 text-[0.875rem] @max-[18rem]:gap-1.5 @max-[18rem]:px-2 @max-[18rem]:text-[0.8125rem] font-semibold text-ink-70 transition-colors hover:bg-canvas-alt"
       >
-        <Phone strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4" />
+        <Phone strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4 @max-[16rem]:hidden" />
         {t('account.requests.call')}
       </button>
     );

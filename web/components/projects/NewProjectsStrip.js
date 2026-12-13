@@ -21,7 +21,7 @@ export default async function NewProjectsStrip() {
     // The homepage's shared section header and rhythm (2026-11-04 landing pass).
     <section className={`bg-canvas ${HOME_SECTION}`}>
       <HomeSectionHeader title={t('projects.home.title')} href="/projets" linkLabel={t('projects.home.all')} />
-      <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+      <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
         {projects.map((project) => (
           <div key={project.id} className="w-[85%] shrink-0 snap-start sm:w-auto">
             <ProjectCard project={project} />

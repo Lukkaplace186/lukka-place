@@ -42,7 +42,7 @@ export default function SendMoveRequest({ action }) {
         {pending ? t('account.move.page.request.sending') : t('account.move.page.request.cta')}
       </button>
       {state?.status === 'error' ? (
-        <p className="text-sm text-red-600" role="alert">{t(ERROR_KEYS[state.code] || ERROR_KEYS.send)}</p>
+        <p className="text-sm text-danger" role="alert">{t(ERROR_KEYS[state.code] || ERROR_KEYS.send)}</p>
       ) : null}
       <p className="text-xs text-ink-45">{t('account.move.page.request.privacy')}</p>
     </form>

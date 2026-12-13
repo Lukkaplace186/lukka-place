@@ -158,8 +158,12 @@ function Callout({ callout, t }) {
 
 function Quote({ quote }) {
   return (
-    <blockquote className="flex flex-col gap-2 border-l-4 border-blue pl-4 sm:pl-5">
-      <p className="text-xl font-semibold leading-snug text-ink">« <Inline value={quote.text} /> »</p>
+    <blockquote className="flex flex-col gap-2 border-l-4 border-blue pl-8 sm:pl-9">
+      {/* The opening mark hangs in the margin, so every line starts on one edge. */}
+      <p className="relative text-xl font-semibold leading-snug text-ink">
+        <span className="absolute right-full whitespace-pre">« </span>
+        <Inline value={quote.text} /> »
+      </p>
       {quote.author ? (
         <footer className="u-micro text-ink-45">
           — {quote.author}

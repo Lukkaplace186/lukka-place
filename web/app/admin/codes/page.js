@@ -52,7 +52,7 @@ export default async function AdminCodesPage() {
         </Link>
       </div>
 
-      <p className="u-micro rounded-md bg-amber-50 px-3 py-2 text-ink-70">{t('admin.codes.warning')}</p>
+      <p className="u-micro rounded-md bg-warning-tint px-3 py-2 text-ink-70">{t('admin.codes.warning')}</p>
 
       {loadError ? <ErrorNote>{t('admin.codes.loadError', { error: loadError })}</ErrorNote> : null}
       {!data.ready ? <ErrorNote>{t('admin.codes.notReady')}</ErrorNote> : null}

@@ -202,7 +202,7 @@ export default function GuestRequestForm({ communes = [], prefill = {}, formId =
       )}
 
       {error ? (
-        <p className="text-sm text-red-600" role="alert">{t(`listings.guestRequest.errors.${error}`)}</p>
+        <p className="text-sm text-danger" role="alert">{t(`listings.guestRequest.errors.${error}`)}</p>
       ) : null}
 
       <button

@@ -277,7 +277,7 @@ export default function PropertyCard({
             // this card also renders in a ~400px results column beside the
             // map at full desktop width, where the viewport says nothing
             // useful about how much room the price actually has.
-            'u-tabular text-xl font-semibold leading-tight tracking-normal text-ink @[19rem]:text-2xl'
+            'u-tabular -ml-2 text-xl font-semibold leading-tight tracking-normal text-ink @[19rem]:text-2xl'
           }
         >
           {/* <Price> already resolves both sides from the real, dated rate and
@@ -290,10 +290,14 @@ export default function PropertyCard({
               lines if it ever does wrap. The pill is muted (regular weight,
               ink-45 grey) so the USD figure is the only thing the eye
               lands on — the FC figure is a reference, not a second price. */}
+          {/* `ml-2` on both figures against the row's `-ml-2`: the same gap
+              between them, and when the FC pill drops to a second line it
+              starts on the card's left edge instead of 8px inside it. */}
           <Price
             amount={price}
             purpose={purpose}
             pricePeriod={pricePeriod}
+            className="ml-2"
             showSubtext
             subtextClassName="ml-2 inline-block rounded-md bg-canvas-alt px-2 py-0.5 align-middle text-[0.75rem] font-normal leading-normal tracking-normal text-ink-45"
           />
@@ -369,7 +373,7 @@ export default function PropertyCard({
           <div className="hidden flex-wrap items-start gap-x-4 gap-y-2.5 pt-0.5 lg:flex">
             {type ? (
               <SpecCell label={t('listings.facts.propertyType')}>
-                <span className="truncate">{type}</span>
+                <span className="-my-1 truncate py-1">{type}</span>
               </SpecCell>
             ) : null}
             {specs.map((spec) => <SpecItem key={spec.key} spec={spec} variant="stacked" />)}
@@ -411,8 +415,10 @@ export default function PropertyCard({
           // One line, whatever the reference's length: the date keeps its
           // width and a long repère ("Petit Boulevard, 2ᵉ Rue Industrielle")
           // truncates instead of pushing the date onto two lines and the
-          // card out of step with its neighbours.
-          <div className="flex min-w-0 items-center justify-between gap-3">
+          // card out of step with its neighbours. When even a few letters of
+          // it would not fit it wraps under the edge of the one-line row and
+          // is gone, rather than leaving a stray "R…".
+          <div className="flex h-[1.125rem] min-w-0 flex-wrap items-center justify-between gap-3 overflow-hidden">
             {/* Emerald, matching the spec's freshness pill. The wording is
                 "Publiée", not "Vérifiée" — see formatFreshness's own note in
                 lib/listingView.js: there is no verification timestamp in the
@@ -454,7 +460,7 @@ export default function PropertyCard({
                 row is already conditional above, and this stays null rather
                 than rendering a stranded "Réf:" with no code after it. */}
             {reference ? (
-              <span className="u-tabular min-w-0 truncate text-[0.75rem] font-normal text-ink" title={reference}>
+              <span className="u-tabular min-w-[4rem] flex-1 truncate text-right text-[0.75rem] font-normal text-ink" title={reference}>
                 {t('listings.facts.referenceTag', { reference })}
               </span>
             ) : null}

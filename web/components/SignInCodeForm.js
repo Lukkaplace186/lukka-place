@@ -43,7 +43,7 @@ export default function SignInCodeForm({ next, labels }) {
         }}
         className="u-focus-ring w-full rounded-md border border-line bg-white px-3 py-3 text-center text-xl tracking-[0.4em] text-ink"
       />
-      {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
+      {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
       <button
         type="submit"
         disabled={pending}

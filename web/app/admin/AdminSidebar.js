@@ -143,7 +143,7 @@ export default function AdminSidebar({ mobile = false, role, hiddenTabs = [] }) 
 
   return (
     <aside className="flex w-[248px] shrink-0 flex-col gap-5 bg-blue-deep px-4 py-7">
-      <div className="flex flex-col gap-1 px-1">
+      <div className="flex flex-col gap-1 px-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- static local
             brand asset, same reasoning as components/Brand.js */}
         <img src="/brand/logo-dark-sm.png" alt={t('footer.columns.brand')} width={403} height={128} className="h-6 w-auto self-start" />
@@ -201,7 +201,7 @@ export default function AdminSidebar({ mobile = false, role, hiddenTabs = [] }) 
         })}
       </nav>
 
-      <div className="mt-auto flex flex-col gap-2 px-1">
+      <div className="mt-auto flex flex-col gap-2 px-3">
         <span className="text-[0.8125rem] text-white/65">{t('admin.nav.todayRate')}</span>
         <Link
           href="/admin/cms"

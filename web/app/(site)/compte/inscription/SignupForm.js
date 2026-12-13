@@ -252,7 +252,7 @@ export default function SignupForm({
       <TermsConsent id="signup-terms" key={`terms-${state?.attempt || 'first'}`} defaultChecked={values?.terms === true} />
 
       {error && error !== 'exists' && (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-danger" role="alert">
           {(ERROR_MESSAGE_KEYS[error] ? t(ERROR_MESSAGE_KEYS[error]) : null) || t('common.shared.somethingWentWrong')}
         </p>
       )}

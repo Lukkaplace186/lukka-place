@@ -44,7 +44,7 @@ export default async function ProjectFitLine({ listing }) {
       </Link>
       <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
         {best.fit.checks.map((check) => (
-          <li key={check.kind} className={`flex items-center gap-1 text-[0.8125rem] ${check.ok ? 'text-green-deep' : 'text-amber-800'}`}>
+          <li key={check.kind} className={`flex items-center gap-1 text-[0.8125rem] ${check.ok ? 'text-green-deep' : 'text-warning-ink'}`}>
             {check.ok
               ? <Check strokeWidth={2.5} className="h-3.5 w-3.5" aria-hidden="true" />
               : <X strokeWidth={2.5} className="h-3.5 w-3.5" aria-hidden="true" />}

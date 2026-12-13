@@ -22,7 +22,7 @@ export default function manifest() {
     display: 'standalone',
     orientation: 'portrait',
     background_color: '#FBF9F6',
-    theme_color: '#1D5BD8',
+    theme_color: '#144FC5',
     icons: [
       { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

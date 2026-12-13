@@ -71,7 +71,7 @@ export default async function AgentVerifyOtpPage({ searchParams }) {
       restartHref="/compte/agent/inscription"
     />
   ) : (
-    <p className="mt-4 text-sm text-red-600" role="alert">{t('auth.whatsappVerify.noNumber')}</p>
+    <p className="mt-4 text-sm text-danger" role="alert">{t('auth.whatsappVerify.noNumber')}</p>
   );
 
   return (
@@ -113,7 +113,7 @@ export default async function AgentVerifyOtpPage({ searchParams }) {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-danger" role="alert">
               {(ERROR_MESSAGE_KEYS[error] ? t(ERROR_MESSAGE_KEYS[error]) : null) || (ERROR_MESSAGE_KEYS[1] ? t(ERROR_MESSAGE_KEYS[1]) : null)}
             </p>
           )}

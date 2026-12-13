@@ -149,8 +149,8 @@
      put two thirds of every card photo under a dark veil (reported as "the
      pictures are too dark", 2026-10-10). Badges and counters on that edge
      carry their own background and never needed it. */
-  --scrim-image: linear-gradient(180deg, rgba(11, 17, 32, 0) 78%, rgba(11, 17, 32, 0.26) 100%);
-  --scrim-hero: linear-gradient(94deg, rgba(12, 29, 80, 0.72) 0%, rgba(12, 29, 80, 0.28) 52%, rgba(12, 29, 80, 0) 78%);
+  --scrim-image: linear-gradient(180deg, rgba(11, 17, 32, 0) 74%, rgba(11, 17, 32, 0.03) 80%, rgba(11, 17, 32, 0.09) 86%, rgba(11, 17, 32, 0.17) 92%, rgba(11, 17, 32, 0.26) 100%);
+  --scrim-hero: linear-gradient(94deg, rgba(12, 29, 80, 0.72) 0%, rgba(12, 29, 80, 0.66) 12%, rgba(12, 29, 80, 0.53) 26%, rgba(12, 29, 80, 0.36) 41%, rgba(12, 29, 80, 0.19) 55%, rgba(12, 29, 80, 0.07) 68%, rgba(12, 29, 80, 0) 82%);
 
   /* The one elevation reserved for a panel that genuinely floats over
      photography (the hero search unit) — web/Design/_ds tokens/shadows.css. */
@@ -167,8 +167,8 @@
      doubles to 4px/16px at 8% on hover. Softer and tighter than
      --shadow-md above (which stays the design system's own card-hover
      token, still used by the hero/enquiry `.u-lift` family). */
-  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
-  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-card: 0 2px 8px rgba(12, 29, 80, 0.07);
+  --shadow-card-hover: 0 4px 16px rgba(12, 29, 80, 0.1);
 
   /*
    * shadcn/ui tokens, remapped onto the palette above so Button, Dialog,
@@ -190,7 +190,7 @@
   --muted-foreground: var(--ink-45);
   --accent: var(--blue-tint);
   --accent-foreground: var(--blue-deep);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: var(--danger-500);
   --border: var(--line);
   --input: var(--line);
   --ring: var(--blue);
@@ -224,6 +224,9 @@
   --color-blue: var(--blue);
   --color-blue-deep: var(--blue-deep);
   --color-blue-tint: var(--blue-tint);
+  /* Registered 2026-12-13: without it every `bg-blue-900` drew Tailwind's own
+     blue-900, a different hue from the royal ramp. */
+  --color-blue-900: var(--blue-900);
 
   --color-brass: var(--brass);
   --color-brass-deep: var(--brass-deep);
@@ -277,7 +280,41 @@
   /* web/Design's --radius-panel (16px) — the one step above a card, used by
      full-width royal panels like the agent dashboard's portfolio banner. */
   --radius-panel: 16px;
+
+  /* Tailwind's shadow scale in navy instead of black (2026-12-13): a grey
+     shadow looks dirty on the royal bands and over photographs. Same offsets
+     and blurs as the defaults. */
+  --shadow-sm: 0 1px 3px 0 rgb(12 29 80 / 0.1), 0 1px 2px -1px rgb(12 29 80 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(12 29 80 / 0.12), 0 2px 4px -2px rgb(12 29 80 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(12 29 80 / 0.14), 0 4px 6px -4px rgb(12 29 80 / 0.12);
+  --shadow-xl: 0 20px 25px -5px rgb(12 29 80 / 0.14), 0 8px 10px -6px rgb(12 29 80 / 0.12);
+  --shadow-2xl: 0 25px 50px -12px rgb(12 29 80 / 0.28);
 }
+
+/* Eased fades (2026-12-13). A two-stop gradient changes speed abruptly where
+   it starts and ends, and the eye reads that as a hard line across the photo.
+   These follow a smooth S curve instead. `--scrim-a` is the strongest opacity,
+   `--scrim-rgb` the colour (navy by default, 255 255 255 for a fade into a
+   white page). Size the element to the area that needs it. */
+.u-scrim-up,
+.u-scrim-down,
+.u-scrim-right {
+  --scrim-stops:
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 1)) 0%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.972)) 10%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.896)) 20%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.784)) 30%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.648)) 40%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.5)) 50%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.352)) 60%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.216)) 70%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.104)) 80%,
+    rgb(var(--scrim-rgb, 12 29 80) / calc(var(--scrim-a, 1) * 0.028)) 90%,
+    rgb(var(--scrim-rgb, 12 29 80) / 0) 100%;
+}
+.u-scrim-up { background-image: linear-gradient(to top, var(--scrim-stops)); }
+.u-scrim-down { background-image: linear-gradient(to bottom, var(--scrim-stops)); }
+.u-scrim-right { background-image: linear-gradient(to right, var(--scrim-stops)); }
 
 @layer base {
   * {
@@ -285,6 +322,11 @@
   }
   html {
     @apply font-sans;
+  }
+  /* 0 and O are told apart in codes and links (fonts without the feature
+     ignore it). */
+  :is(code, kbd, pre, samp, .font-mono) {
+    font-variant-numeric: slashed-zero;
   }
   body {
     @apply bg-page text-ink;

@@ -14,7 +14,7 @@ const ProjectsMap = dynamic(() => import('./ProjectsMap'), {
 
 export default function ProjectsMapPane({ pins, single = false }) {
   return (
-    <div className={single ? 'h-[22rem]' : 'h-[calc(100dvh-9rem)] min-h-[24rem] lg:h-[calc(100vh-8rem)]'}>
+    <div className={single ? 'h-[22rem]' : 'h-[calc(100svh-9rem)] min-h-[24rem] lg:h-[calc(100vh-8rem)]'}>
       <ProjectsMap pins={pins} single={single} className="h-full" />
     </div>
   );

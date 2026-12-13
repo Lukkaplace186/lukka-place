@@ -10386,6 +10386,7 @@
       "visitLabelVideo": "Votre visite en vidéo"
     },
     "commune": {
+      "metaDescription": "Les biens en ligne à {commune}, les loyers médians et les quartiers : l’essentiel pour chercher un logement dans cette commune de Kinshasa.",
       "online": {
         "one": "{count} bien en ligne",
         "other": "{count} biens en ligne"
@@ -10414,7 +10415,7 @@
       "readTitle": "À lire avant de signer",
       "readKind": "Guides et actualités",
       "readLink": "Lire l’article",
-      "alertCta": "Être prévenu des nouveaux biens à {commune}"
+      "alertCta": "M’alerter à {commune}"
     },
     "map": {
       "inZone": {

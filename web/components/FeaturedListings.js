@@ -30,7 +30,7 @@ export default async function FeaturedListings() {
       <div className={HOME_SECTION}>
         {/* The homepage's one section header (HomeSectionHeader): title and a
             sentence-case link, no eyebrow — 2026-11-04 landing pass. */}
-        <HomeSectionHeader title={t('home.featuredHeading')} href="/listings" linkLabel={t('listings.empty.seeAll')} />
+        <HomeSectionHeader title={t('home.featuredHeading')} href="/listings" linkLabel={t('listings.empty.seeAll')} linkLabelShort={t('appShell.home.seeAll')} />
         <FeaturedListingsCarousel listings={data} />
       </div>
     </section>

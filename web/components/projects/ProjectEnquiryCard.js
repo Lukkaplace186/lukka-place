@@ -69,7 +69,7 @@ export default async function ProjectEnquiryCard({ project, interest, sent, erro
             target="_blank"
             rel="noopener noreferrer"
             {...contactTapProps({ surface: 'project', channel: 'whatsapp', projectSlug: project.slug })}
-            className="u-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#25D366] px-4 text-sm font-semibold text-white"
+            className="u-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-green px-4 text-sm font-semibold text-white"
           >
             {t('projects.enquiry.whatsapp')}
           </a>

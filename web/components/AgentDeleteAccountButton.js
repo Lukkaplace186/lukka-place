@@ -67,7 +67,7 @@ export default function AgentDeleteAccountButton({ action, liveListings = 0 }) {
             <button
               type="submit"
               disabled={!confirmed}
-              className="rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-danger px-4 py-2 text-sm font-semibold text-white hover:bg-danger/90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t('common.shared.deletePermanently')}
             </button>

@@ -40,9 +40,9 @@ export default function VideoFeed({ items, labels }) {
   return (
     <div className="relative bg-ink">
       <h1 className="sr-only">{labels.title}</h1>
-      <div ref={containerRef} className="h-[calc(100dvh-4rem)] snap-y snap-mandatory overflow-y-auto">
+      <div ref={containerRef} className="h-[calc(100svh-4rem)] snap-y snap-mandatory overflow-y-auto">
         {items.map((item) => (
-          <section key={item.id} className="relative flex h-[calc(100dvh-4rem)] snap-start items-center justify-center">
+          <section key={item.id} className="relative flex h-[calc(100svh-4rem)] snap-start items-center justify-center">
             <video
               src={item.src}
               poster={item.poster || undefined}
@@ -52,7 +52,7 @@ export default function VideoFeed({ items, labels }) {
               playsInline
               className="h-full w-full max-w-[34rem] object-contain"
             />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-8 text-white">
+            <div className="absolute inset-x-0 bottom-0 u-scrim-up p-4 pb-8 pt-14 [--scrim-a:0.75] text-white">
               <div className="mx-auto max-w-[34rem]">
                 {item.price ? <p className="u-tabular text-lg font-bold">{item.price}</p> : null}
                 {item.place ? <p className="text-sm text-white/85">{item.place}</p> : null}

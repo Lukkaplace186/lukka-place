@@ -10386,6 +10386,7 @@
       "visitLabelVideo": "Your video visit"
     },
     "commune": {
+      "metaDescription": "Homes online in {commune}, median rents and neighbourhoods: what you need to look for a home in this commune of Kinshasa.",
       "online": {
         "one": "{count} home online",
         "other": "{count} homes online"
@@ -10414,7 +10415,7 @@
       "readTitle": "Read Before You Sign",
       "readKind": "Guides and news",
       "readLink": "Read the article",
-      "alertCta": "Tell me about new homes in {commune}"
+      "alertCta": "Alert me in {commune}"
     },
     "map": {
       "inZone": {

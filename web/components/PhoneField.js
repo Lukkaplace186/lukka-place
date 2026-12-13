@@ -255,7 +255,7 @@ export default function PhoneField({
               country button and the number never looks like leaving the field. */}
           <div
             className={cn(
-              'flex items-stretch rounded-md border border-line bg-white transition-colors focus-within:border-ink-25 focus-within:ring-2 focus-within:ring-ink/10',
+              'flex items-stretch rounded-md border border-line bg-white transition-colors focus-within:border-blue focus-within:shadow-[var(--shadow-focus)]',
               fieldClassName,
             )}
           >

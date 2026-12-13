@@ -68,7 +68,7 @@ export default async function WhatsAppSignInPage({ searchParams }) {
       checkAction={checkWhatsAppSignInAction}
     />
   ) : (
-    <p className="mt-4 text-sm text-red-600" role="alert">{t('auth.whatsappVerify.noNumber')}</p>
+    <p className="mt-4 text-sm text-danger" role="alert">{t('auth.whatsappVerify.noNumber')}</p>
   );
 
   const codeMode = signInCodeEnabled();
@@ -105,7 +105,7 @@ export default async function WhatsAppSignInPage({ searchParams }) {
         {!codeMode ? reversePanel : (
           <>
             {sendError ? (
-              <p className="mt-4 text-sm text-red-600" role="alert">{t(SEND_ERROR_KEYS[sendError])}</p>
+              <p className="mt-4 text-sm text-danger" role="alert">{t(SEND_ERROR_KEYS[sendError])}</p>
             ) : null}
             {codeWaiting ? (
               <>

@@ -66,7 +66,7 @@ export function organizationSchema({ profiles } = {}) {
     name: 'Lukka Place',
     url,
     logo: `${url}${ORG_LOGO_PATH}`,
-    image: `${url}/og-image.png?v=2`,
+    image: `${url}/og-image.png?v=3`,
     // Every city covered (lib/cities.js), in the DRC; the office stays Kinshasa.
     areaServed: [
       { '@type': 'Country', name: 'République démocratique du Congo' },

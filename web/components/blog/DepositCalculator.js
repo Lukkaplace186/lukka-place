@@ -164,7 +164,7 @@ export default function DepositCalculator({ labels, locale = 'fr', rate }) {
         <div className="flex min-w-0 flex-col gap-5 border-b border-line px-4 py-4 sm:px-6 md:border-b-0 md:border-r">
           <div className="flex flex-col gap-2">
             <label htmlFor="deposit-calc-rent" className="u-eyebrow text-ink-45">{labels.rentLabel}</label>
-            <div className="flex items-center rounded-xl border-2 border-line bg-canvas-alt px-3 focus-within:border-blue">
+            <div className="flex items-center rounded-xl border-2 border-line bg-canvas-alt px-3 focus-within:border-blue focus-within:shadow-[var(--shadow-focus)]">
               <span aria-hidden="true" className="text-xl font-semibold text-ink-45">{currency === 'cdf' && cdf ? 'FC' : '$'}</span>
               <input
                 id="deposit-calc-rent"

@@ -11,7 +11,7 @@ import { ICON_STROKE_WIDTH } from '@/lib/constants';
 
 const FIELD_BOX =
   'relative flex min-h-12 min-w-0 items-center gap-2 rounded-xl border border-ink-25 bg-surface px-4 transition-colors ' +
-  'focus-within:border-blue focus-within:shadow-[0_0_0_3px_var(--blue-tint)]';
+  'focus-within:border-blue focus-within:shadow-[var(--shadow-focus)]';
 const FIELD_SELECT =
   'min-w-0 flex-1 cursor-pointer truncate appearance-none bg-transparent py-3 text-[0.9375rem] text-ink focus:outline-none';
 const LABEL = 'mb-1.5 block text-[0.875rem] font-semibold text-ink';

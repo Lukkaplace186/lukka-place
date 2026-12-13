@@ -83,12 +83,12 @@ export default function WhatsAppVerifyPanel({ code, href, maskedPhone, businessN
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#25D366] px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-full bg-green px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
         >
           {t('auth.whatsappVerify.send')}
         </a>
       ) : (
-        <p className="mt-4 text-sm text-red-600">{t('auth.whatsappVerify.noNumber')}</p>
+        <p className="mt-4 text-sm text-danger">{t('auth.whatsappVerify.noNumber')}</p>
       )}
       <p aria-live="polite" className="mt-4 flex items-center justify-center gap-2 text-[0.8125rem] text-ink-45">
         {status === 'verified' ? (

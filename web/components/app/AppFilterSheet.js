@@ -57,7 +57,7 @@ function AppFilterSheetScreen({ open, onClose, onApply: applyFilters, onReset, a
                 y.set(0);
               });
             } else {
-              animate(y, 0, { type: 'spring', bounce: 0.15, duration: 0.4, velocity: info.velocity.y });
+              animate(y, 0, { type: 'spring', bounce: 0.15, duration: 0.3, velocity: info.velocity.y });
             }
           }}
           className="flex max-h-[88dvh] flex-col rounded-t-3xl bg-surface"

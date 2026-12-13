@@ -1828,3 +1828,177 @@ html[data-app] :is(a, button, [role='button'], label, summary) {
 @media (prefers-reduced-motion: reduce) {
   .app-tab-roof { transition: none; }
 }
+
+/* ── Motion inside the store app (2026-12-13, owner: "more premium") ───────
+   html[data-app] only; the website keeps the presets above. The owner's five
+   rules, in one place so a new screen gets them without writing any motion:
+   1. ease-out (fast start, soft stop), never linear, never a slow start.
+      Only what follows the finger (scroll-driven) or never stops (a spinner,
+      a skeleton's shimmer) is linear: there it is what keeps it steady.
+   2. a list enters row after row, 30ms apart (.app-stagger on its container);
+   3. a button shrinks under the finger and springs back when let go;
+   4. 200 to 300ms, whatever moves;
+   5. a menu or a dialog grows out of the place that was tapped.
+   Unlayered on purpose: it has to beat the utilities (duration-100,
+   zoom-in-95, transition-colors) the shared components carry. */
+html[data-app] {
+  /* One small overshoot: the release of a press. */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Tailwind's own transition-* default is ease-in-out. */
+  --default-transition-timing-function: var(--ease-out);
+  --ease-in-out: var(--ease-out);
+}
+
+/* The dialog's backdrop: the sheets' plain 40% black. Its blur was redrawn on
+   every frame of the opening, which a budget phone cannot keep up with. */
+html[data-app] [data-slot='dialog-overlay'] {
+  background-color: rgb(0 0 0 / 0.4);
+  backdrop-filter: none;
+}
+
+/* 3. The press. Down in 70ms, back in 230ms on the spring. data-pressed is
+      components/app/AppTouch.js: a quick tap is over before the browser has
+      drawn :active, so the press is held for at least 90ms. `.u-press` alone named only
+      transform, and `transition-colors` beside it dropped that again: both
+      are listed here. A wide card moves less than a button. */
+html[data-app] :is(.u-press, .u-btn-primary, .u-btn-secondary, .u-chip, [data-slot='button']) {
+  --app-press: 0.95;
+  transition:
+    transform 230ms var(--ease-spring),
+    translate 230ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+html[data-app] :is(.u-press, .u-btn-primary, .u-btn-secondary, .u-chip, [data-slot='button']):is(:active, [data-pressed]):not(:disabled, [aria-disabled='true']) {
+  transform: scale(var(--app-press));
+  transition-duration: 70ms, 70ms, 70ms, 70ms, 70ms, 70ms, 70ms;
+  transition-timing-function: var(--ease-out);
+}
+html[data-app] .u-press:is(.rounded-card, .w-full) {
+  --app-press: 0.975;
+}
+/* A listing card gives under the finger when its text is pressed. Not its
+   photo: that is a strip people swipe, and it grows into the listing. */
+html[data-app] .app-press-card {
+  transition: transform 230ms var(--ease-spring);
+}
+html[data-app] .app-press-card:is([data-pressed], :has(> a:active)) {
+  transform: scale(0.98);
+  transition: transform 70ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-app] :is(.u-press, .u-btn-primary, .u-btn-secondary, .u-chip, [data-slot='button'], .app-press-card) {
+    transition-timing-function: var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 2. Only the first eight rows, and nothing is held afterwards
+        (`backwards`): coming back to a list scrolled further down replays
+        nothing, and a card's photo strip swipes as before. */
+  html[data-app] .app-stagger > :nth-child(-n + 8) {
+    --u-rise-from: 12px;
+    animation: u-rise 260ms var(--ease-out) backwards;
+    animation-delay: calc(var(--u-i, 0) * 30ms);
+  }
+  html[data-app] .app-stagger > :nth-child(1) { --u-i: 0; }
+  html[data-app] .app-stagger > :nth-child(2) { --u-i: 1; }
+  html[data-app] .app-stagger > :nth-child(3) { --u-i: 2; }
+  html[data-app] .app-stagger > :nth-child(4) { --u-i: 3; }
+  html[data-app] .app-stagger > :nth-child(5) { --u-i: 4; }
+  html[data-app] .app-stagger > :nth-child(6) { --u-i: 5; }
+  html[data-app] .app-stagger > :nth-child(7) { --u-i: 6; }
+  html[data-app] .app-stagger > :nth-child(8) { --u-i: 7; }
+  /* The website's slower presets, at the app's pace. */
+  html[data-app] :is(.u-stagger > *, .u-stagger-inner > * > *) {
+    animation-duration: 260ms;
+    animation-timing-function: var(--ease-out);
+    animation-delay: calc(var(--u-i) * 30ms);
+  }
+  html[data-app] :is(.u-reveal, .u-rise, .u-lift-in) {
+    animation-duration: 280ms;
+    animation-timing-function: var(--ease-out);
+  }
+  html[data-app] .u-heart-burst > i {
+    animation-duration: 300ms;
+    animation-timing-function: var(--ease-out);
+  }
+  html[data-app]::view-transition-group(.morph) {
+    animation-duration: 300ms;
+    animation-timing-function: var(--ease-out);
+  }
+  html[data-app] .lkp-glass-wrap {
+    transition: translate 280ms var(--ease-out), opacity 240ms var(--ease-out);
+  }
+  html[data-app] .lkp-glass-wrap[data-away='true'] {
+    transition: translate 200ms var(--ease-out), opacity 200ms var(--ease-out);
+  }
+
+  /* 5. Menus grow from the button that opened them. The point is Radix's
+        (--radix-*-content-transform-origin), as in the components; 95% → 100%
+        in 100ms was too small and too quick to be seen. Written out here too:
+        without it a menu measured in local QA grew from its own middle
+        (2026-12-13). Their rows follow, 20ms apart. */
+  html[data-app] :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content']) {
+    transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  }
+  html[data-app] [data-slot='popover-content'] {
+    transform-origin: var(--radix-popover-content-transform-origin);
+  }
+  html[data-app] :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='popover-content']) {
+    --tw-enter-scale: 0.7;
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-exit-scale: 0.85;
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+  }
+  html[data-app] [data-slot='dropdown-menu-content'][data-state='open'] > :nth-child(-n + 8) {
+    --u-rise-from: 6px;
+    animation: u-rise 200ms var(--ease-out) backwards;
+  }
+  html[data-app] [data-slot='dropdown-menu-content'][data-state='open'] > :nth-child(2) { animation-delay: 20ms; }
+  html[data-app] [data-slot='dropdown-menu-content'][data-state='open'] > :nth-child(3) { animation-delay: 40ms; }
+  html[data-app] [data-slot='dropdown-menu-content'][data-state='open'] > :nth-child(4) { animation-delay: 60ms; }
+  html[data-app] [data-slot='dropdown-menu-content'][data-state='open'] > :nth-child(n + 5) { animation-delay: 80ms; }
+
+  /* Dialogs have no button to hang from: they grow from the last tap
+     (--tap-x / --tap-y, components/app/AppTouch.js). The box is centred
+     on the screen, so the tap in the box's own coordinates is its distance
+     from the screen's centre, from the box's centre. No tap: the centre. */
+  html[data-app] [data-slot='dialog-content'] {
+    --tw-enter-scale: 0.85;
+    --tw-exit-scale: 0.9;
+    transform-origin:
+      calc(var(--tap-x, 50vw) - 50vw + 50%)
+      calc(var(--tap-y, 50dvh) - 50dvh + 50%);
+    animation-duration: 260ms;
+    animation-timing-function: var(--ease-out);
+  }
+  html[data-app] [data-slot='sheet-content'] {
+    animation-duration: 300ms;
+  }
+  html[data-app] :is([data-slot='dialog-overlay'], [data-slot='sheet-overlay']) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+  }
+  /* Leaving is quicker than arriving. */
+  html[data-app] :is(
+    [data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='popover-content'],
+    [data-slot='dialog-content'], [data-slot='dialog-overlay'], [data-slot='sheet-content'], [data-slot='sheet-overlay']
+  )[data-state='closed'] {
+    animation-duration: 200ms;
+  }
+}
+/* A phone set to reduce motion: menus and dialogs fade, nothing grows. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-app] :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='popover-content'], [data-slot='dialog-content']) {
+    --tw-enter-scale: 1;
+    --tw-exit-scale: 1;
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+  }
+}

@@ -215,7 +215,7 @@ export default function ListingsSplitView({
           initialListings={listings}
           initialSimilar={similar}
           initialNext={nextCursor}
-          // The app's cards settle in by themselves (AppListingCard), on every phone.
+          // The app's cards enter one after the other on mount (.app-stagger), on every phone.
           stagger={!appMode}
           place={params.commune || null}
           renderCard={(listing, i) => appMode ? (

@@ -103,7 +103,7 @@ export default async function AccountMenuPage() {
 
   return (
     <div className="min-h-full bg-canvas-alt">
-    <div className="mx-auto max-w-lg space-y-6 px-4 pb-8 pt-6">
+    <div className="app-stagger mx-auto max-w-lg space-y-6 px-4 pb-8 pt-6">
       {portal ? (
         <h1 className="text-[1.75rem] font-extrabold tracking-tight text-ink">{t('appShell.account.title')}</h1>
       ) : null}

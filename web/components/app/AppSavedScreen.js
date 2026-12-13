@@ -88,7 +88,7 @@ function HomesTab() {
   const shown = ids.map((id) => byId.get(String(id))).filter(Boolean);
   const gone = ids.length - shown.length;
   return (
-    <div className="space-y-3">
+    <div className="app-stagger space-y-3">
       {shown.map((listing) => (
         <AppSavedRow key={listing.id} listing={listing} />
       ))}
@@ -159,12 +159,12 @@ function SearchesTab({ accountSearches }) {
   }
   return (
     <div className="space-y-3">
-      <ul className="space-y-3">
+      <ul className="app-stagger space-y-3">
         {signedIn
           ? searches.map((search) => <AccountSearch key={search.id} search={search} />)
           : searches.map((search) => (
               <li key={search.query}>
-                <Link href={search.href || `/listings?${search.query}`} className="flex items-center gap-3 rounded-card bg-surface shadow-[var(--shadow-card)] px-4 py-3.5">
+                <Link href={search.href || `/listings?${search.query}`} className="u-press flex items-center gap-3 rounded-card bg-surface shadow-[var(--shadow-card)] px-4 py-3.5">
                   <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-bold text-ink">{search.label}</span>
                   <ChevronRight strokeWidth={ICON_STROKE_WIDTH} className="h-4 w-4 flex-none text-ink-45" aria-hidden="true" />
                 </Link>

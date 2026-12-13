@@ -33,7 +33,7 @@ export default function AppRailCard({ listing, priority = false }) {
   const facts = [type, ...specs].filter(Boolean).join(' · ');
 
   return (
-    <article className="w-[72vw] max-w-[18.5rem] flex-none snap-start">
+    <article className="app-press-card w-[72vw] max-w-[18.5rem] flex-none snap-start">
       {/* Tapped, this photo grows into the listing's (lib/appPhotoHandoff.js). */}
       <ViewTransition name={listingPhotoTransitionName(listing.id)} share="morph" default="none">
       <div ref={photoBox} className="relative aspect-[4/3] overflow-hidden rounded-card bg-canvas-deep shadow-[var(--shadow-card)]">

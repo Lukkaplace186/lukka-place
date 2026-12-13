@@ -394,6 +394,8 @@ export default function AgentListingsTable({ listings, perListingStats, gapsByLi
         <div className="text-right">{t('agent.listings.columns.actions')}</div>
       </div>
 
+      {/* No box of its own; in the store app the rows enter one after the other (app/globals.css). */}
+      <div className="app-stagger contents">
       {optimisticListings.map((listing) => {
         const isClosed = listing.listing_status === 'closed';
         const state = listingState(listing);
@@ -552,6 +554,7 @@ export default function AgentListingsTable({ listings, perListingStats, gapsByLi
           </div>
         );
       })}
+      </div>
 
       {selected.size > 0 && (
         // Clears the phone's fixed bottom nav (AgentSidebar, 4.5rem + the home

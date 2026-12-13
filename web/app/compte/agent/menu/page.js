@@ -74,7 +74,7 @@ export default async function AgentAppMenuPage() {
 
   return (
     <div className="min-h-full bg-canvas-alt">
-      <div className="mx-auto max-w-lg space-y-6 px-4 pb-8 pt-6">
+      <div className="app-stagger mx-auto max-w-lg space-y-6 px-4 pb-8 pt-6">
         <h1 className="text-[1.75rem] font-extrabold tracking-tight text-ink">{t('agent.appMenu.title')}</h1>
 
         <div className="flex items-center gap-4">

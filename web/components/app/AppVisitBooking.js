@@ -136,7 +136,7 @@ function AppVisitBookingScreen({ listing, sent = null, error = null, sentVideo =
       <div className="mx-auto max-w-lg px-5 pb-10 pt-8">
         <m.span
           initial={{ scale: 0.6 }}
-          animate={{ scale: 1, transition: { type: 'spring', stiffness: 420, damping: 18 } }}
+          animate={{ scale: 1, transition: { type: 'spring', stiffness: 700, damping: 30 } }}
           className="flex h-16 w-16 items-center justify-center rounded-full bg-green-tint text-green-ink"
         >
           <Check strokeWidth={2.5} className="h-8 w-8" aria-hidden="true" />

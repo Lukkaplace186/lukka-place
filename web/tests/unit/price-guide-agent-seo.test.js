@@ -167,7 +167,7 @@ test('landing pages, the listing median line and the footer link the guide', () 
   assert.match(line, /guideForListing\(guides, listing\)/);
   assert.match(line, /href=\{`\/combien-coute\/\$\{guide\.slug\}`\}/);
   // The owner's hidden median stays hidden: the threshold still gates it.
-  assert.match(line, /const position = live >= MARKET_MEDIAN_MIN_LIVE_LISTINGS\s+\? \(await getRentPosition\(listing\)\) \|\| await getMarketPositionOnce\(listing\)\.catch\(\(\) => null\)\s+: null;/);
+  assert.match(line, /const position = live >= MARKET_MEDIAN_MIN_LIVE_LISTINGS && !pricePositionOff\(\)\s+\? \(await getRentPosition\(listing\)\) \|\| await getMarketPositionOnce\(listing\)\.catch\(\(\) => null\)\s+: null;/);
   const footer = read('components/Footer.js');
   assert.match(footer, /\{ labelKey: 'footer.links.rentPrices', href: '\/combien-coute' \}/);
   assert.equal(fr.footer.links.rentPrices, 'Prix des loyers');

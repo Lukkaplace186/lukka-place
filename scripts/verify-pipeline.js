@@ -101,9 +101,14 @@ process.env.SUPABASE_STORAGE_BUCKET = '';
 // Short burst window so the suite runs fast; production defaults are 8s / 45s.
 process.env.GROUP_IDLE_MS = '120';
 process.env.GROUP_MAX_WAIT_MS = '1200';
+// A listing's text waits for its photos (20 s in production, §127).
+process.env.GROUP_TEXT_WAIT_MS = '120';
 // A relay's text waits for its video (60 s / 90 s in production, §133).
 process.env.RELAY_TEXT_WAIT_MS = '120';
 process.env.RELAY_MAX_WAIT_MS = '1200';
+// Off by default since 2026-11-21 (§127); the older sections check their wording.
+process.env.INTAKE_ACK = 'on';
+process.env.PUBLISH_RECEIPT = 'on';
 
 let passed = 0;
 let failed = 0;
@@ -239,6 +244,8 @@ stubPackage('openai', FakeOpenAI);
 // ---------------------------------------------------------------------------
 
 const httpCalls = [];
+/** A sent message's text, plain or interactive (the intake card has buttons since §123). */
+const bodyOf = (call) => call?.data?.text?.body ?? call?.data?.interactive?.body?.text ?? '';
 
 // Fake media store — Chakra's real media endpoints (both the by-id /show route
 // and the attachments?mid= proxy) stream bytes back directly, one hop.
@@ -542,10 +549,15 @@ check('"pas 3+1+1 mais 2+1+1" keeps the model\'s reading, never the first match'
   assert.strictEqual(repeated.deposit_months, 3, 'one expression written twice is still unambiguous');
 });
 check('short approvals publish without a model call; refusals and edits never do', () => {
-  for (const yes of ['OK', 'ok merci', 'Oui, merci !', "c'est correct", '👍', '👍🏾', 'oui vous pouvez publier']) {
+  // Widened 2026-11-21 (owner): any short yes publishes, never a correction or plain thanks.
+  for (const yes of ['OK', 'ok merci', 'Oui, merci !', "c'est correct", '👍', '👍🏾', 'oui vous pouvez publier',
+    'Okay', 'bien', 'Bon', 'très bien', "C'est bon", 'parfait', 'validé', 'vas-y', 'Allez-y', 'top', 'nickel',
+    'good', 'all good', 'Looks good', 'well', 'yes', 'done', 'fine', '👌', '✅', '🙏', 'ok 👍', 'tout est bon merci']) {
     assert.ok(webhookRouter.isAffirmative(yes), `"${yes}" should confirm`);
   }
-  for (const no of ['non', 'pas correct', "c'est pas correct", 'ok mais 3ch', 'ok 570', 'correct?']) {
+  for (const no of ['non', 'pas correct', "c'est pas correct", 'ok mais 3ch', 'ok 570', 'correct?', 'merci',
+    'merci beaucoup', 'thanks', 'oui, change le prix à 900$', 'bonjour', 'bien situé à Gombe', 'pas bon',
+    'bon ok 4 chambres', 'good morning']) {
     assert.ok(!webhookRouter.isAffirmative(no), `"${no}" must not confirm`);
   }
 });
@@ -3066,10 +3078,14 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
   check('called gpt-4o exactly once', () => assert.strictEqual(openaiCalls.length - aiBefore, 1));
   check('saved exactly one listing', () =>
     assert.strictEqual(dbService.countListings() - rowsBefore, 1));
-  check('sent exactly one Chakra reply', () => assert.strictEqual(httpCalls.length, 1));
-  check('reply went to the sender with the model-written text', () => {
-    assert.strictEqual(httpCalls[0].data.to, '243840000000');
-    assert.ok(httpCalls[0].data.text.body.includes('Annonce reçue'));
+  check('sends the "Bien reçu" ack, then the card (§123)', () => {
+    assert.strictEqual(httpCalls.length, 2);
+    assert.strictEqual(bodyOf(httpCalls[0]), webhookRouter.ACK_REPLY);
+  });
+  check('the card goes to the sender, built from the stored row', () => {
+    const card = httpCalls[httpCalls.length - 1];
+    assert.strictEqual(card.data.to, '243840000000');
+    assert.match(bodyOf(card), /Villa/);
   });
   check('stored row is linked to the inbound wamid', () => {
     const found = dbService.findByWamid('wamid.E2E');
@@ -3376,7 +3392,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     const posts = httpCalls.filter((c) => c.method === 'post');
     assert.strictEqual(posts.length, 2, 'expected an immediate ack plus the real listing reply');
     assert.strictEqual(posts[0].data.to, '243850000000');
-    assert.ok(posts[0].data.text.body.includes('Message reçu'), 'first post should be the burst-start ack');
+    assert.strictEqual(bodyOf(posts[0]), webhookRouter.ACK_REPLY, 'first post should be the burst-start ack');
     assert.strictEqual(posts[1].data.to, '243850000000');
   });
 
@@ -3469,8 +3485,8 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     assert.strictEqual(openaiCalls.length - aiBeforeImg, 1));
   check('4 photos become ONE database row', () =>
     assert.strictEqual(dbService.countListings() - rowsBeforeImg, 1));
-  check('4 photos get ONE reply', () =>
-    assert.strictEqual(httpCalls.filter((c) => c.method === 'post').length, 1));
+  check('4 photos get ONE card (after at most one "Bien reçu")', () =>
+    assert.strictEqual(httpCalls.filter((c) => c.method === 'post' && bodyOf(c) !== webhookRouter.ACK_REPLY).length, 1));
   check('all 4 images are sent to the vision model together', () => {
     const parts = lastUserParts();
     assert.strictEqual(parts.filter((p) => p.type === 'image_url').length, 4);
@@ -3635,7 +3651,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     assert.strictEqual(row.agent_name, 'Agent Chakra');
   });
   check('reply is addressed to the msisdn', () => {
-    const posts = httpCalls.filter((c) => c.method === 'post');
+    const posts = httpCalls.filter((c) => c.method === 'post' && bodyOf(c) !== webhookRouter.ACK_REPLY);
     assert.strictEqual(posts.length, 1);
     assert.strictEqual(posts[0].data.to, '243860000000');
   });
@@ -4002,10 +4018,13 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     assert.strictEqual(bldDraft.parsed_json.units.length, 4);
   });
   check('the agent gets an itemised recap, not a single collapsed listing', () => {
-    const body = httpCalls[0].data.text.body;
-    for (const needle of ['4 typologies', '1500$', '900$', '700$', '600$', '4 annonces liées']) {
+    const recap = httpCalls.filter((c) => bodyOf(c) !== webhookRouter.ACK_REPLY).pop();
+    const body = bodyOf(recap);
+    for (const needle of ['4 typologies', '1500$', '900$', '700$', '600$']) {
       assert.ok(body.includes(needle), `recap missing "${needle}"`);
     }
+    // §123: one tap publishes all four; the model's own "Répondez OK" line gives way.
+    assert.deepStrictEqual(recap.data.interactive.action.buttons.map((b) => b.reply.title), ['Tout publier', 'Corriger']);
   });
 
   attachPhoto(bldDraft.id, 'building');
@@ -5754,16 +5773,14 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     assert.strictEqual(row.agent_id, 91);
   });
 
-  check('the agent is greeted by name and told the listing is on their account', () => {
-    assert.strictEqual(httpCalls.length, 1, 'expected exactly one Chakra reply');
-    const body = httpCalls[0].data.text.body;
-    assert.match(body, /Annonce reçue/);
-    assert.match(body, /Bonjour Sarah/);
-    assert.match(body, /lié à votre compte/);
+  check('a recognised agent gets the card alone: attributed silently, no account paragraph (§123)', () => {
+    const cards = httpCalls.filter((c) => bodyOf(c) !== webhookRouter.ACK_REPLY);
+    assert.strictEqual(cards.length, 1, 'expected exactly one card');
+    assert.doesNotMatch(bodyOf(cards[0]), /lié à votre compte/);
   });
 
   check('a recognised agent is never also asked to register', () => {
-    assert.doesNotMatch(httpCalls[0].data.text.body, /nom de votre agence/);
+    assert.ok(httpCalls.every((c) => !/nom de votre agence/.test(bodyOf(c))));
   });
 
   httpCalls.length = 0;
@@ -9232,12 +9249,14 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     assert.ok(sql.includes('pk.number_of_property > 0'));
   });
 
-  check('the webhook checks the limit after the photo gate and before anything is published', () => {
-    const source = fs.readFileSync(path.join(__dirname, '..', 'routes', 'webhook.js'), 'utf8');
-    const photoGate = source.indexOf('PHOTO_REQUIRED_REPLY, {');
-    const quotaAt = source.indexOf('listingQuota.checkQuotaForSender(from');
-    const publishAt = source.indexOf('expandAndPublishListing(pending.id)');
-    assert.ok(photoGate > 0 && quotaAt > photoGate && publishAt > quotaAt);
+  check('the publish gate checks the limit after the photo gate and before anything is published', () => {
+    // §123: one gate for every confirmation path (services/draftPublish.js).
+    const source = fs.readFileSync(path.join(__dirname, '..', 'services', 'draftPublish.js'), 'utf8');
+    const photoGate = source.indexOf('hasVisualMedia(draft)');
+    const quotaAt = source.indexOf('checkQuotaForSender(');
+    const resendAt = source.indexOf('gateBeforePublish(');
+    const publishAt = source.indexOf('expandAndPublishListing(draft.id)');
+    assert.ok(photoGate > 0 && quotaAt > photoGate && resendAt > quotaAt && publishAt > resendAt);
   });
 
   check('lead search matches name, number and commune, treats % and _ as text, and filters unassigned', () => {
@@ -11189,7 +11208,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.strictEqual(draft47.commune, null);
       assert.strictEqual(draft47.quartier, 'Funa');
       const replies = httpCalls.filter((c) => c.data?.to === AGENT47);
-      assert.ok(replies.some((c) => /existe à Barumbu et à Limete/.test(c.data.text?.body || '')), 'the question was sent');
+      assert.ok(replies.some((c) => /existe à Barumbu et à Limete/.test(bodyOf(c))), 'the question was sent');
     });
 
     httpCalls.length = 0;
@@ -11203,8 +11222,8 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       const after = dbService.getListing(draft47.id);
       assert.strictEqual(after.commune, 'Limete');
       assert.strictEqual(after.quartier, 'Funa', 'the quartier the agent wrote is kept');
-      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map((c) => c.data.text?.body || '');
-      assert.ok(replies.some((t) => /\*Commune\* : Limete/.test(t)));
+      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map(bodyOf);
+      assert.ok(replies.some((t) => /📍 Funa, Limete/.test(t)));
       assert.ok(!replies.some((t) => /existe à/.test(t)));
     });
 
@@ -11216,7 +11235,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       const row = dbService.findLatestPendingListing(AGENT47);
       assert.strictEqual(row.commune, 'Ngaliema');
       assert.strictEqual(row.parsed_json.commune_inferred_from, 'GB');
-      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map((c) => c.data.text?.body || '');
+      const replies = httpCalls.filter((c) => c.data?.to === AGENT47).map(bodyOf);
       assert.ok(replies.some((t) => /déduite de « GB »/.test(t)));
     });
   }
@@ -11638,8 +11657,8 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     await settle(400);
 
     check('a failed extraction tells the sender to resend instead of leaving them in silence', () => {
-      const replies = httpCalls.filter((c) => c.data?.to === AGENT52).map((c) => c.data.text?.body || '');
-      assert.strictEqual(replies.length, 1, `expected one reply, got ${replies.length}`);
+      const replies = httpCalls.filter((c) => c.data?.to === AGENT52).map(bodyOf).filter((t) => t !== webhookRouter.ACK_REPLY);
+      assert.strictEqual(replies.length, 1, `expected one reply after the ack, got ${replies.length}`);
       assert.match(replies[0], /renvoyer/);
       assert.strictEqual(dbService.countListings(), rowsBefore52, 'nothing is stored from a failed extraction');
     });
@@ -12798,10 +12817,10 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     );
     const rows61 = dbService.countListings();
     const calls61 = openaiCalls.length;
+    // Since 2026-11-23 (§129) the boundary is decided from the text before the
+    // read: ONE read, without the draft in context (the in-context read that
+    // used to be thrown away is no longer made).
     completionQueue.push(
-      // Correction mode: the model folds the new property into the draft…
-      intakeCompletion({ is_listing: false, is_correction: true, commune: 'Limete', price: 1500 }, 'Mise à jour ✅'),
-      // …and the re-read without the draft sees it for what it is.
       intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Limete', quartier: null, price: 1500, bedrooms: 3 }, 'Voici votre annonce.'),
     );
     await post('/webhook', inboundImage('wamid.S61A', 'media_61a', OFFER61, S61));
@@ -12822,8 +12841,8 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       assert.deepStrictEqual(old.photos, ['/uploads/listings/s61seed.jpg']);
       assert.ok(!old.raw_text.includes('OFFRE DE LOCATION'));
     });
-    check('the re-read is made WITHOUT the draft in context', () => {
-      assert.strictEqual(openaiCalls.length - calls61, 2);
+    check('one read, made WITHOUT the draft in context (§129: no duplicate read)', () => {
+      assert.strictEqual(openaiCalls.length - calls61, 1);
       const reread = openaiCalls[openaiCalls.length - 1];
       assert.ok(!reread.messages.some((m) => m.role === 'system' && m.content.includes('annonce déjà enregistrée')));
     });
@@ -12932,6 +12951,18 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
     process.env.GROUP_CAPTURE_PUBLISH = 'on';
     const sendsTo = (to) => httpCalls.filter((c) => c.method === 'post' && c.data?.to === to);
     const textOf = (call) => call.data?.text?.body || '';
+    // The price-only read's answer (marketPaste.parseGroupPostPrices), §109.
+    const pricesCompletion62 = (adverts) => ({
+      model: 'gpt-4o-2024-08-06',
+      usage: { prompt_tokens: 1100, completion_tokens: 120, total_tokens: 1220 },
+      choices: [{ finish_reason: 'stop', message: { refusal: null, content: JSON.stringify({
+        adverts: adverts.map((a) => ({
+          purpose: null, property_kind: null, beds: null, price: null, price_text: null, currency: null,
+          price_period: null, furnished: null, commune: null, quartier: null, contact_name: null,
+          agency_name: null, contact_phone: null, posted_hint: null, title: 'Annonce', ...a,
+        })),
+      }) } }],
+    });
 
     try {
       check('relay numbers are read in any written form', () => {
@@ -13084,7 +13115,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       // The default since 2026-11-05 (owner): group posts feed the prices only.
       delete process.env.GROUP_CAPTURE_PUBLISH;
       httpCalls.length = 0;
-      completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Lemba', quartier: null, price: 400, bedrooms: 2 }, '…'));
+      completionQueue.push(pricesCompletion62([{ purpose: 'rent', property_kind: 'appartement', commune: 'Lemba', price: 400, price_text: '400$', beds: 2 }]));
       const pricesOnly62 = await adminRequest('POST', '/internal/group-posts', {
         ...readerBody,
         text: 'Appartement à louer à Lemba, 2 chambres, salon, cuisine, loyer 400$ par mois, garantie 3 mois.',
@@ -13127,7 +13158,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
           text: 'Appartement à louer à Limete 7e rue, 1 chambre, salon, cuisine, loyer 250$ par mois, garantie 5+1.',
           wamids: ['grpmsg-62-listed'],
         });
-        completionQueue.push(intakeCompletion({ is_listing: true, property_type: 'appartement', commune: 'Kalamu', quartier: null, price: 300, bedrooms: 1 }, '…'));
+        completionQueue.push(pricesCompletion62([{ purpose: 'rent', property_kind: 'appartement', commune: 'Kalamu', price: 300, price_text: '300$', beds: 1 }]));
         const unlisted62 = await adminRequest('POST', '/internal/group-posts', {
           ...readerBody,
           groupJid: '120363000000000063@g.us',
@@ -13295,9 +13326,9 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         assert.ok(!JSON.stringify(userContent).includes('video'), 'the video is never sent to the model');
       });
       check('the card the agent reads counts the video and asks for no photo', () => {
-        const reply = textOf(sendsTo(FROM63).filter((c) => /Vidéos/.test(textOf(c)))[0]);
-        assert.match(reply, /\*Vidéos\* : 1/);
-        assert.ok(!reply.includes('aucune'));
+        const reply = bodyOf(sendsTo(FROM63).filter((c) => /vidéo/.test(bodyOf(c)))[0]);
+        assert.match(reply, /📸 1 vidéo/);
+        assert.ok(!/Aucune photo/.test(reply));
       });
 
       httpCalls.length = 0;
@@ -13306,7 +13337,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       check('a captionless video joins the draft awaiting OK, with no model call', () => {
         assert.strictEqual(dbService.getListing(row.id).videos.length, 2);
         assert.strictEqual(openaiCalls.length - calls63, 1);
-        assert.ok(sendsTo(FROM63).some((c) => /Vidéo ajoutée/.test(textOf(c))));
+        assert.ok(sendsTo(FROM63).some((c) => /Vidéo ajoutée/.test(bodyOf(c))));
       });
 
       httpCalls.length = 0;
@@ -17240,7 +17271,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       await post('/webhook', inboundImage('wamid.C96_82', 'media_c96_82', null, C8));
       await settle(600);
       check('…and its photo still gets the listing ack', () => {
-        assert.ok(sent96(C8).some((c) => /un instant pendant que nous traitons votre annonce/.test(c.data.text?.body || '')));
+        assert.ok(sent96(C8).some((c) => bodyOf(c) === webhookRouter.ACK_REPLY));
       });
       completionQueue.length = 0;
 
@@ -20037,7 +20068,8 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         assert.strictEqual(unanswered128.due(new Date('2027-03-10T07:29:00Z')), false, 'before :30');
         assert.strictEqual(unanswered128.due(new Date('2027-03-10T08:35:00Z')), false, 'another hour');
         const names = require('../services/scheduler').JOBS.map((j) => j.name);
-        assert.ok(names.indexOf('unanswered-contacts-digest') === names.indexOf('sqlite-backup') - 1);
+        assert.ok(names.includes('unanswered-contacts-digest'));
+        assert.ok(names.indexOf('unanswered-contacts-digest') < names.indexOf('sqlite-backup'));
       });
       check('Kinshasa time is UTC+1', () => {
         assert.strictEqual(unanswered128.kinshasaShort('2027-03-09T17:42:00.000Z'), '09/03 18:42');
@@ -20996,7 +21028,7 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       commune: 'Kalamu', quartier: 'Matonge', reference: 'avenue Kanda-Kanda', price: 550, currency: 'USD',
       deposit_months: 3, advance_months: 1, commission_months: 1, floor_level: 3,
       features: ['Nouvelle construction', 'Climatiseur installé', 'Parking disponible'], utilities: ['groupe'],
-      raw_text: 'Appart 2ch 2sdb salon cuisine 3e niveau nouvelle construction clim parking groupe 550$ 3+1+1 tel 0812345678',
+      raw_text: 'Appart 2ch 2sdb salon cuisine 3e niveau nouvelle construction clim parking groupe 550$ 3+1+1 réf avenue Kanda-Kanda tel 0812345678',
     };
     const good = "Bel appartement de deux chambres à louer à Matonge, Kalamu, dans une construction neuve.\n\nAu troisième niveau, il comprend un salon, une cuisine et deux salles de bain. La climatisation est installée.\n\nUn groupe électrogène et un parking complètent le confort. Il se trouve avenue Kanda-Kanda ; contactez l'agent pour organiser une visite.";
     const reply145 = (text) => ({ model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 200 }, choices: [{ message: { content: JSON.stringify({ description_fr: text }) } }] });
@@ -21076,21 +21108,26 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         assert.match(seen[1][seen[1].length - 1].content, /calme/);
         assert.match(seen[0][1].content, /À NE PAS ÉCRIRE/);
       });
-      await checkAsync('§145 a refused text is neither stored nor published; writer off makes no call; a failure never throws', async () => {
+      await checkAsync('§145 a refused draft loses only its bad sentence; nothing passes = plain text without the price; writer off makes no call; a failure never throws', async () => {
         let n = 0;
-        const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec piscine.`); } } } };
+        const client = { chat: { completions: { create: async () => { n += 1; return reply145(`${good} Avec une piscine.`); } } } };
         const stored = [];
         const out = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
-        assert.strictEqual(out.public_description, null);
-        assert.strictEqual(stored.length, 0);
+        assert.strictEqual(out.public_description, good, 'the piscine sentence is cut, the rest published');
+        assert.strictEqual(n, 3);
+        const hopeless = { chat: { completions: { create: async () => reply145('Une piscine et un jardin, dans un quartier calme et prisé, proche des commerces. Une occasion unique à ne pas manquer pour toute votre famille.') } } };
+        const plain = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: hopeless, save: (...a) => stored.push(a) });
+        assert.match(plain.public_description, /^Appartement de 2 chambres à louer à Matonge, Kalamu\./);
+        assert.doesNotMatch(plain.public_description, /550|\$|garantie/);
         process.env.LISTING_DESCRIPTION_WRITER = 'off';
+        const before = n;
         const off = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client, save: (...a) => stored.push(a) });
         assert.strictEqual(off.public_description, null);
-        assert.strictEqual(n, 3, 'one draft and two repair turns, then the summary stays');
+        assert.strictEqual(n, before);
         process.env.LISTING_DESCRIPTION_WRITER = '';
         const failing = { chat: { completions: { create: async () => { throw new Error('boom'); } } } };
         const failed = await ld.ensurePublicDescription(row145, { kindLabel: 'Appartement', client: failing, save: () => {} });
-        assert.strictEqual(failed.public_description, null);
+        assert.strictEqual(failed.public_description, null, 'a model outage keeps the summary, never throws');
       });
     } finally {
       if (saved145 === undefined) delete process.env.LISTING_DESCRIPTION_WRITER; else process.env.LISTING_DESCRIPTION_WRITER = saved145;

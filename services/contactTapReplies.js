@@ -15,11 +15,16 @@
  *   visit    "visite", "rdv", "fixé", or a day + hour  → « Visite fixée »
  *            (services/directVisit.js: the visit, confirmed at once when the
  *            text carries the day and the hour, else « Quand ? »)
- *   gone     "déjà loué", "plus disponible", "vendu"…  → a reply, and
+ *   gone     "déjà loué", "pas dispo", "ezali libre te", "bail signé",
+ *            "il a pris les clés"…                     → a reply, and
  *            « Retirer l'annonce du site ? » Oui / Non
  *   nothing  "rien reçu", "pas de message"…           → « Rien reçu »
- *   available "disponible", "dispo", "libre"…          → « J'ai répondu », and
+ *   available "disponible", "dispo", "ezali libre"…    → « J'ai répondu », and
  *            the listing's availability confirmed today (the public badge)
+ *
+ * gone / available are read by services/availabilityWording.js. Anything
+ * ambiguous ("c'est bon", "non c'est disponible", "je suis disponible",
+ * "disponible mais réservé", a question) is unclassified, never available.
  *
  * The first classified reply, and any unclassified short text, also tells the
  * agent ONCE per alert that this number is Lukka Place's: the customer cannot
@@ -33,6 +38,7 @@ const dbService = require('./db');
 const propertyRepository = require('./propertyRepository');
 const { HEADER_BRAND, THANKS } = require('./contactTapAlert');
 const { parseFrenchSlot } = require('./visitSchedule');
+const { readAvailability } = require('./availabilityWording');
 
 /** How long after an alert a typed reply is read as about it. */
 const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -54,11 +60,16 @@ function fold(text) {
     .trim();
 }
 
-const GONE = /\b(deja (loue|louee|vendu|vendue|pris|prise|occupe|occupee)|n'est plus (disponible|libre)|plus disponible|n'est plus|plus libre|indisponible|deja attribue|a ete (loue|vendu))\b|\b(loue|louee|vendu|vendue)\b/;
 const NOTHING = /\b(rien recu|pas recu|rien reçu|aucun message|pas de message|personne (ne )?m'a|pas encore recu|il ne m'a pas (ecrit|appele)|aucun appel)\b/;
 const VISIT = /\b(visite|visiter|rdv|rendez[- ]vous|fixe|fixee|fixes|fixees|programme|programmee|on se voit|on s'est fixe)\b/;
-const AVAILABLE = /\b(disponible|dispo|libre|toujours (la|libre|disponible)|c'est bon)\b/;
-const ADVERT = /(\$|\busd\b|\bfc\b|dollars?\b|\bchambres?\b|\bsalon\b|\bparcelle\b|\bappartement\b|\bstudio\b|\bm2\b|\bm²|\bdimension|\bgarantie\b|\bloyer\b|\bprix\b|\ba (louer|vendre)\b|\bcommune\b|\bquartier\b|\bref\b|\breference\b)/;
+/** Money, rooms, sizes: a listing, whatever else the text says. */
+const ADVERT = /(\$|\busd\b|\bfc\b|dollars?\b|\bchambres?\b|\bsalon\b|\bm2\b|\bm²|\bdimension|\bprix\b|(?<!\bplus )\ba (louer|vendre)\b|\bcommune\b|\bref\b|\breference\b)/;
+/**
+ * Property words an answer may carry too ("l'appartement n'est plus
+ * disponible", "il a payé la garantie"): only a clear "gone" is read from
+ * such a text, never "available" and never a visit.
+ */
+const PROPERTY = /(\bparcelle\b|\bappartement\b|\bstudio\b|\bgarantie\b|\bloyer\b|\bquartier\b|\ba (louer|vendre)\b)/;
 
 /**
  * @param {string} text what the agent typed
@@ -71,12 +82,17 @@ function classifyAgentReply(text, now = new Date()) {
   // A short advert ("Appartement disponible à Gombe 600$, visite 10$") is
   // listing intake, never an answer: money or property words end it here.
   if (ADVERT.test(t)) return null;
-  // Most specific first: "plus disponible" also contains "disponible".
-  if (GONE.test(t)) return 'gone';
+  const namesHome = PROPERTY.test(t);
+  // Negations and deals first (services/availabilityWording.js): "pas dispo"
+  // contains "dispo", and "il a pris les clés ce matin" reads as a slot.
+  const reading = readAvailability(text, { namesHome });
+  if (reading === 'gone') return 'gone';
+  if (namesHome) return null;
   if (NOTHING.test(t)) return 'nothing';
+  // "Pas dispo demain 10h" is not a visit at 10h, nor a home that is gone.
+  if (reading === 'not-now') return null;
   if (VISIT.test(t) || parseFrenchSlot(text, now)) return 'visit';
-  if (AVAILABLE.test(t)) return 'available';
-  return null;
+  return reading === 'available' ? 'available' : null;
 }
 
 const CLARIFY_TEXT = [
@@ -136,9 +152,12 @@ async function handleContactTapTextReply({ from, text, hasMedia = false, now = n
     // first look, and nothing here may answer it in its place.
     if (dbService.hasOpenAgentQuestion(wa)) return { handled: false };
 
-    // « Quand a lieu la visite ? » first: "demain 10h" answers it.
-    // eslint-disable-next-line global-require
-    const timed = await require('./directVisit').handleVisitTimeReply({ from: wa, text, now });
+    // « Quand a lieu la visite ? » first: "demain 10h" answers it. Not a home
+    // that is gone, nor "pas dispo demain 10h": both would confirm a visit.
+    const timed = ['gone', 'not-now'].includes(readAvailability(text))
+      ? { handled: false }
+      // eslint-disable-next-line global-require
+      : await require('./directVisit').handleVisitTimeReply({ from: wa, text, now });
     if (timed.handled) return { handled: true, kind: 'visit-time', viewingRequestId: timed.viewingRequestId };
 
     const alert = dbService.latestContactTapAlertTo(wa, new Date(now.getTime() - REPLY_WINDOW_MS).toISOString());

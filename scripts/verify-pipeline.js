@@ -19974,6 +19974,78 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
       const strangerGone = await replies122.handleGoneButtonReply({ from: '243899999999', replyId: `contact_tap_off:${goneTap.alertId}` });
       check('only the alerted number may take a listing off', () => assert.strictEqual(strangerGone.ignored, 'not-this-agent'));
 
+      // 7c. scripts/recheck-availability-stamps.js: which stamps came from a misread reply (2027-01-01).
+      const recheck122 = require('./recheck-availability-stamps');
+      const Sqlite122 = require('better-sqlite3');
+      const copyPath122 = path.join(UPLOADS, 'recheck-122.db');
+      fs.rmSync(copyPath122, { force: true });
+      {
+        const source = new Sqlite122(DB, { readonly: true });
+        const schema = source.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name IN ('whatsapp_message_log', 'contact_tap_alerts')").all();
+        source.close();
+        const copy = new Sqlite122(copyPath122);
+        schema.forEach((t) => copy.exec(t.sql));
+        const alert = copy.prepare("INSERT INTO contact_tap_alerts (property_id, agent_id, agent_wa, kind, sent_via, created_at) VALUES (?, 43, ?, 'whatsapp', ?, ?)");
+        const said = copy.prepare("INSERT INTO whatsapp_message_log (direction, wa_id, kind, body, created_at) VALUES ('in', ?, 'text', ?, ?)");
+        const replies = [
+          [1, 'Pas dispo'], [2, 'Ezali libre te'], [3, 'Oui toujours disponible'], [4, 'Non c\'est pas disponible'],
+          [5, 'C\'est bon'], [6, 'Désolé déjà loué'], [7, 'pas dispo'],
+        ];
+        for (const [n, text] of replies) {
+          alert.run(n, `24381000000${n}`, 'buttons', `2026-12-2${n}T09:00:00.000Z`);
+          said.run(`24381000000${n}`, text, `2026-12-2${n}T10:00:00.000Z`);
+        }
+        // One burst in two messages; a reply two days after its alert; an alert that never left.
+        alert.run(8, '243810000008', 'buttons', '2026-12-28T09:00:00.000Z');
+        said.run('243810000008', 'Dispo', '2026-12-28T10:00:00.000Z');
+        said.run('243810000008', 'ah non', '2026-12-28T10:00:09.000Z');
+        alert.run(9, '243810000009', 'buttons', '2026-12-20T09:00:00.000Z');
+        said.run('243810000009', 'Pas dispo', '2026-12-22T10:00:00.000Z');
+        alert.run(10, '243810000010', null, '2026-12-20T09:00:00.000Z');
+        said.run('243810000010', 'Pas dispo', '2026-12-20T10:00:00.000Z');
+        copy.close();
+      }
+      const copy122 = new Sqlite122(copyPath122, { readonly: true });
+      const misread122 = recheck122.findMisreadReplies(copy122, { since: '2026-11-20T00:00:00.000Z' });
+      copy122.close();
+      check('recheck step 1: only replies the old reading called available and today\'s does not, within 24 h of a sent alert', () => {
+        assert.deepStrictEqual(misread122.map((m) => [m.propertyId, m.reading]),
+          [[1, 'gone'], [2, 'gone'], [4, 'gone'], [5, 'unclear'], [7, 'gone'], [8, 'unclear']]);
+      });
+      const recheckSql122 = [];
+      const listing122 = (id, stampedAt, extra = {}) => ({
+        id: String(id), agent_id: '43', status: 1, approve_status: 1, listing_status: null,
+        availability_confirmed_at: stampedAt ? new Date(stampedAt) : null, ...extra,
+      });
+      const listings122 = await recheck122.readListings({
+        query: async (sql) => {
+          recheckSql122.push(sql.trim());
+          return { rows: /SELECT/.test(sql) ? [
+            listing122(1, '2026-12-21T10:00:40Z'),
+            listing122(2, '2026-12-22T10:00:10Z', { listing_status: 'closed' }),
+            listing122(4, '2026-12-26T08:00:00Z'),
+            listing122(5, '2026-12-25T10:00:30Z'),
+            listing122(7, null),
+            listing122(8, '2026-12-28T10:00:20Z'),
+          ] : [] };
+        },
+      }, misread122.map((m) => m.propertyId));
+      check('recheck step 2: a stamp right after the reply is suspect, a later one was confirmed since; reads only', () => {
+        const sorted = recheck122.sortByStamp(misread122, listings122, { windowMs: 120000, now: new Date('2027-01-01T12:00:00Z') });
+        assert.deepStrictEqual(sorted.suspect.map((e) => [e.propertyId, e.badgeVisible]), [[1, true], [8, true], [5, true], [2, false]]);
+        assert.deepStrictEqual(sorted.confirmedSince.map((e) => e.propertyId), [4]);
+        assert.deepStrictEqual(sorted.notStamped.map((e) => e.propertyId), [7]);
+        assert.strictEqual(recheckSql122[0], 'BEGIN READ ONLY');
+        assert.strictEqual(recheckSql122[recheckSql122.length - 1], 'ROLLBACK');
+        const src = fs.readFileSync(path.join(__dirname, 'recheck-availability-stamps.js'), 'utf8');
+        assert.doesNotMatch(src, /\b(UPDATE|INSERT INTO|DELETE FROM)\b|require\([^)]*(services\/db|chakra|contactTapReplies)'/);
+      });
+      check('recheck refuses the live database and needs a copy', () => {
+        assert.throws(() => recheck122.parseArgs(['--db', DB]), /live database/);
+        assert.throws(() => recheck122.parseArgs([]), /Usage/);
+        assert.strictEqual(recheck122.parseArgs(['--db', copyPath122]).windowMs, 120000);
+      });
+
       // 8. "Faites le point": outcomes, and « Visite faite » makes a visit marked done.
       const pointTap = await tap122.alertAgentOfTap({ propertyId: 12205, kind: 'call', visitorKey: 'v-122g' });
       const pointAlert = dbService.getContactTapAlert(pointTap.alertId);

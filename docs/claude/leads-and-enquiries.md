@@ -822,6 +822,10 @@ leave a name and number, optional.
     an open « Quand a lieu la visite ? » (it used to confirm the visit).
   - The Lingala deal verbs (bazwi, bafuti, batekisi…) have not been checked by a
     Lingala speaker; a form that is missing is unread, never available.
+  - **Stamps written before the fix**: `node scripts/recheck-availability-stamps.js
+    --db <copy.db>` (run from the engine dir) lists the listings whose stamp came
+    from a misread reply, the visible badges first. Read-only, on a COPY of the
+    SQLite file (it refuses the live one); a person decides what to change.
 - **Outcomes** (`contact_tap_alerts.outcome`: VISIT_PLANNED, VISITED, TALKING,
   NOT_INTERESTED, CLOSED; latest stands): from typed replies and from "Faites
   le point" — « Vos contacts de la semaine » under the board, on the link page

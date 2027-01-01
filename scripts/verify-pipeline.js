@@ -1563,7 +1563,9 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
   check('media URL template is overridable via env', () => {
     const original = process.env.CHAKRA_MEDIA_URL_TEMPLATE;
     assert.ok(chakra.mediaUrl('m1').includes('media') && chakra.mediaUrl('m1').includes('m1'));
-    process.env.CHAKRA_MEDIA_URL_TEMPLATE = original;
+    // Assigning undefined would store the string "undefined" and break every later download.
+    if (original === undefined) delete process.env.CHAKRA_MEDIA_URL_TEMPLATE;
+    else process.env.CHAKRA_MEDIA_URL_TEMPLATE = original;
   });
 
   check('extracts the mid query param from a lookaside attachment URL', () => {

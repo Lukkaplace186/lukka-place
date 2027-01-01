@@ -792,13 +792,36 @@ leave a name and number, optional.
   the availability handler): within 24 h of an alert to that number, short
   text (≤ 200), no media, no other question open. visit words / a day + hour →
   « Visite fixée » (confirmed at once when the text has both); "déjà loué",
-  "plus disponible", "vendu" → answer + outcome CLOSED + « Retirer l'annonce du
+  "pas dispo", "bail signé" → answer + outcome CLOSED + « Retirer l'annonce du
   site ? » (`contact_tap_off|keep:<id>`, closes for its own agent, else under
   offer); "rien reçu" → NOTHING; "disponible", "dispo" → REPLIED and
-  `availability_confirmed_at` stamped. Money or property words (an advert) and
-  a bare "ok" are never an answer. Once per alert the agent is told our number
+  `availability_confirmed_at` stamped. Money or rooms (an advert) and a bare
+  "ok" are never an answer; a text with a property word ("l'appartement…") can
+  only be read as gone. Once per alert the agent is told our number
   is not the customer's; an unread short text gets that line and still falls
   through.
+- **Gone or available: `services/availabilityWording.js`** (2027-01-01). Until
+  then any text containing "disponible / dispo / libre / c'est bon" was
+  available, so "Pas dispo", "Non c'est pas disponible" and "Ezali libre te"
+  stamped `availability_confirmed_at`. A false "available" is published, a
+  false "gone" only asks « Retirer ? », reading nothing costs nothing, hence:
+  - **gone**: the availability word is negated (short forms, no accents, typos,
+    Lingala "te" after it or ending the clause — the French pronoun in "je te
+    confirme" is not it), or a deal is announced (keys taken or handed over,
+    bail/contrat signé, garantie payée, affaire conclue, locataire trouvé,
+    "déjà louer"). Checked before the visit reading: "il a pris les clés ce
+    matin" also parses as a slot.
+  - **available**: only when EVERY other word is in `PLAIN_YES`. A list of
+    forbidden words cannot do this: one letter off "pas" is an unknown word. Add
+    a word there only if it can never weaken or reverse the answer.
+  - **nothing** (falls through): "c'est bon", "non c'est disponible", questions,
+    "disponible mais réservé", a future or a doubt, somebody else being free
+    ("je suis disponible", "le client n'est pas disponible"), "pas encore loué",
+    "il a loué ailleurs", the agent holding the keys ("j'ai pris les clés").
+  - "Pas dispo demain 10h" is nothing either, and neither it nor a deal answers
+    an open « Quand a lieu la visite ? » (it used to confirm the visit).
+  - The Lingala deal verbs (bazwi, bafuti, batekisi…) have not been checked by a
+    Lingala speaker; a form that is missing is unread, never available.
 - **Outcomes** (`contact_tap_alerts.outcome`: VISIT_PLANNED, VISITED, TALKING,
   NOT_INTERESTED, CLOSED; latest stands): from typed replies and from "Faites
   le point" — « Vos contacts de la semaine » under the board, on the link page

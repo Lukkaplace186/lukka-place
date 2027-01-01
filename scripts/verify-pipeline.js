@@ -19750,6 +19750,53 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         assert.strictEqual(replies122.classifyAgentReply('Studio à louer, prix fixe', now), null);
       });
 
+      // 2027-01-01: "Pas dispo", "Non c'est pas disponible" and "Ezali libre te"
+      // were read as available, and the page could show « Disponibilité
+      // confirmée » on a home that was gone (services/availabilityWording.js).
+      // 06:00Z: "ce matin" is still ahead, so a deal sentence also parses as a slot.
+      const early122 = new Date('2026-11-20T06:00:00Z');
+      const reads122 = (expected, texts) => {
+        for (const text of texts) assert.strictEqual(replies122.classifyAgentReply(text, early122), expected, `"${text}"`);
+      };
+      check('a negated availability is gone: short forms, missing accents, typos', () => {
+        reads122('gone', ['Pas dispo', 'Non c\'est pas disponible', 'PAS DISPO', 'Non dispo', 'plus dispo', 'c est plus disponible',
+          'Ce n’est plus disponible', 'pa dispo', 'c pas dispo', 'pas disponibe', 'pas dsponible', 'pasdispo', 'pas du tout disponible',
+          'toujours pas dispo', 'Indispo', 'pas libre', 'Il n\'y a plus d\'appartement disponible', 'L\'appartement n\'est plus disponible',
+          'Pas de problème mais c\'est plus disponible', 'Il n\'est plus disponible, vous voulez autre chose ?']);
+      });
+      check('the Lingala trailing "te" negates; a French "je te confirme" does not', () => {
+        reads122('gone', ['Ezali libre te', 'Eza dispo te', 'Ezali libre té', 'Ndako ezali libre te', 'Ezali libre lisusu te', 'Ezali libre te ndeko', 'Ezali te']);
+        reads122('available', ['Disponible, je te confirme']);
+        reads122(null, ['Te, ezali libre', 'Ezali libre te ?', 'Nazali libre te']);
+      });
+      check('a deal announced is gone, never available and never a visit "ce matin"', () => {
+        reads122('gone', ['C\'est bon il a pris les clés ce matin', 'Bail signé, merci Lukka Place', 'il a pris les cles', 'Les clés ont été remises',
+          'Nous avons signé le contrat', 'Il a payé la garantie', 'Affaire conclue', 'On a trouvé un locataire', 'Un client l\'a déjà pris',
+          'c\'est déjà louer', 'Non, déjà loué', 'L\'appartement est déjà loué']);
+      });
+      check('positive controls: a plain yes is still available', () => {
+        reads122('available', ['Oui toujours disponible', 'Dispo', 'Ezali libre', 'Eza dispo', 'Oui disponnible', 'tjrs dispo', 'Toujours là',
+          'Pas de souci c\'est disponible', 'Pas encore loué, toujours disponible', 'Je vous confirme que c\'est disponible']);
+        reads122('visit', ['Je suis disponible demain 10h', 'Oui disponible, visite samedi 14h']);
+      });
+      check('an ambiguous reply is read as nothing, never as available', () => {
+        reads122(null, ['C\'est bon', 'Non', 'Non c\'est disponible', 'Dispo ou pas', 'Toujours disponible ?', 'disponible mais réservé',
+          'Bientôt disponible', 'Disponible à partir de janvier', 'Je crois que c\'est disponible', 'Je suis disponible',
+          'Je ne suis pas disponible', 'Le client n\'est pas disponible', 'Pas dispo demain 10h', 'Pas dispo pour la visite',
+          'Pas encore loué', 'Le bail n\'est pas encore signé', 'Il n\'a pas pris les clés', 'J\'ai pris les clés chez le bailleur',
+          'J\'ai déjà pris contact avec lui', 'Il a loué ailleurs', 'Je loue un appartement', 'Studio disponible à Lemba']);
+      });
+      check('one wrong letter in the negation never turns it into "available"', () => {
+        const letters = 'abcdefghijklmnopqrstuvwxyz';
+        for (const text of ['pas dispo', 'plus disponible', 'non dispo', 'c est pas disponible', 'ezali libre te']) {
+          for (let i = 0; i < text.length; i += 1) {
+            for (const typo of [text.slice(0, i) + text.slice(i + 1), ...[...letters].map((l) => text.slice(0, i) + l + text.slice(i + 1))]) {
+              assert.notStrictEqual(replies122.classifyAgentReply(typo, early122), 'available', `"${typo}"`);
+            }
+          }
+        }
+      });
+
       // 1. The customer leaves a name and number with « Je veux le visiter ».
       httpCalls.length = 0;
       const withNumber = await tap122.alertAgentOfTap({
@@ -19877,6 +19924,53 @@ check('§144 engine and web share one pattern (web lib/moderation.js NO_LISTING_
         assert.match(JSON.stringify(toAgent122().map((c) => c.data)), new RegExp(`contact_tap_off:${goneTap.alertId}`));
         assert.deepStrictEqual(replies122.parseGoneButtonId(`contact_tap_keep:${goneTap.alertId}`), { takeOff: false, alertId: goneTap.alertId });
       });
+
+      // 7b. Through the handler: no availability stamp, and an open « Quand ? » is not answered by a deal.
+      const poolSql122 = [];
+      const getPool122 = postgresService.getPool;
+      postgresService.getPool = () => ({ query: async (sql) => { poolSql122.push(sql); return { rowCount: 1, rows: [] }; } });
+      try {
+        const stamps122 = () => poolSql122.filter((sql) => /availability_confirmed_at = NOW\(\)/.test(sql)).length;
+        let property122 = 12210;
+        const typed122 = async (text) => {
+          const tap = await tap122.alertAgentOfTap({ propertyId: property122, kind: 'whatsapp', visitorKey: `v-122-${property122}`, intent: 'availability' });
+          property122 += 1;
+          clearQuestions122();
+          poolSql122.length = 0;
+          const result = await replies122.handleContactTapTextReply({ from: AGENT_WA, text });
+          return { result, stamps: stamps122(), row: dbService.getContactTapAlert(tap.alertId) };
+        };
+        for (const text of ['Pas dispo', 'Non c\'est pas disponible', 'Ezali libre te', 'C\'est bon il a pris les clés ce matin', 'Bail signé, merci Lukka Place']) {
+          const { result, stamps, row } = await typed122(text);
+          check(`"${text}" stamps nothing, records CLOSED and asks about the listing`, () => {
+            assert.strictEqual(result.kind, 'gone');
+            assert.strictEqual(stamps, 0);
+            assert.strictEqual(row.outcome, 'CLOSED');
+          });
+        }
+        const unsure122 = await typed122('Non c\'est disponible');
+        const yes122 = await typed122('Oui toujours disponible');
+        check('an ambiguous reply stamps and records nothing; a plain yes stamps once', () => {
+          assert.strictEqual(unsure122.result.handled, false);
+          assert.strictEqual(unsure122.stamps, 0);
+          assert.strictEqual(unsure122.row.answer, null);
+          assert.strictEqual(yes122.result.kind, 'available');
+          assert.strictEqual(yes122.stamps, 1);
+        });
+
+        const whenTap122 = await tap122.alertAgentOfTap({ propertyId: property122, kind: 'whatsapp', visitorKey: 'v-122-when', intent: 'visit' });
+        clearQuestions122();
+        const setVisit122 = await direct122.onVisitSet(dbService.getContactTapAlert(whenTap122.alertId), { from: AGENT_WA });
+        const notADate122 = await replies122.handleContactTapTextReply({ from: AGENT_WA, text: 'Pas dispo demain 10h' });
+        const dealNotDate122 = await replies122.handleContactTapTextReply({ from: AGENT_WA, text: 'Bail signé demain 10h, il a pris les clés' });
+        check('« Quand ? » open: neither "pas dispo demain 10h" nor a deal confirms the visit', () => {
+          assert.strictEqual(notADate122.handled, false);
+          assert.strictEqual(dealNotDate122.kind, 'gone');
+          assert.strictEqual(dbService.getViewingRequestWithLead(setVisit122.viewingRequestId).status, 'PENDING');
+        });
+      } finally {
+        postgresService.getPool = getPool122;
+      }
       const strangerGone = await replies122.handleGoneButtonReply({ from: '243899999999', replyId: `contact_tap_off:${goneTap.alertId}` });
       check('only the alerted number may take a listing off', () => assert.strictEqual(strangerGone.ignored, 'not-this-agent'));
 
